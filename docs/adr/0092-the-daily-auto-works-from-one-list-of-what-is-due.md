@@ -7,7 +7,7 @@ Some things are worth doing many times a day. A **Full Building** in a **Trimmed
 The list has two kinds of **Due entry**:
 
 - **Short entries** are due whenever the Save says so, many times a day: finish and pay a Full Building, move a full **Flag**, take the **Jewel Cogs**.
-- **Daily steps** are the long Runs, due once each Game day, in the fixed order of the Daily plan: Construction with its hunt, the Sushi Station, Research, Minehead.
+- **Daily steps** are the long Runs, due once each Game day, in the fixed order of the Daily plan: Construction with its hunt, the Sushi Station, Minehead. Research was one until ADR 0113.
 
 **The Daily Auto goes to the game only when the list says that something is due**, never on a fixed beat. The short entries go first and the Daily steps last. A short entry that comes due between two Runs of a long step may go first too.
 

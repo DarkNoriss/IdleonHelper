@@ -1,6 +1,6 @@
 # Research raises alerts instead of playing by itself, and plans the next seven days
 
-_#781. Supersedes the **Investment** of ADR 0056 and 0054 (the 30-day **Lens** and **Grid shape** plans, planned again every day) and rules 8 and 9 of ADR 0112 (the retry times, the day's hold, the lower rate "on purpose"). The **Buy order** of ADR 0054, the score by which it buys **EXP squares**, and all that ADR 0112 says on the safety of a drag stand._
+_#781. Supersedes the **Investment** of ADR 0056 and 0054 (the 30-day **Lens** and **Grid shape** plans, planned again every day) and rules 8 and 9 of ADR 0112 (the retry times, the day's hold, the lower rate "on purpose"). The **Buy order** of ADR 0054, the score by which it buys **EXP squares**, and all that ADR 0112 says on the safety of a drag stand. Amends ADR 0111 (when a **Run** with nothing due sends no input), 0112 and 0051 (what is kept of the measured numbers), 0055 (no trip by itself) and 0092 (no Research step)._
 
 **Research Auto** goes. The **Research page** has one **Script** job each for the **Observations**, the **Grid squares**, the **Lenses** and the **Grid shapes**, started by hand. The dashboard says when one of them is worth a start. Nothing in the app moves a **Lens** or a **Grid shape**, spends a **Research Point** or rolls for an **Observation** by itself.
 
@@ -12,19 +12,25 @@ The owner decided it (#781):
 
 ## Alerts
 
-A **Dashboard alert** is plain data: its id, its words, and the **Runs** that clear it, each as a Script id with its args, in the order to play them. Whoever starts Scripts from alerts later needs to know nothing of Research. The main process works them out in the Research planning worker at every new **Save**, and again when a Script learned something the **Save** does not show. Until then the dashboard says "checking".
+A **Dashboard alert** is plain data: its id, its words, and the **Runs** that clear it, each as a Script id with its args, in the order to play them, once each. Whoever starts Scripts from alerts later needs to know nothing of Research. The main process works them out in the Research planning worker at every new **Save**, and again when a Script learned something the **Save** does not show. Until then the dashboard says "checking".
 
 1. **Research Points to spend**: a point is free, and a **Grid square** can take it.
-2. **Lenses or Grid shapes need a move**: another layout earns at least 2 % more over the next 7 days. It names the part that moves, or both, and the present gain. **Raised at 2 %, it stands until the gain is below 1 %**, so its text can say 1.8 %.
+2. **Lenses or Grid shapes need a move**: another layout earns at least 2 % more over the next 7 days. It names the part that moves, or both, and the present gain. Its Runs are the way to that layout, and one job can be in them twice (see below). **Raised at 2 %, it stands until the gain is below 1 %**, so its text can say 1.8 %.
 3. **Observations**: a roll is left today, and a missing **Observation** can be reached.
 
-An alert is raised only when its Runs can clear it. A point that no square takes, or sparkles that did not come into view today, raise none: a player would start a Run for nothing, and a general Auto would do so for ever. After a Run moved, bought or rolled, its alert waits for a **Save** written after that.
+An alert is raised only when its Runs can clear it. A point that no square takes, sparkles that did not come into view today or whose map could not be selected, and work for a character that cannot teleport to it (a teleport bane, or a form) raise none: a player would start a Run for nothing, and a general Auto would do so for ever. After a Run moved, bought or rolled, its alert waits for a **Save** written after that.
+
+**A Lens outside the Lens panel** is one no Script can take (ADR 0112): only the player can move it. The plan holds it where it is, for the alert, the page and the job alike, so no gain counts on it. The dashboard says it as a **note**, with the kind and the place. A note is not an alert and names no Run, so nothing that plays alerts can go round on it.
 
 ## The best layout
 
-The best layout is the one that earns the most Research EXP in the 7 days from this **Save** when it is **placed once and left alone**, with the **Insight** that grows on the way. The alert and both Scripts take it from one function, so what a Script places is what the alert measures against. Left alone, and not planned again every day, because nobody moves the **Lenses** in between now.
+The best layout is the one that earns the most Research EXP in the 7 days from this **Save** when it is **placed once and left alone**, with the **Insight** that grows on the way. The alert and both Scripts take it from one function, with one input, so what a Script places is what the alert measures against. Left alone, and not planned again every day, because nobody moves the **Lenses** in between now.
 
 It is searched by playing forward: from the present layout and from two planned ones, one **Lens** is moved or two are swapped as long as the 7 days earn more. Starting from the present layout, the search never finds a worse one, and right after a Run it finds nothing.
+
+**The order of the jobs.** Each job places what is best for the other part as it lies, so the **Lenses** once and then the **Grid shapes** once do not always reach the best layout: other **Grid shapes** can want other **Lenses**. The plan therefore walks the jobs in turn, once with the **Lenses** first and once with the **Grid shapes** first, at most four Runs each. It takes the shortest way to the most Research EXP, within 0.1 % of what the present layout earns. The alert's Runs are that way, and its gain is that of the layout at its end. Played once in order, they place it whole.
+
+**One input.** The alert, the page and the jobs plan with the same **Research multiplier**: the parts the app can compute, and nothing for the rest. No rate from the screen and no measured **Additive part** steers a plan, because a Run would then plan by what an earlier one did. A Run still reads both, to check each move by. What it costs is the said gain, not the layout. Modelled on three accounts, the layout and the list of buys were the same as with the true numbers, and the said gain was too high: 6.8 % against 5.8 % on the known account, 36.4 % against 35.5 % with 11 **Observations** found, and 46.2 % against 43.0 % earlier on. So an alert can come somewhat too soon, and the page calls each of these gains an estimate. On another account a layout or a list could differ; none did here.
 
 A prototype on the known account (branch `prototype/research-seven-days`; modelled, not played):
 
@@ -39,7 +45,7 @@ A prototype on the known account (branch `prototype/research-seven-days`; modell
 - **Until the next Research level**, not a week. Rejected: that time changes with every **Save**.
 - **The 7 days planned again every day**, as ADR 0056 did over 30. Rejected: it counts on moves that nobody makes.
 - **Alerts as rows of the Due list.** Rejected: the **Daily Auto** plays those (ADR 0092), and nothing plays an alert yet.
-- **An Additive part kept on disk for the alert.** Not needed: on the known account the best **Grid shapes** were the same with the part measured and without (0.46 % against 0.42 %).
+- **The measured Additive part for the alert and the page**, kept in memory or on disk. Rejected: the alert would then show another plan than the job makes. On the known account the best **Grid shapes** were the same with the part measured and without (0.46 % against 0.42 %).
 
 ## Consequences
 
@@ -48,5 +54,8 @@ A prototype on the known account (branch `prototype/research-seven-days`; modell
 - A Run plans anew. What stays between Runs is only what a **Save** cannot show yet: when the last drag, buy or roll was sent, and a roll with no answer. It makes a Run wait for a newer **Save**, and plans nothing.
 - That an alert stands is not kept over an app start: between 1 and 2 % it is gone after one.
 - The **Runs** of an alert hold only args that anyone can pass as they are, so the `buy` job plans its own list.
+- A Lenses or Grid shapes Run still goes to the town first. When the last **Save** is sure, or else the newer one it waits for, and nothing has to move, it ends there with no drag: no **Grid shape** goes away and back to measure what no plan needs.
+- A rate read on screen is published only once a **Save** has shown where every **Lens** lies. Before that a **Lens** moved by hand would make it a wrong one.
+- When the plan's worker fails, the page says that it could not be planned. It never plans on its own thread.
 - A Script that fails is not tried again. The next **Save** raises its alert again when it is still needed.
 - The Research step leaves the **Due list** and the **Daily Auto**. An entry of Research Auto kept from an earlier version is never started.

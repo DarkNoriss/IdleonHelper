@@ -30,7 +30,7 @@ What there is to do in the game now and what comes due next, by the **Save**. Th
 _Avoid_: To-do list, task list, backlog
 
 **Dashboard alert**:
-One line on the dashboard that something is worth a **Run**, with the **Runs** that clear it. Nothing plays it: the player starts them.
+One line on the dashboard that something is worth a **Run**, with the **Runs** that clear it. Nothing plays it: the player starts them. What only the player can do is a note beside the alerts, with no **Run**.
 _Avoid_: **Due entry** (that is the **Daily Auto**'s), notification, warning
 
 **Due entry**:

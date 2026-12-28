@@ -1,6 +1,6 @@
 # A Lens whose drop is lost is dropped again, and none is left on no Observation
 
-_Rules 8 and 9 are superseded by ADR 0113: no **Research Auto** tries again or lowers the rate on purpose._
+_Rules 8 and 9 are superseded by ADR 0113: no **Research Auto** tries again or lowers the rate on purpose. So is what is kept of the **Additive part** and the **Investment**._
 
 _#757. Builds on ADR 0070 (a lost drag is read back) and ADR 0056 (the Investment stays as it is)._
 
@@ -24,7 +24,7 @@ By the game's code (N.js, [research.md](../game-data/research.md#lenses-on-the-r
 8. **A failed Lens job is no day's plan.** It is tried again after the wait of a failed Run: 5, 10, 20, 40 and 60 minutes. When it fails after the 60 minutes too, it is held for a day, and then starts anew. Each try takes AUTO off and waits for Saves, so it does not go on every hour for ever. A Save with something new ends the hold. The count is each character's own. A Save with more Lenses on no Observation than at the last plan makes the job due.
 9. **A lower rate is said to be on purpose** when it is what the plan of **Research Auto** gives, with the reason. A rate that is not the plan's is said to be a fault.
 
-What the screen gave (the **Research multiplier**, the **Additive part** and the hidden **Research Points**) is kept for each character while the app runs, and so is the **Investment**: another character's higher rate ends none. Before, a Run on another character threw it away. Where the Lenses are is the account's, so it counts for every character.
+What the screen gave (the **Research multiplier** and the hidden **Research Points**) is kept for each character while the app runs. The multiplier is only shown, and steers no plan (ADR 0113). The **Additive part** is kept for the Run that measured it, and there is no **Investment** any more. Where the Lenses are is the account's, so it counts for every character.
 
 ## Considered
 

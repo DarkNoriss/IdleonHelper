@@ -1,10 +1,10 @@
 # Research Auto takes the character off its map to find Observations
 
-Status: amended by ADR 0111: the character is not brought back.
+Status: amended by ADR 0111: the character is not brought back; and by ADR 0113: no trip starts by itself, the player starts it and the dashboard says when.
 
 _#369, on the findings of #364, #366 and #367. The one-use mode (#408) and **Research Auto** (#420) are built._
 
-**Research Auto** goes on an **Observation trip** by itself whenever **Observation rolls** are left and a missing **Observation** can be found: it is open at the active character's **Research** level, and its map can be reached by teleport. It spends the rolls and brings the character back to the map it was on. A setting turns this off; it is on by default.
+_(Before ADR 0113.)_ **Research Auto** goes on an **Observation trip** by itself whenever **Observation rolls** are left and a missing **Observation** can be found: it is open at the active character's **Research** level, and its map can be reached by teleport. It spends the rolls and brings the character back to the map it was on. A setting turns this off; it is on by default.
 
 ## Why
 

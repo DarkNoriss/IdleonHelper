@@ -29,7 +29,7 @@ A **Run** that has something to do:
 3. **works**, and closes the panels, also when the work fails.
 4. **ends there.** Its last line names the map.
 
-A **Run** with nothing due sends no input. After a stop, on Frozen Frames and while an unfinished **Minehead game** stands no more is sent.
+A **Run** with nothing due sends no input. _(Amended by ADR 0113: a Research Run for the **Lenses** or the **Grid shapes** goes to the town and opens the Research screen first, since only the screen says whether the **Save** still holds. When nothing has to move it ends there with no drag.)_ After a stop, on Frozen Frames and while an unfinished **Minehead game** stands no more is sent.
 
 **The order of 1 and 2** is the one the owner typed last: teleport, then AUTO off. The other text says "always off at the begiging"; before the work is the beginning in that sense. The trips before this put AUTO off before they left and again after each arrival. To change the order for every **Script**, set the constant `AUTO_OFF` in `go-away.ts` to `"before-teleport"`; both orders are tested.
 
