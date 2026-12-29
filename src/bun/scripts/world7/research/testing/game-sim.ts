@@ -54,6 +54,11 @@ export type SimOptions = {
   /** How long the panel stays after the click that found it. */
   findShowsMs?: number;
   teleports?: number;
+  /** How many tabs the world map has; all by default. */
+  worlds?: number;
+  /** The first TELEPORT to this map takes the character there only once the
+   *  Run has stopped waiting for it. */
+  slowTeleportTo?: number;
   /** Maps whose point does not take a click. */
   closed?: readonly number[];
   /** Maps whose sparkles are not where the table has them. */
@@ -86,6 +91,7 @@ export const createSim = (
   const { missing, outcomes = [], closed = [], hidden = [] } = options;
   let clock = 1_800_000_000_000;
   let teleports = options.teleports ?? 100;
+  const worlds = options.worlds ?? WORLDS;
   const state: SimState = {
     map: options.map,
     auto: options.auto ?? "on",
@@ -153,8 +159,16 @@ export const createSim = (
       : null;
   };
 
+  let slowTo = options.slowTeleportTo ?? null;
+  /** Where a slow TELEPORT goes, until the world map is closed. */
+  let arrives: number | null = null;
   const teleport = () => {
     if (selected === null || selected === state.map || teleports < 1) {
+      return;
+    }
+    if (selected === slowTo) {
+      slowTo = null;
+      arrives = selected;
       return;
     }
     teleports--;
@@ -173,7 +187,7 @@ export const createSim = (
     }
     const tab = (point.y - 86) / 32;
     if (point.x < 75 && Number.isInteger(tab)) {
-      const world = WORLDS - tab;
+      const world = worlds - tab;
       if (world === shown) {
         teleport();
       } else {
@@ -320,7 +334,7 @@ export const createSim = (
       return request.regions.map((_, i) => ({
         image: null,
         score: 0,
-        nonZeroPixels: isMapOpen && WORLDS - i === shown ? 427 : 0,
+        nonZeroPixels: isMapOpen && worlds - i === shown ? 427 : 0,
       }));
     },
   };
@@ -383,6 +397,11 @@ export const createSim = (
       keptFrames.push(why);
     },
     clearScreen: async () => {
+      if (arrives !== null) {
+        selected = arrives;
+        arrives = null;
+        teleport();
+      }
       isMapOpen = false;
       return true;
     },

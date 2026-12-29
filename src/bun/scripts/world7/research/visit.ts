@@ -12,6 +12,7 @@ import {
   type Journey,
 } from "../../_shared/away/go-away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
+import type { OnMap } from "../../game-nav/teleport";
 import type { Arrival } from "../../game-nav/travel";
 import { GameMenuOpen } from "../../game-nav/world-map";
 import { Key } from "../../keys";
@@ -101,7 +102,7 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
 };
 
 /** Each answer of the map helper, for the log and for why a Run ends. */
-const ARRIVAL_TEXT: Record<Arrival, string> = {
+export const ARRIVAL_TEXT: Record<Arrival, string> = {
   here: "it stood there already",
   arrived: "teleported, and the world map names it",
   forbidden: "the character must not teleport, and is not there",
@@ -150,10 +151,40 @@ export const goAway = (
 ): Promise<void> => {
   const deps = clearingResearch(given);
   return leaveMap(deps, journey, (common) => {
+    /** A slow TELEPORT looks like one that did nothing, so its map is looked
+     *  for once more before a Run goes by that. */
+    const lookAgain = async (map: number): Promise<OnMap> => {
+      deps.log(
+        "info",
+        `TELEPORT showed nothing: look whether the character is on ${mapName(map)}`
+      );
+      const seen = await common.lookOn(map);
+      if (seen === "here") {
+        await common.autoIsOff();
+      }
+      return seen;
+    };
     const away: AwayFromMap = {
       ...common,
+      go: async (map) => {
+        const failed = await common.go(map);
+        if (failed !== "stayed") {
+          return failed;
+        }
+        const seen = await lookAgain(map);
+        return seen === "here" ? null : seen === "unread" ? seen : "stayed";
+      },
       travelTo: async (map) => {
-        const went = await common.travelTo(map);
+        let went = await common.travelTo(map);
+        if (went === "stayed") {
+          const seen = await lookAgain(map);
+          went =
+            seen === "here"
+              ? "arrived"
+              : seen === "unread"
+                ? "unconfirmed"
+                : "stayed";
+        }
         deps.log(
           went === "here" || went === "arrived" ? "info" : "warn",
           `go to ${mapName(map)}: ${ARRIVAL_TEXT[went]}`

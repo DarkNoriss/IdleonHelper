@@ -1,7 +1,7 @@
-// The `observations` mode: one Observation trip (#408, ADR 0055). From the
-// World 7 town it takes the active character to the map of a missing
-// Observation, uses the day's Observation rolls there and goes on to the next
-// after a find. The character stays where the last one was (ADR 0111).
+// The `observations` mode: one Observation trip (#408, ADR 0055). It takes the
+// active character to the map of a missing Observation, uses the day's
+// Observation rolls there and goes on to the next after a find. The character
+// stays where the last one was (ADR 0111).
 //
 // A roll cannot be taken back, so one is sent only while the panel of the
 // Observation expected is in view with a roll left, and never again before the
@@ -28,7 +28,7 @@ import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
-import { type Away, goAway, TOWN, type VisitDeps } from "./visit";
+import { ARRIVAL_TEXT, type Away, goAway, TOWN, type VisitDeps } from "./visit";
 
 export type TripWorkDeps = VisitDeps & { memories: Memories };
 
@@ -595,9 +595,32 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         `TELEPORT did not take the character to ${mapName(map)}: no teleport left, or the game is not answering`
       );
     };
-    /** Where every trip begins, and goes on after a map that a look did not
-     *  confirm. Where the sparkles are on arrival depends on the map before,
-     *  so it goes on only from one that the world map names (ADR 0113). */
+    /** The trip begins on the map that the world map names, as teleports are
+     *  limited, and in the town only when it names none (ADR 0113). Nothing
+     *  was tried yet, so nothing is given up here. */
+    const start = async (): Promise<void> => {
+      const at = await away.whereAmI();
+      if (typeof at === "number") {
+        log("info", `start from ${mapName(at)}`);
+        return;
+      }
+      log(
+        "info",
+        "the world map does not tell where the character is: start from the town"
+      );
+      const went = await away.travelTo(TOWN);
+      if (went === "unread" || went === "unconfirmed") {
+        throw unreadOn(TOWN);
+      }
+      if (went !== "here" && went !== "arrived") {
+        throw failedBy(
+          `${mapName(TOWN)} was not reached: ${ARRIVAL_TEXT[went]}`
+        );
+      }
+    };
+    /** Where it goes on after a map that a look did not confirm. Where the
+     *  sparkles are on arrival depends on the map before, so it goes on only
+     *  from one that the world map names. */
     const startFromTown = async (): Promise<void> => {
       const went = await away.travelTo(TOWN);
       if (went === "unread" || went === "unconfirmed") {
@@ -611,8 +634,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
             `${mapName(TOWN)} cannot be selected on the world map, which does not tell where the character is`
           );
         }
-        log("info", `start from ${mapName(at)}`);
-        await away.autoIsOff();
+        log("info", `go on from ${mapName(at)}`);
         return;
       }
       if (went !== "here" && went !== "arrived") {
@@ -624,7 +646,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let deadEnds = 0;
     rollsAtStart = rollsLeft();
 
-    await startFromTown();
+    await start();
     for (;;) {
       const here = away.map() ?? TOWN;
       const missing = missingFrom(here);

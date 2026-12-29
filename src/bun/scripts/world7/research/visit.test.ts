@@ -8,6 +8,8 @@ import { parseWhereabouts } from "../../../../parsers/whereabouts";
 import { savedAccountOf } from "../../../../shared/research/saved-account";
 import { townOf } from "../../../../shared/world-map/maps";
 import type { RawJson } from "../../../../types/raw-json";
+import type { Whereabouts } from "../../../../types/whereabouts";
+import { WorldMapOpen } from "../../game-nav/world-map";
 import { createLensSim, type LensSimOptions } from "./testing/lens-sim";
 import { visitResearch } from "./visit";
 
@@ -15,7 +17,10 @@ const TOWN = townOf(7);
 const START = 311;
 const RESEARCH = parseResearch(sampleSave)!;
 
-const setUp = (options: Partial<LensSimOptions> = {}) => {
+const setUp = (
+  options: Partial<LensSimOptions> = {},
+  whereabouts: Partial<Whereabouts> = {}
+) => {
   const sim = createLensSim({
     account: savedAccountOf(RESEARCH)!.account,
     lenses: RESEARCH.lenses,
@@ -55,6 +60,7 @@ const setUp = (options: Partial<LensSimOptions> = {}) => {
           whereabouts: {
             ...parseWhereabouts(sampleSave as unknown as RawJson)!,
             currentMap: sim.character.map,
+            ...whereabouts,
           },
         },
         async (reopen) => {
@@ -80,6 +86,20 @@ describe("the Run goes on", () => {
     expect(run.looksAtWork()).toBe(2);
     expect(run.character).toMatchObject({ teleportedTo: [TOWN], auto: "off" });
     expect(run.logs.join("\n")).toContain("the world map names it");
+  });
+
+  test("in the town with a character that must not teleport", async () => {
+    const run = setUp({ map: TOWN }, { carriesTeleportBane: true });
+    await run.go();
+    expect(run.looksAtWork()).toBeGreaterThan(0);
+    expect(run.character).toMatchObject({ teleportedTo: [], auto: "off" });
+  });
+
+  test("after a TELEPORT that was only slow", async () => {
+    const run = setUp({ slowTeleportTo: TOWN });
+    await run.go();
+    expect(run.looksAtWork()).toBeGreaterThan(0);
+    expect(run.character).toMatchObject({ teleportedTo: [TOWN], auto: "off" });
   });
 
   test("on a world map that does not read: the desk is the proof", async () => {
@@ -121,6 +141,35 @@ describe("the Run ends as failed, with no walk and AUTO left alone", () => {
     const run = setUp({ teleports: 0 });
     await failsWith(run, "TELEPORT did nothing");
     expect(run.character.map).toBe(START);
+  });
+
+  test("when the character must not teleport and is not there", async () => {
+    const run = setUp({}, { carriesTeleportBane: true });
+    await failsWith(run, "kills it when it teleports");
+    expect(run.character.teleportedTo).toEqual([]);
+  });
+
+  test("when it must not teleport and the world map does not read, also in the town", async () => {
+    const run = setUp({ map: TOWN }, { carriesTeleportBane: true });
+    run.unreadWhen(() => true);
+    await failsWith(run, "kills it when it teleports");
+  });
+
+  test("when the world map stays open after the TELEPORT: nothing more is sent", async () => {
+    const run = setUp();
+    const { clearScreen } = run.deps;
+    let sent = -1;
+    run.deps.clearScreen = async () => {
+      if (run.character.map === TOWN) {
+        sent = sent < 0 ? run.calls().length : sent;
+        throw new WorldMapOpen();
+      }
+      return clearScreen();
+    };
+    await expect(run.go()).rejects.toBeInstanceOf(WorldMapOpen);
+    expect(run.calls()).toHaveLength(sent);
+    expect(run.looksAtWork()).toBe(-1);
+    expect(run.character).toMatchObject({ teleportedTo: [TOWN], auto: "on" });
   });
 
   test("when the town cannot be selected", async () => {

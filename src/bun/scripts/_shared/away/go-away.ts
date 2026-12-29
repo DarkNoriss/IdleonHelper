@@ -220,6 +220,14 @@ export const goAway = async (
     return seen;
   };
 
+  const lookOn: Away["lookOn"] = async (map) => {
+    const seen = await travel.isOn(map);
+    if (seen === "here") {
+      standsOn(map);
+    }
+    return seen;
+  };
+
   const goToTown = async (): Promise<void> => {
     const went = await go(TOWN);
     if (went !== null) {
@@ -251,7 +259,7 @@ export const goAway = async (
         go,
         travelTo,
         whereAmI,
-        lookOn: travel.isOn,
+        lookOn,
         autoIsOff,
         isLost,
         goToTown,
