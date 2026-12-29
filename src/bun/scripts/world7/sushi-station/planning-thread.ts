@@ -4,6 +4,7 @@
 // cancelled and replaced is `_shared/planning-thread.ts`; this gives it the
 // station's requests, each with its own answer.
 
+import type { SushiLook, SushiLookRequest } from "@/shared/sushi/look";
 import {
   answerPlanning,
   type PlanningAnswer,
@@ -51,3 +52,15 @@ export const createSushiPlanning = (options: {
   readonly workerPath: string | URL;
   readonly log: StationLog;
 }): SushiPlanning => typed(createPlanningThread({ ...options, answerInPlace }));
+
+/** The same worker, for the Dashboard alerts (#822). Nothing answers in its
+ *  place: the next Save is another try. */
+export const createSushiLookThread = (options: {
+  readonly workerPath: string | URL;
+  readonly log: (level: "warn", msg: string) => void;
+}): PlanningThread<SushiLookRequest, SushiLook> =>
+  createPlanningThread<SushiLookRequest, SushiLook>({
+    ...options,
+    answerInPlace: null,
+    workerName: "Sushi Dashboard alerts",
+  });

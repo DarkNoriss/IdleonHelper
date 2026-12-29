@@ -4,7 +4,10 @@
 // answer is cheap; the timed full-Board checks are planning-thread.perf.test.ts.
 
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import * as parserModule from "@/parsers/sushi-station";
 import { contextFromSave } from "@/shared/sushi/board";
+import * as lookModule from "@/shared/sushi/look";
+import type { SushiLookRequest } from "@/shared/sushi/look";
 import { saveBoard } from "@/shared/sushi/next-steps";
 import { pickCookTier, stationModelFromSave } from "@/shared/sushi/optimizer";
 import { type Budget, DEFAULT_BUDGET } from "@/shared/sushi/planner";
@@ -18,11 +21,13 @@ import {
   type PlanRequest,
 } from "@/shared/sushi/planning";
 import { noWind, station } from "@/shared/sushi/testing/sample-next-steps";
+import * as upgradesModule from "@/shared/sushi/upgrades";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createSushiPlanning } from "./planning-thread";
+import { createSushiLookThread, createSushiPlanning } from "./planning-thread";
 
 const WORKER = new URL(
   "../../../workers/sushi-planning.worker.ts",
@@ -202,5 +207,55 @@ describe("the Cook Script's planning off the Bun main thread", () => {
     expect(said[0]!.msg).toMatch(
       /^planning worker did not start \(.+\) — its work runs on the Bun main thread, so Stop may be answered late$/
     );
+  });
+});
+
+describe("the Dashboard alerts' look at a Save (#822)", () => {
+  const request: SushiLookRequest = {
+    kind: "look",
+    text: JSON.stringify(sampleSave),
+    now: 1,
+    reserveHours: 0,
+  };
+
+  it("is answered off the thread, as in place", async () => {
+    const here = lookModule.sushiLook(request);
+    expect(here.spices).not.toEqual([]);
+    const spies = [
+      spyOn(lookModule, "sushiLook"),
+      spyOn(upgradesModule, "decideUpgrade"),
+      spyOn(parserModule, "parseSushiStation"),
+    ];
+    const thread = createSushiLookThread({ workerPath: WORKER, log: () => {} });
+    try {
+      expect(await thread.answer(request, createCancellationToken())).toEqual(
+        here
+      );
+      for (const spy of spies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+      thread.dispose();
+    }
+  });
+
+  it("is refused, not worked out on the thread, when the worker does not start", async () => {
+    const spy = spyOn(lookModule, "sushiLook");
+    const thread = createSushiLookThread({
+      workerPath: new URL("./no-such.worker.ts", import.meta.url),
+      log: () => {},
+    });
+    try {
+      await expect(
+        thread.answer(request, createCancellationToken())
+      ).rejects.toThrow();
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      thread.dispose();
+    }
   });
 });

@@ -11,7 +11,12 @@
 
 import type { RPCSchema } from "electrobun/rpc";
 import type { LogEntry } from "../types/logs";
-import type { AppState, ScriptMap, WeeklyBattleData } from "../types/scripts";
+import type {
+  AppState,
+  ScriptMap,
+  SushiSettings,
+  WeeklyBattleData,
+} from "../types/scripts";
 import type {
   ConstructionCycleSummary,
   ConstructionSession,
@@ -89,6 +94,11 @@ export type AppRPC = {
       /** What the player set for an Auto, on or off (#674). */
       autoSettingsPublish: {
         params: { scriptId: string; settings: Record<string, unknown> };
+        response: void;
+      };
+      /** What the player set on the Sushi Station's page (#822). */
+      sushiSettingsPublish: {
+        params: { settings: SushiSettings };
         response: void;
       };
       /** The player turned the Daily Auto on or off (#675). */

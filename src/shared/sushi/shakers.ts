@@ -1,18 +1,17 @@
 /**
- * When the Cook Script uses the stacked Shakers (#242, #222): after the Bursts, Salt on
- * a full Board (never inside a Burst: it is one Combo of its own), Pepper on
- * any full Board, then the park, then Saffron (it pays hours of bucks at the
- * parked Board's rate). At most one use of each per Cycle; uses never expire,
- * so a backlog is spread over Cycles (#222). With Shake N' Bake a use adds
- * fuel past the cap, which the station clips unless Overtuned Fuel is owned:
- * a use waits for room for 10 h of fuel, unless the cap never holds that
- * much or a week of uses has stacked up.
+ * When one use of a stacked Shaker gains something (#222, #242): `shakerNow`
+ * judges one kind on a Board as it is, for the Spice Script and for its
+ * Dashboard alert (ADR 0120). Salt and Pepper go on a full Board only, and
+ * never inside a Burst: Salt is one Combo of its own. Saffron pays hours of
+ * bucks at the Board's rate. With Shake N' Bake a use adds fuel past the cap,
+ * which the station clips unless Overtuned Fuel is owned: a use waits for room
+ * for 10 h of fuel, unless the cap never holds that much or a week of uses has
+ * stacked up.
  *
- * The Record hold (#252) and the Fill hold move Salt and Pepper right before
- * a held full Board's Burst: the Cook Script runs `shakersAfterBursts` there, and not
- * again after the Bursts. A held Burst leaves Slots empty, so a Fill-hold
- * Cycle never ends on a full Board (#244: Pepper never went). Pepper leaves
- * the Board's Tiers and labels as they are (seen live).
+ * `shakersAfterBursts` and `saffronAfterPark` are for the Advisor's plan of a
+ * whole Cycle: Salt, then Pepper, on the Board after the Bursts, or right
+ * before a held full Board's Burst (#244, #252), which leaves Slots empty; then
+ * Saffron on the parked Board. At most one use of each.
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */
@@ -62,9 +61,9 @@ export type ShakerFuel = {
 };
 
 export type ShakerInputs = {
-  /** The Board after the Bursts (Salt, Pepper) or after the park (Saffron). */
+  /** The Board the use lands on. */
   readonly board: Board;
-  /** Uses left: the panel's counts for the Cook Script, the Save's for the Advisor. */
+  /** Uses left: the panel's counts for the Spice Script, else the Save's. */
   readonly uses: Readonly<Record<ShakerKind, number>>;
   readonly owned: Readonly<Record<ShakerKind, boolean>>;
   /** `Sushi[5]`: per Tier, -1 never made, 0 made, 1 Perfecto. */
@@ -193,7 +192,46 @@ const pepperUse = (
   };
 };
 
-const isUse = (x: ShakerUse | ShakerHold): x is ShakerUse => "decision" in x;
+/** Saffron pays by what the sushi on the Board earn an hour. */
+const saffronUse = (board: Board, uses: number): ShakerUse | ShakerHold =>
+  board.positions.some((p) => p.kind === "slot" && p.sushi !== null)
+    ? {
+        kind: "saffron",
+        decision: "use Saffron",
+        reason: `Saffron (${uses} left): it pays hours of bucks at the Board's rate, the most while the Board is organized`,
+      }
+    : {
+        kind: "saffron",
+        reason: "Saffron waits: no sushi on the Board earns bucks",
+      };
+
+export const isUse = (x: ShakerUse | ShakerHold): x is ShakerUse =>
+  "decision" in x;
+
+/** One use of `kind` on this Board now, or why it waits. */
+export const shakerNow = (
+  kind: ShakerKind,
+  { board, uses, owned, discovery, fuel }: ShakerInputs
+): ShakerUse | ShakerHold => {
+  if (!owned[kind]) {
+    return { kind, reason: `the ${NAME[kind]} Shaker is not owned` };
+  }
+  const left = uses[kind];
+  if (left < 1) {
+    return { kind, reason: `no ${NAME[kind]} use left` };
+  }
+  const choice =
+    kind === "salt"
+      ? saltUse(board, left, discovery)
+      : kind === "pepper"
+        ? pepperUse(board, left, discovery)
+        : saffronUse(board, left);
+  if (!isUse(choice)) {
+    return choice;
+  }
+  const wait = fuelHold(kind, left, fuel);
+  return wait === null ? choice : { kind, reason: wait };
+};
 
 export type ShakersAfterBursts = {
   readonly uses: readonly ShakerUse[];
@@ -213,22 +251,12 @@ export const shakersAfterBursts = (
     if (!inputs.owned[kind]) {
       continue;
     }
-    const left = inputs.uses[kind];
-    if (left < 1) {
-      held.push({ kind, reason: `no ${NAME[kind]} use left` });
-      continue;
-    }
-    const choice =
-      kind === "salt"
-        ? saltUse(inputs.board, left, inputs.discovery)
-        : pepperUse(inputs.board, left, inputs.discovery);
+    const choice = shakerNow(kind, {
+      ...inputs,
+      fuel: { ...inputs.fuel, fuel },
+    });
     if (!isUse(choice)) {
       held.push(choice);
-      continue;
-    }
-    const wait = fuelHold(kind, left, { ...inputs.fuel, fuel });
-    if (wait !== null) {
-      held.push({ kind, reason: wait });
       continue;
     }
     uses.push(choice);
@@ -247,25 +275,10 @@ export const saffronAfterPark = (
   if (!inputs.owned.saffron) {
     return null;
   }
-  const left = inputs.uses.saffron;
-  if (left < 1) {
-    return {
-      kind: "hold",
-      hold: { kind: "saffron", reason: "no Saffron use left" },
-    };
-  }
-  const wait = fuelHold("saffron", left, inputs.fuel);
-  if (wait !== null) {
-    return { kind: "hold", hold: { kind: "saffron", reason: wait } };
-  }
-  return {
-    kind: "use",
-    use: {
-      kind: "saffron",
-      decision: "use Saffron",
-      reason: `Saffron (${left} left) on the parked Board: it pays hours of bucks at the parked Board's rate`,
-    },
-  };
+  const choice = shakerNow("saffron", inputs);
+  return isUse(choice)
+    ? { kind: "use", use: choice }
+    : { kind: "hold", hold: choice };
 };
 
 /** What the Shakers' fuel rule needs (Shake N' Bake, Overtuned Fuel). */

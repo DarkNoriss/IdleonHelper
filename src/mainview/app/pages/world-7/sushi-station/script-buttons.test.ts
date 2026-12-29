@@ -12,18 +12,21 @@ class Electroview {
 mock.module("electrobun/view", () => ({ Electroview }));
 const { ScriptButtons } = await import("./script-buttons");
 
-describe("the page's Scripts (ADR 0119)", () => {
-  it("are Cook, Organize and Upgrade, and nothing else", () => {
+describe("the page's Scripts (ADR 0119, 0120)", () => {
+  it("are Cook, Organize, Upgrade and one for each Shaker, and nothing else", () => {
     const html = renderToStaticMarkup(
       createElement(ScriptButtons, { settings: SUSHI_DEFAULTS })
     );
     const labels = [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map(
       ([, inner]) => inner!.replace(/<[^>]+>/g, " ").trim()
     );
-    expect(labels).toHaveLength(3);
+    expect(labels).toHaveLength(6);
     expect(labels[0]).toContain("cook");
     expect(labels[1]).toContain("organize");
     expect(labels[2]).toContain("upgrade");
+    expect(labels[3]).toContain("use salt");
+    expect(labels[4]).toContain("use pepper");
+    expect(labels[5]).toContain("use saffron");
   });
 
   // Upgrade picks its own buys: a development run must be asked for.
@@ -31,7 +34,39 @@ describe("the page's Scripts (ADR 0119)", () => {
     const { children } = ScriptButtons({ settings: SUSHI_DEFAULTS }).props as {
       children: ReactElement<{ label: string; isDevDefault?: boolean }>[];
     };
-    const upgrade = children.find(({ props }) => props.label === "upgrade");
+    const upgrade = children
+      .flat()
+      .find(({ props }) => props.label === "upgrade");
     expect(upgrade!.props.isDevDefault).toBe(false);
+  });
+
+  it("each Shaker's button starts Spice with that Shaker, and is no development default", () => {
+    type Spice = {
+      scriptId?: string;
+      getArgs: () => unknown[];
+      argsMatch: (args: unknown[]) => boolean;
+      isDevDefault?: boolean;
+    };
+    const { children } = ScriptButtons({ settings: SUSHI_DEFAULTS }).props as {
+      children: (ReactElement<Spice> | ReactElement<Spice>[])[];
+    };
+    const spices = children
+      .flat()
+      .map(({ props }) => props)
+      .filter(({ scriptId }) => scriptId === "world7.sushiStation.spice");
+    expect(spices.map(({ getArgs }) => getArgs())).toEqual([
+      ["salt"],
+      ["pepper"],
+      ["saffron"],
+    ]);
+    for (const { isDevDefault } of spices) {
+      expect(isDevDefault).toBe(false);
+    }
+    // A Run of one Shaker shows on its own button only.
+    expect(spices.map(({ argsMatch }) => argsMatch(["pepper"]))).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 });

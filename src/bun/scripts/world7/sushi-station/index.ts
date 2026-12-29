@@ -1,1 +1,6 @@
-export { sushiCook, sushiOrganize, sushiUpgrade } from "./sushi-scripts";
+export {
+  sushiCook,
+  sushiOrganize,
+  sushiSpice,
+  sushiUpgrade,
+} from "./sushi-scripts";

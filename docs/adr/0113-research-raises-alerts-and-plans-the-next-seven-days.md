@@ -2,6 +2,8 @@
 
 _#781. Supersedes the **Investment** of ADR 0056 and 0054 (the 30-day **Lens** and **Grid shape** plans, planned again every day) and rules 8 and 9 of ADR 0112 (the retry times, the day's hold, the lower rate "on purpose"). The **Buy order** of ADR 0054, the score by which it buys **EXP squares**, and all that ADR 0112 says on the safety of a drag stand. Amends ADR 0111 (when a **Run** with nothing due sends no input), 0112 and 0051 (what is kept of the measured numbers), 0055 (no trip by itself) and 0092 (no Research step)._
 
+_ADR 0120 adds the alerts of the Sushi Station: the **Dashboard alerts** are no longer Research's alone._
+
 **Research Auto** goes. The **Research page** has one **Script** job each for the **Observations**, the **Grid squares**, the **Lenses** and the **Grid shapes**, started by hand. The dashboard says when one of them is worth a start. Nothing in the app moves a **Lens** or a **Grid shape**, spends a **Research Point** or rolls for an **Observation** by itself.
 
 The owner decided it (#781):

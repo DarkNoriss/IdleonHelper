@@ -44,10 +44,10 @@ describe("nextSteps on the Sample Save: the settings", () => {
     ).toBe(true);
   });
 
-  it("greys the Shakers: no Script uses one (ADR 0119)", () => {
+  it("does not grey the Shakers: the Spice Script uses them (ADR 0120)", () => {
     const { steps } = run();
     for (const kind of ["shakers", "saffron"] as const) {
-      expect(step(steps, kind)!.youDoThis).toBe(true);
+      expect(step(steps, kind)!.youDoThis).toBe(false);
     }
   });
 });

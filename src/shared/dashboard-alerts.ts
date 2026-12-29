@@ -45,4 +45,6 @@ export type DashboardAlertsState =
       readonly isUpdating: boolean;
       readonly alerts: readonly DashboardAlert[];
       readonly notes: readonly DashboardNote[];
+      /** Whose alerts could not be worked out, so none of them is here. */
+      readonly notWorkedOut: readonly string[];
     };

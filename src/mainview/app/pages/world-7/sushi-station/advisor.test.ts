@@ -76,14 +76,14 @@ describe("the Advisor page on the Sample Save", () => {
     );
   });
 
-  it("greys the steps no Script does as 'you do this': the Shakers, and what a setting turns off", () => {
+  it("greys what a setting turns off as 'you do this', and no step a Script does", () => {
     const html = render();
     const count = (page: string) =>
       page.match(/data-you-do-this="true"/g)?.length ?? 0;
-    expect(text(html)).toContain("you do this");
-    expect(count(render({ letScriptPickCookTier: false }))).toBe(
-      count(html) + 1
-    );
+    expect(count(html)).toBe(0);
+    const off = render({ letScriptPickCookTier: false });
+    expect(count(off)).toBe(1);
+    expect(text(off)).toContain("you do this");
   });
 
   it("marks each answer save or board read, as of the Save's age", () => {

@@ -42,7 +42,8 @@ export const AlertsBlockView = ({
       </Block>
     );
   }
-  const { alerts, notes, receivedAt, isKeptSave, isUpdating } = state;
+  const { alerts, notes, receivedAt, isKeptSave, isUpdating, notWorkedOut } =
+    state;
   return (
     <Block title="alerts">
       <div className="mb-1 font-mono text-[10px] text-text-muted">
@@ -53,7 +54,7 @@ export const AlertsBlockView = ({
       </div>
       {alerts.length === 0 ? (
         <div className="font-mono text-[10.5px] text-text-dim">
-          {isKeptSave
+          {isKeptSave || notWorkedOut.length > 0
             ? "nothing that this Save can tell"
             : "nothing needs you now"}
         </div>
@@ -74,6 +75,15 @@ export const AlertsBlockView = ({
           ))}
         </ul>
       )}
+      {notWorkedOut.map((name) => (
+        <div
+          className="font-mono text-[10.5px] text-text-dim"
+          data-alerts-missing=""
+          key={name}
+        >
+          {`The alerts of ${name} could not be worked out. It is tried again at the next Save.`}
+        </div>
+      ))}
       {notes.map(({ id, text, page }) => (
         <button
           className="w-full cursor-pointer rounded-[4px] px-1.5 py-1 text-left font-mono text-[10.5px] leading-[1.5] text-text-dim transition-colors hover:bg-surface-hi"

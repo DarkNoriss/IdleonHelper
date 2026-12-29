@@ -1,21 +1,19 @@
-// the Cook Script's Shakers (#242, #222): the uses read from the panel, each use
-// confirmed by its count or by the Board changing; the Board read after a
-// Salt and compared with Salt's expected Prediction. The rules of when are
-// in `@/shared/sushi/shakers`; this module carries them out.
+// One use of a Shaker for the Spice Script (#222, #242, ADR 0120): the uses read
+// from the panel, the use confirmed by its count or by the Board or the bucks
+// changing, and the Board read after a Salt and compared with its Prediction.
+// The rules of when are in `@/shared/sushi/shakers`; this carries them out.
 
-import { type Board, slotName } from "@/shared/sushi/board";
+import { slotName } from "@/shared/sushi/board";
 import { CHAIN_BASE_MS } from "@/shared/sushi/planner";
-import type { Creation, SaltLift } from "@/shared/sushi/rules";
+import type { SaltLift } from "@/shared/sushi/rules";
 import {
+  isUse,
   SHAKER_KINDS,
-  type ShakerHold,
   type ShakerInputs,
   type ShakerKind,
   type ShakerUse,
-  saffronAfterPark,
-  shakerFuel,
   shakerName,
-  shakersAfterBursts,
+  shakerNow,
 } from "@/shared/sushi/shakers";
 import type {
   Game,
@@ -117,48 +115,49 @@ export type ShakerRun = {
   /** The Board as last read. */
   read: BoardRead;
   log: StationLog;
-  /** The inputs but the uses, which come from the panel. */
+  /** The inputs but the uses and the Board, which come from the screen. */
   inputs: Omit<ShakerInputs, "uses" | "board">;
-  /** The Board on screen (the read with the Fires the Cook Script set). */
-  onScreen: (board: Board) => Board;
+  /** Called right before the click. */
+  onSend?: () => void;
   now?: () => number;
 };
 
-export type ShakersDone = {
-  read: BoardRead;
-  /** Fuel after the confirmed uses' expected Shake N' Bake fuel. */
-  fuel: number;
-  /** Uses the screen confirmed. */
-  used: ShakerKind[];
-  /** Salt's Combo as read; null without a Salt. */
-  saltCombo: number | null;
-  /** The lifts Salt's read showed, each a Creation of the Tier lifted to. */
-  saltLifts: Creation[];
-  /** A use the screen did not confirm: no more Shakers this Cycle. */
-  stopped: boolean;
-};
+/** What became of the one use: `unread`, its count does not read, so nothing
+ *  was sent; `unconfirmed`, it was clicked and the screen showed no change. */
+export type ShakerOutcome = "used" | "held" | "unread" | "unconfirmed";
 
-const holdLine = (h: ShakerHold): string =>
-  `no ${shakerName(h.kind)} — ${h.reason}`;
-
-/** Reads the panel; owned Shakers whose count was not read are logged and held. */
-const readPanel = async (
-  run: ShakerRun
-): Promise<{ panel: SlotsRead; uses: Record<ShakerKind, number> }> => {
+/** One use of `kind` on the Board as read, if it gains something now. No other
+ *  Shaker is clicked. */
+export const useShaker = async (
+  run: ShakerRun,
+  kind: ShakerKind
+): Promise<ShakerOutcome> => {
   const panel = await run.game.readSlots(shakerPanelRequest());
-  const counts = shakerCounts(panel);
-  const uses = { salt: 0, pepper: 0, saffron: 0 };
-  for (const kind of SHAKER_KINDS) {
-    const n = counts[kind];
-    if (n === null && run.inputs.owned[kind]) {
-      run.log(
-        "warn",
-        `no ${shakerName(kind)} — its use count was not read on the panel`
-      );
-    }
-    uses[kind] = n ?? 0;
+  const left = shakerCounts(panel)[kind];
+  if (left === null) {
+    run.log(
+      "error",
+      `stop — the use count of ${shakerName(kind)} was not read on the panel`
+    );
+    return "unread";
   }
-  return { panel, uses };
+  const choice = shakerNow(kind, {
+    ...run.inputs,
+    uses: { salt: 0, pepper: 0, saffron: 0, [kind]: left },
+    board: run.read.board,
+  });
+  if (!isUse(choice)) {
+    run.log("info", `no ${shakerName(kind)} — ${choice.reason}`);
+    return "held";
+  }
+  run.log("info", `${choice.decision} — ${choice.reason}`);
+  const isSeen =
+    kind === "salt"
+      ? await saltOnce(run, choice, panel)
+      : kind === "pepper"
+        ? await pepperOnce(run, panel)
+        : await saffronOnce(run, panel);
+  return isSeen ? "used" : "unconfirmed";
 };
 
 /** Clicks a Shaker and waits for its count; returns the panel after. */
@@ -172,6 +171,7 @@ const click = async (
   was: number | null;
   line: string;
 }> => {
+  run.onSend?.();
   await run.game.click(SHAKER_BUTTON[kind], SUSHI_CLICK_OPTIONS);
   const after = await run.game.readSlots({
     ...shakerPanelRequest(),
@@ -195,74 +195,26 @@ const click = async (
 
 const unconfirmed = (run: ShakerRun, kind: ShakerKind, count: number | null) =>
   run.log(
-    "warn",
-    `${shakerName(kind)} — clicked, but neither its count (${count ?? "?"}) nor the ${kind === "saffron" ? "bucks" : "Board"} changed: no more Shakers this Cycle`
+    "error",
+    `stop — ${shakerName(kind)} was clicked, but neither its count (${count ?? "?"}) nor the ${kind === "saffron" ? "bucks" : "Board"} changed`
   );
 
-/** Salt and Pepper on the Board after the Bursts, one each, as the rules decide. */
-export const useShakersAfterBursts = async (
-  run: ShakerRun
-): Promise<ShakersDone> => {
-  let { panel, uses } = await readPanel(run);
-  let read = run.read;
-  const plan = shakersAfterBursts({
-    ...run.inputs,
-    uses,
-    board: run.onScreen(read.board),
-  });
-  for (const h of plan.held) {
-    run.log("info", holdLine(h));
-  }
-  let fuel = run.inputs.fuel.fuel;
-  const used: ShakerKind[] = [];
-  let saltCombo: number | null = null;
-  let saltLifts: Creation[] = [];
-  for (const use of plan.uses) {
-    run.log("info", `${use.decision} — ${use.reason}`);
-    const done =
-      use.kind === "salt"
-        ? await saltOnce(run, use, panel, read)
-        : await pepperOnce(run, panel, read);
-    panel = done.panel;
-    read = done.read;
-    if (!done.confirmed) {
-      return { read, fuel, used, saltCombo, saltLifts, stopped: true };
-    }
-    used.push(use.kind);
-    fuel += shakerFuel(run.inputs.fuel);
-    if (use.kind === "salt") {
-      saltCombo = done.combo;
-      saltLifts = done.lifted;
-    }
-  }
-  return { read, fuel, used, saltCombo, saltLifts, stopped: false };
-};
-
-type Once = {
-  panel: SlotsRead;
-  read: BoardRead;
-  confirmed: boolean;
-  combo: number;
-  /** Salt's lifts as read (empty for Pepper). */
-  lifted: Creation[];
-};
-
+/** Each says whether the screen showed the use. */
 const saltOnce = async (
   run: ShakerRun,
   use: ShakerUse,
-  panel: SlotsRead,
-  before: BoardRead
-): Promise<Once> => {
+  panel: SlotsRead
+): Promise<boolean> => {
   const lifts = (use.salt?.lifts ?? []).filter((l) => l.to > l.from);
   const watch = lifts.map((l) => l.position);
   const now = run.now ?? Date.now;
   const predicted = saltPredictedLifts(lifts);
   const wait = predicted === 0 ? 0 : SALT_SETTLE_MS;
   const clickedAt = now();
-  const { after, counted, was, line } = await click(run, "salt", panel);
+  const { counted, was, line } = await click(run, "salt", panel);
   run.reader.acted(watch);
   let read = await run.reader.read({
-    until: { previous: before.read, watch, timeoutMs: SALT_WAIT_MS },
+    until: { previous: run.read.read, watch, timeoutMs: SALT_WAIT_MS },
   });
   const tierAt = (at: number) => {
     const p = read.board.positions[at];
@@ -298,7 +250,7 @@ const saltOnce = async (
   const combo = lifted.reduce((sum, l) => sum + l.to, 0);
   if (!counted && lifted.length === 0) {
     unconfirmed(run, "salt", was);
-    return { panel: after, read, confirmed: false, combo: 0, lifted: [] };
+    return false;
   }
   run.log(
     "info",
@@ -310,27 +262,21 @@ const saltOnce = async (
       "warn",
       `Salt — the Board differs from the Prediction: ${missed
         .map((l) => `${slotName(l.position)} T${l.from} -> T${l.to} not seen`)
-        .join(", ")}; the read Board is played on`
+        .join(", ")}`
     );
   }
-  return {
-    panel: after,
-    read,
-    confirmed: true,
-    combo,
-    lifted: lifted.map((l) => ({ tier: l.to, position: l.position })),
-  };
+  return true;
 };
 
 const pepperOnce = async (
   run: ShakerRun,
-  panel: SlotsRead,
-  read: BoardRead
-): Promise<Once> => {
-  const { after, counted, was, line } = await click(run, "pepper", panel);
+  panel: SlotsRead
+): Promise<boolean> => {
+  const { read } = run;
+  const { counted, was, line } = await click(run, "pepper", panel);
   if (counted) {
     run.log("info", `Pepper — ${line}`);
-    return { panel: after, read, confirmed: true, combo: 0, lifted: [] };
+    return true;
   }
   // A free use: the Perfecto stamps or "Nope"s on the pieces change their pixels.
   const occupied = read.board.positions.flatMap((p, at) =>
@@ -347,40 +293,21 @@ const pepperOnce = async (
   });
   if (board.timedOut) {
     unconfirmed(run, "pepper", was);
-    return { panel: after, read, confirmed: false, combo: 0, lifted: [] };
+    return false;
   }
   run.log("info", `Pepper — ${line}; the Board showed its rolls`);
-  return { panel: after, read, confirmed: true, combo: 0, lifted: [] };
+  return true;
 };
 
-/** Saffron on the parked Board, as the rules decide. */
-export const useSaffronAfterPark = async (
-  run: ShakerRun
-): Promise<{ used: boolean; fuel: number; stopped: boolean }> => {
-  const { panel, uses } = await readPanel(run);
-  const decision = saffronAfterPark({
-    ...run.inputs,
-    uses,
-    board: run.onScreen(run.read.board),
-  });
-  const fuel = run.inputs.fuel.fuel;
-  if (decision === null) {
-    return { used: false, fuel, stopped: false };
-  }
-  if (decision.kind === "hold") {
-    run.log("info", holdLine(decision.hold));
-    return { used: false, fuel, stopped: false };
-  }
-  run.log("info", `${decision.use.decision} — ${decision.use.reason}`);
+const saffronOnce = async (
+  run: ShakerRun,
+  panel: SlotsRead
+): Promise<boolean> => {
   const { after, counted, was, line } = await click(run, "saffron", panel);
   if (!counted && !bucksChanged(panel, after)) {
     unconfirmed(run, "saffron", was);
-    return { used: false, fuel, stopped: true };
+    return false;
   }
   run.log("info", `Saffron — ${line}${counted ? "" : "; the bucks changed"}`);
-  return {
-    used: true,
-    fuel: fuel + shakerFuel(run.inputs.fuel),
-    stopped: false,
-  };
+  return true;
 };

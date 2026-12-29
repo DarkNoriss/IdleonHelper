@@ -364,12 +364,20 @@ How many **Upgrade** levels an hour of the station's bucks buys, against another
 _Avoid_: Income, economy
 
 **Cook Script**:
-The Sushi Station **Script** that works the **Board** in a loop: it **Cooks**, sorts the sushi by **Tier** going down, **Merges**, and again, until the player stops it or a **Cycle** finds nothing to **Cook** or **Merge**. Then it **organizes** the **Board**. It buys nothing and uses no Shaker (ADR 0119).
+The Sushi Station **Script** that works the **Board** in a loop: it **Cooks**, sorts the sushi by **Tier** going down, **Merges**, and again, until the player stops it or a **Cycle** finds nothing to **Cook** or **Merge**. Then it **organizes** the **Board**. It buys nothing and uses no **Shaker** (ADR 0119).
 _Avoid_: Auto, Cook (alone, that is one sushi)
 
 **Upgrade Script**:
 The Sushi Station **Script** that buys **Upgrades**, once a **Run**: the best one again and again, until none is affordable above the reserve.
 _Avoid_: Auto, Upgrade (alone, that is one row of the shop)
+
+**Shaker**:
+One of Salt, Pepper and Saffron, bought once as an **Upgrade** and then used from the station's side panel. Uses stack from day to day, and a spent one cannot be taken back. Salt lifts sushi by one **Tier**, Pepper rolls for Perfectos, Saffron pays hours of bucks. The player calls them spices.
+_Avoid_: Spice (but for the **Spice Script**), ingredient, booster
+
+**Spice Script**:
+The Sushi Station **Script** that uses one **Shaker**, the one it is started with, once a **Run** and only if that gains something on the **Board** as it is (ADR 0120).
+_Avoid_: Shaker Script, Auto
 
 **Organize**:
 The Moves and **Swaps** that put the sushi into the **Parked layout**, the highest **Tiers** on the best **Plates**. It is a **Script** of its own, and the end of a **Run** of the **Cook Script** that was not stopped.
@@ -384,7 +392,7 @@ What one **Cycle** did and why, with the numbers before and after. The **Cook Sc
 _Avoid_: Cycle log, report
 
 **Advisor**:
-The page that tells the player what limits their Sushi Station now and what to do next, by the **Save**. Its body is the next steps in order, each with its reason, and under them the **Board** with a now / **Parked layout** toggle. Its buttons start the **Cook Script**, **Organize** and the **Upgrade Script**.
+The page that tells the player what limits their Sushi Station now and what to do next, by the **Save**. Its body is the next steps in order, each with its reason, and under them the **Board** with a now / **Parked layout** toggle. Its buttons start the **Cook Script**, **Organize**, the **Upgrade Script** and, one for each **Shaker**, the **Spice Script**.
 _Avoid_: Dashboard, overview
 
 ### Minehead

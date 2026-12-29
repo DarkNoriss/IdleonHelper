@@ -18,6 +18,7 @@ import type {
 } from "@/shared/minehead/due";
 import type { MineheadAccount } from "@/shared/minehead/rules";
 import type { QueueNote } from "@/shared/queue-note";
+import type { ShakerKind } from "@/shared/sushi/shakers";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
@@ -327,6 +328,7 @@ export type ScriptMap = {
   "world7.sushiStation.cook": { args: [SushiSettings?]; result: undefined };
   "world7.sushiStation.organize": { args: [SushiSettings?]; result: undefined };
   "world7.sushiStation.upgrade": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.spice": { args: [ShakerKind]; result: undefined };
   "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.construction": {

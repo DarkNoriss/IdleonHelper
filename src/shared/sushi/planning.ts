@@ -31,6 +31,7 @@ import {
 } from "./hold";
 import { knowledgeTerm } from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
+import { type SushiLook, type SushiLookRequest, sushiLook } from "./look";
 import { type NextSteps, type NextStepsInput, nextSteps } from "./next-steps";
 import { objectiveFor, progressPerHour, type StationModel } from "./optimizer";
 import {
@@ -194,7 +195,8 @@ export type PlanningRequest =
   | HoldRequest
   | ArrangeRequest
   | NextStepsRequest
-  | BurstStopRequest;
+  | BurstStopRequest
+  | SushiLookRequest;
 
 export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
   ? Plan | BurstEnded
@@ -204,7 +206,9 @@ export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
       ? ArrangementPick
       : R extends BurstStopRequest
         ? BurstStop | null
-        : NextSteps;
+        : R extends SushiLookRequest
+          ? SushiLook
+          : NextSteps;
 
 const burstStopOf = (r: BurstStopRequest): BurstStop | null => {
   const ends =
@@ -260,5 +264,7 @@ export const answerPlanning = <R extends PlanningRequest>(
       return nextSteps(r.input) as PlanningAnswer<R>;
     case "burst-stop":
       return burstStopOf(r) as PlanningAnswer<R>;
+    case "look":
+      return sushiLook(r) as PlanningAnswer<R>;
   }
 };

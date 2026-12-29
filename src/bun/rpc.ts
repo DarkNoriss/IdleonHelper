@@ -1,6 +1,7 @@
 import { BrowserView } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
 import type { AppRPC } from "../shared/rpc-schema";
+import { appAlerts } from "./alerts/index";
 import { cancelSignIn, signIn } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
@@ -85,6 +86,8 @@ export const createAppRpc = () =>
         },
         autoSettingsPublish: ({ scriptId, settings }) =>
           autoSettingsCame(scriptId, settings),
+        sushiSettingsPublish: ({ settings }) =>
+          appAlerts.sushiSettingsCame(settings),
         dailyAutoSwitch: ({ on }) => {
           logger.log(`RPC: dailyAutoSwitch ${on}`);
           dailyAutoAsks.setOn(on);

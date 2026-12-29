@@ -1,19 +1,13 @@
-// The Dashboard alerts of the app (#781, ADR 0113): asks the Research planning
-// worker at each new Save and when a Research Run has ended, and publishes the
-// answer. Of its own it computes nothing long (ADR 0014), and it starts nothing.
-import type { DashboardAlertsState } from "../../shared/dashboard-alerts";
-import { errorMessage } from "../../shared/error-message";
-import {
-  isLayoutRaised,
-  researchAlerts,
-  researchNotes,
-  type SentAt,
-} from "../../shared/research/alerts";
+// The Dashboard alerts of one feature (#781, #822, ADR 0113, 0120): asks the
+// feature's planning worker at each new Save and when one of its Runs has
+// ended, and publishes the answer. Of its own it computes nothing long (ADR
+// 0014), and it starts nothing.
 import type {
-  ResearchLook,
-  ResearchLookRequest,
-  ResearchSeen,
-} from "../../shared/research/look";
+  DashboardAlert,
+  DashboardAlertsState,
+  DashboardNote,
+} from "../../shared/dashboard-alerts";
+import { errorMessage } from "../../shared/error-message";
 import type { SaveHolder } from "../save/save-holder";
 import type { PlanningThread } from "../scripts/_shared/planning-thread";
 import {
@@ -23,30 +17,52 @@ import {
 } from "../scripts/_shared/save-age";
 import { createCancellationToken } from "../utils/cancellation-token";
 
-export type AlertsDeps = {
+/** The Save to look at. */
+export type SaveToLookAt = {
+  readonly text: string;
+  /** When the app got it, by our clock. */
+  readonly receivedAt: number;
+  /** One the app kept from before, not the server's. */
+  readonly isKept: boolean;
+  readonly now: number;
+};
+
+/** What one feature has to tell, and how it finds out. */
+export type AlertSource<Request, Look> = {
+  /** The Scripts whose Run may change it. */
+  readonly scriptIds: readonly string[];
+  /** Starts a worker of the alerts' own; asked again after one failed. */
+  readonly openThread: () => PlanningThread<Request, Look>;
+  readonly requestOf: (save: SaveToLookAt) => Request;
+  /** Cheap: asked often on the main thread. `isShown` says whether the Save
+   *  looked at shows what was sent at a time, 0 for nothing sent. */
+  readonly tell: (
+    look: Look,
+    isShown: (sentAt: number) => boolean
+  ) => { alerts: DashboardAlert[]; notes: DashboardNote[] };
+  /** The player signed out. */
+  readonly forget?: () => void;
+};
+
+export type AlertsDeps<Request, Look> = {
   saves: Pick<
     SaveHolder,
     "latest" | "text" | "onSave" | "onLive" | "onCleared"
   >;
-  /** Starts a worker of the alerts' own; asked again after one failed. */
-  openThread: () => PlanningThread<ResearchLookRequest, ResearchLook>;
-  /** What the Scripts saw, as it is now. */
-  seen: () => ResearchSeen;
-  /** When the Scripts sent their last input, as it is now. */
-  sentAt: () => SentAt;
+  source: AlertSource<Request, Look>;
   publish: (state: DashboardAlertsState) => void;
   log: (level: "log" | "warn", message: string) => void;
   now?: () => number;
 };
 
-const RESEARCH_SCRIPT = "world7.research.research";
-
-export const createAlerts = (deps: AlertsDeps) => {
-  const { saves, publish, log, now = Date.now } = deps;
+export const createAlerts = <Request, Look>(
+  deps: AlertsDeps<Request, Look>
+) => {
+  const { saves, source, publish, log, now = Date.now } = deps;
   const ageOf = createSaveAge();
   /** The last answer, with the Save it is by. */
   let had: {
-    look: ResearchLook;
+    look: Look;
     receivedAt: number;
     builtAt: number;
     isKept: boolean;
@@ -54,10 +70,7 @@ export const createAlerts = (deps: AlertsDeps) => {
   /** The Save last asked about, as it was then. */
   let asked: { text: string; isKept: boolean } | null = null;
   let isFailed = false;
-  /** The character the layout alert was raised for; it is up until its gain is
-   *  small. Not kept over an app start. */
-  let layoutStandsFor: number | null = null;
-  let thread: ReturnType<AlertsDeps["openThread"]> | null = null;
+  let thread: PlanningThread<Request, Look> | null = null;
   let isAsking = false;
   let isDirty = false;
   let published = "";
@@ -83,26 +96,16 @@ export const createAlerts = (deps: AlertsDeps) => {
       return;
     }
     const { look, receivedAt, builtAt, isKept } = had;
-    const sent = deps.sentAt();
-    const isShown = (of: keyof SentAt): boolean =>
-      sent[of] === 0 || builtAt > sent[of] + SAVE_TRAVEL_MS;
-    // A Save from before the last move says nothing of the layout now.
-    if (isShown("layout")) {
-      const stood =
-        layoutStandsFor !== null && layoutStandsFor === look.character;
-      layoutStandsFor = isLayoutRaised(look, stood) ? look.character : null;
-    }
     tell({
       kind: "ready",
       receivedAt,
       isKeptSave: isKept,
       isUpdating: isAsking || isDirty,
-      alerts: researchAlerts(look, {
-        isShown,
-        layoutStands: layoutStandsFor !== null,
-      }),
-      // A Lens may have been moved since, as the layout.
-      notes: isShown("layout") ? researchNotes(look) : [],
+      ...source.tell(
+        look,
+        (sentAt) => sentAt === 0 || builtAt > sentAt + SAVE_TRAVEL_MS
+      ),
+      notWorkedOut: [],
     });
   };
 
@@ -118,16 +121,9 @@ export const createAlerts = (deps: AlertsDeps) => {
     const isKept = save.fromCache;
     asked = { text, isKept };
     try {
-      thread ??= deps.openThread();
+      thread ??= source.openThread();
       const answer = await thread.answer(
-        {
-          job: "look",
-          text,
-          receivedAt,
-          isKept,
-          now: now(),
-          seen: deps.seen(),
-        },
+        source.requestOf({ text, receivedAt, isKept, now: now() }),
         token
       );
       if (token.isCancelled()) {
@@ -182,8 +178,16 @@ export const createAlerts = (deps: AlertsDeps) => {
     had = null;
     asked = null;
     isFailed = false;
-    layoutStandsFor = null;
+    source.forget?.();
     isDirty = false;
+  };
+
+  /** What the answer goes by, besides the Save, is another now. */
+  const lookAgain = (): void => {
+    if (isOn) {
+      show();
+      ask();
+    }
   };
 
   return {
@@ -205,11 +209,11 @@ export const createAlerts = (deps: AlertsDeps) => {
     },
     /** A Run may have moved, bought or rolled, or read what no Save says. */
     runEnded: ({ scriptId }: { readonly scriptId: string }): void => {
-      if (isOn && scriptId === RESEARCH_SCRIPT) {
-        show();
-        ask();
+      if (source.scriptIds.includes(scriptId)) {
+        lookAgain();
       }
     },
+    lookAgain,
     stop: (): void => {
       isOn = false;
       forget();

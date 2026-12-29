@@ -60,3 +60,7 @@ test("only Place Traps adds a sentence to its notice", () => {
     ["world3.trapping.placeTraps", "Some characters may have no trap now."],
   ]);
 });
+
+test("Sushi Spice does not start over: its use may be spent already (ADR 0120)", () => {
+  expect(byId("world7.sushiStation.spice").startsOver?.(["salt"])).toBe(false);
+});

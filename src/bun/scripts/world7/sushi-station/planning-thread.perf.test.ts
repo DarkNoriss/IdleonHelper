@@ -18,12 +18,13 @@ import {
   type PlanRequest,
 } from "@/shared/sushi/planning";
 import { longestHold, steadyHold } from "@/shared/testing/steady-hold";
+import sampleSave from "../../../../../docs/game-data/sample-save.json";
 import { fullBoardStation } from "../../../../mainview/app/pages/world-7/sushi-station/testing/station-fixtures";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import { createSushiPlanning } from "./planning-thread";
+import { createSushiLookThread, createSushiPlanning } from "./planning-thread";
 
 const WORKER = new URL(
   "../../../workers/sushi-planning.worker.ts",
@@ -152,5 +153,25 @@ describe("the Cook Script's planning off the Bun main thread, timed", () => {
     expect(await planning.answer(planRequest, again)).toEqual(
       answerPlanning(planRequest)
     );
+  });
+
+  it("looks at a Save for the Dashboard alerts in the worker, the main thread free (#822)", async () => {
+    const thread = createSushiLookThread({ workerPath: WORKER, log: () => {} });
+    const request = {
+      kind: "look",
+      text: JSON.stringify(sampleSave),
+      now: 1,
+      reserveHours: 0,
+    } as const;
+    const token = createCancellationToken();
+    try {
+      await thread.answer(request, token); // warm
+      const held = await heldFor("a Save looked at", () =>
+        thread.answer(request, token)
+      );
+      expect(held).toBeLessThan(BUDGET_MS);
+    } finally {
+      thread.dispose();
+    }
   });
 });

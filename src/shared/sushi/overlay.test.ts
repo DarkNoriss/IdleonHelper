@@ -44,3 +44,11 @@ describe("upgrade overlay", () => {
     ]);
   });
 });
+
+it("tells when the last purchase was, also once it is not laid over", () => {
+  const overlay = createUpgradeOverlay();
+  expect(overlay.lastAt()).toBe(0);
+  overlay.record(3, 7, 50);
+  overlay.clear();
+  expect(overlay.lastAt()).toBe(50);
+});

@@ -258,8 +258,16 @@ From #222 (code and live):
 - **Free use** chance = `min(0.6, (Q(21) + Knowledge[5] + Grid_Bonus(188,0)) / 100)`.
 - **Shake N' Bake**: each use adds one hour of fuel gen (10 h with chance `Q(20)` %), not capped on the spot.
 - **Salt**: each occupied Slot lifts one Tier with `P = 0.5 ^ max(0, t - (min(uniqueSushi, 53) - 8))`, all in one engine step (2026-12-20 code); it is one Combo of its own (ends a running one and leaves no window), never starts a Wind chain, and updates `Sushi[4][8]`.
-- **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`. Seen live (#244, 2026-12-20): one use on a full Board took the count from 12 to 11 and left every Tier label reading as before, from 34 ms to 4.5 s after the click. The Auto, gone since ADR 0119, used it on the held full Board right before its Burst, with Salt: a Fill-hold Cycle never ends on a full Board.
+- **Pepper**: one Perfecto roll per occupied piece whose Tier is not yet Perfecto (`PerfectOdds(t)`), sets `Sushi[5][t] = 1`. Seen live (#244, 2026-12-20): one use on a full Board took the count from 12 to 11 and left every Tier label reading as before, from 34 ms to 4.5 s after the click. The Auto, gone since ADR 0119, used it on the held full Board right before its Burst, with Salt: a Fill-hold Cycle never ends on a full Board. `PerfectOdds(t)` is not read by the app: it takes any roll for a gain, and that one is worth a use is a `guess`.
 - **Saffron**: bucks `+= round(1 + Q(22)) * CurrencyPerHour` (current board, best Combo multi). Verified live in #244 pass 2: Sasaphrax Saffron Lv 14 (`Sushi[2][22] = 14`), the game showing 1.53e34 bucks/hr; the Save written 5 s after one use held 2.31e35 bucks: 13-15 hours' worth (the bucks before the use were not read), against 15 by the formula. Soaks 7 and 8 (#349) saw the app's count after a use short of the screen: about half (soak 7, 8.14e36 shown) and 0.7 % (soak 8, 1.1e35 of 1.71e37). Auto rated the use on the Save's Board then; "current board" is the Board the game holds, so `guess`: soak 8's gap is the parked Board's higher rate. Soak 7's is unknown.
+
+**What the Dashboard alerts and the Spice Script read** (ADR 0120, `src/shared/sushi/look.ts`, `shakerNow`):
+
+- Uses `Sushi[4][5..7]`, owned by `Sushi[2][17..19]` (Salt, Pepper, Saffron), the Board `Sushi[0]`, `[1]`, `[3]`, Perfectos `Sushi[5]`, fuel `Sushi[4][0]` with the cap and the generation of [Fuel](#fuel). The Script takes the uses, the Board and the fuel from the screen.
+- A use counts as a gain when: for Salt the Board is full and one lift or more is expected; for Pepper the Board is full and holds a Tier that is no Perfecto; for Saffron a sushi is on the Board. With Shake N' Bake (20) and without Overtuned Fuel it waits for room for 10 h of fuel, unless the cap never holds that or 7 uses are left. The 10 h, the 7 uses and the full Board are the app's rules, not the game's.
+- What a Saffron pays, in its alert, is `round(1 + Q(22))` hours at the bucks per hour of the Save's Board.
+- The Upgrade alert scores the shop as the Upgrade Script does, from `Sushi`, bucks `Sushi[4][3]` and the highest `Lv0_<char>[20]`, but takes the bucks from the Save, not the screen.
+- No alert is raised while the active character cannot get to the World 7 town, by the keys of [world-map.md](world-map.md#keys).
 
 ## Knowledge
 

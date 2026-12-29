@@ -131,7 +131,7 @@ describe("nextSteps on the Sample Save", () => {
       /^Salt waits for a full Board: \d+ Slots empty; Pepper waits for a full Board: \d+ Slots empty$/
     );
     expect(stepLine(step(steps, "saffron")!)).toBe(
-      "use Saffron — Saffron (12 left) on the parked Board: it pays hours of bucks at the parked Board's rate"
+      "use Saffron — Saffron (12 left): it pays hours of bucks at the Board's rate, the most while the Board is organized"
     );
     expect(kinds(steps).indexOf("saffron")).toBe(
       kinds(steps).indexOf("park") + 1

@@ -14,7 +14,7 @@ mock.module("electrobun/bun", () => ({
   PATHS: { RESOURCES_FOLDER: "resources" },
   Utils: { paths: { userData } },
 }));
-const { sushiCook, sushiUpgrade } = await import("./sushi-scripts");
+const { sushiCook, sushiSpice, sushiUpgrade } = await import("./sushi-scripts");
 const { cookMemory, createCookMemory, forgetGame } = await import("./cook");
 const { upgradeOverlay } = await import("./shop");
 
@@ -37,7 +37,7 @@ test("only the fuel clock's pace stays", () => {
   ]);
 });
 
-test.each([sushiCook, sushiUpgrade])(
+test.each([sushiCook, sushiSpice, sushiUpgrade])(
   "the Script forgets the app's own memory when it is told: $id",
   (script) => {
     Object.assign(cookMemory, remembered());

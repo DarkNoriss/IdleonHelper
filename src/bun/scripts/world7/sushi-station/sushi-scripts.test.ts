@@ -1,4 +1,4 @@
-// The three Sushi Scripts (ADR 0119): what each needs before it does anything.
+// The Sushi Scripts (ADR 0119, 0120): what each needs before it does anything.
 
 import { afterAll, expect, mock, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -15,7 +15,7 @@ mock.module("electrobun/bun", () => ({
   PATHS: { RESOURCES_FOLDER: "resources" },
   Utils: { paths: { userData } },
 }));
-const { sushiCook, sushiOrganize, sushiUpgrade } =
+const { sushiCook, sushiOrganize, sushiSpice, sushiUpgrade } =
   await import("./sushi-scripts");
 
 /** What only looks at the game. */
@@ -34,6 +34,25 @@ test.each([sushiCook, sushiOrganize, sushiUpgrade])(
         args: [],
       })
     ).rejects.toThrow("Save");
+    expect(calls.filter(({ op }) => !LOOKS.has(op))).toEqual([]);
+  }
+);
+
+test.each([[["salt"]], [["pepper"]], [["saffron"]], [[]], [["sugar"]]])(
+  "Spice sends nothing with no Save, or when it is asked for no Shaker: %j",
+  async (args) => {
+    const { game, calls } = createFakeGame(() => []);
+    await expect(
+      sushiSpice.run({
+        game,
+        save: { latest: () => null, waitForNewer: async () => null },
+        token: createCancellationToken(),
+        onExit: noExit,
+        args: args as ["salt"],
+      })
+    ).rejects.toThrow(
+      args[0] === undefined || args[0] === "sugar" ? "one of salt" : "Save"
+    );
     expect(calls.filter(({ op }) => !LOOKS.has(op))).toEqual([]);
   }
 );

@@ -42,7 +42,7 @@ test.each([
   expect(autosAmong(args)).toEqual([]);
 });
 
-test("the Sushi Station has three Scripts, and none of them is an Auto (ADR 0119)", () => {
+test("the Sushi Station has four Scripts, and none of them is an Auto (ADR 0119, 0120)", () => {
   const sushi = allScripts.filter((s) =>
     s.id.startsWith("world7.sushiStation.")
   );
@@ -50,8 +50,9 @@ test("the Sushi Station has three Scripts, and none of them is an Auto (ADR 0119
     "world7.sushiStation.cook",
     "world7.sushiStation.organize",
     "world7.sushiStation.upgrade",
+    "world7.sushiStation.spice",
   ]);
-  for (const args of [[], [{}], ["auto"], ["auto", {}], ["last"]]) {
+  for (const args of [[], [{}], ["auto"], ["auto", {}], ["salt"]]) {
     expect(sushi.filter((s) => s.isAuto?.(args))).toEqual([]);
   }
 });

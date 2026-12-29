@@ -9,6 +9,9 @@ import type {
 import * as buyModule from "@/shared/research/buy-plan";
 import * as lookModule from "@/shared/research/look";
 import * as weekModule from "@/shared/research/week-plan";
+import { sushiAlerts } from "@/shared/sushi/alerts";
+import * as sushiLookModule from "@/shared/sushi/look";
+import { SHAKER_KINDS } from "@/shared/sushi/shakers";
 import { AlertsBlockView } from "./alerts-block";
 
 const NOW = 1_800_000_000_000;
@@ -29,6 +32,7 @@ const ready = (
   isUpdating: false,
   alerts: [ALERT],
   notes: [],
+  notWorkedOut: [],
   ...given,
 });
 const render = (state: DashboardAlertsState | null) =>
@@ -113,11 +117,44 @@ describe("the Dashboard alerts", () => {
     expect(html).not.toContain("data-alert=");
   });
 
+  it("names a feature whose alerts are missing, and does not say that nothing is to do", () => {
+    const html = render(
+      ready({ alerts: [], notWorkedOut: ["the Sushi Station"] })
+    );
+    expect(html).toContain("The alerts of the Sushi Station could not");
+    expect(html).not.toContain("nothing needs you now");
+  });
+
+  it("leads from each Sushi alert to the Sushi Station's page", () => {
+    const opened: string[] = [];
+    pressAll(
+      AlertsBlockView({
+        state: ready({
+          alerts: sushiAlerts(
+            {
+              upgrade: { reason: "a row" },
+              spices: SHAKER_KINDS.map((kind) => ({
+                kind,
+                reason: kind,
+                bucks: null,
+              })),
+            },
+            { isShown: () => true, settings: {} }
+          ),
+        }),
+        now: NOW,
+        open: (page) => opened.push(page),
+      })
+    );
+    expect(opened).toEqual(Array(4).fill("world7/sushi-station"));
+  });
+
   it("works nothing out in the render", () => {
     const spies = [
       spyOn(lookModule, "researchLook"),
       spyOn(weekModule, "planWeek"),
       spyOn(buyModule, "planBuys"),
+      spyOn(sushiLookModule, "sushiLook"),
     ];
     render(ready());
     for (const spy of spies) {

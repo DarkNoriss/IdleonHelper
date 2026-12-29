@@ -2,6 +2,8 @@
 
 _#821. Supersedes ADR 0012 for the Sushi Station (one Cycle a Run, and the time of the next), the pick by forecast of ADR 0018, and what ADR 0111 and 0117 left of "stop after this Cycle". Amends ADR 0013, 0015 and 0052 (no Burst is held for a later Run, no shopping and no Shakers between Cooks), 0092 (no Sushi step) and 0118 (the station goes by the travel helper)._
 
+_ADR 0120 adds a fourth **Script**, Spice, for the Shakers, and **Dashboard alerts**._
+
 The Sushi Station had an **Auto** of its own that shopped, cooked, merged and slept until its next **Cycle**, and five one-use modes beside it. The owner wants playing by itself to be one general function, built elsewhere, as for Research (ADR 0113). A page only offers its **Scripts**, each with one role.
 
 ## The decision

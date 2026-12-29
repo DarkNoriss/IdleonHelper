@@ -20,6 +20,7 @@ import type { LayoutPart } from "../../shared/research/week-plan";
 import type { GridShape } from "../../types/research";
 import { createSaveHolder } from "../save/save-holder";
 import { createAlerts } from "./alerts";
+import { researchSource } from "./research-source";
 
 const START = 1_800_000_000_000;
 const MINUTE = 60_000;
@@ -70,29 +71,31 @@ const setUp = () => {
   let n = 0;
   const alerts = createAlerts({
     saves,
-    openThread: () => {
-      opened++;
-      return {
-        answer: (request, token) =>
-          new Promise((resolve, reject) => {
-            token.onCancel(() => reject(new Error("cancelled")));
-            asked.push({
-              request,
-              reply: async (look) => {
-                resolve(look);
-                await settle();
-              },
-              fail: async () => {
-                reject(new Error("no worker"));
-                await settle();
-              },
-            });
-          }),
-        dispose: () => {},
-      };
-    },
-    seen: () => ({ rate: null, additive: null, hidden: null, trip: null }),
-    sentAt: () => ({ ...sent }),
+    source: researchSource({
+      openThread: () => {
+        opened++;
+        return {
+          answer: (request, token) =>
+            new Promise((resolve, reject) => {
+              token.onCancel(() => reject(new Error("cancelled")));
+              asked.push({
+                request,
+                reply: async (look) => {
+                  resolve(look);
+                  await settle();
+                },
+                fail: async () => {
+                  reject(new Error("no worker"));
+                  await settle();
+                },
+              });
+            }),
+          dispose: () => {},
+        };
+      },
+      seen: () => ({ rate: null, additive: null, hidden: null, trip: null }),
+      sentAt: () => ({ ...sent }),
+    }),
     publish: (state) => states.push(state),
     log: () => {},
   });

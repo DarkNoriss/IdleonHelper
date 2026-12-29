@@ -3,8 +3,8 @@
  * Save's Board and station, the settings and the formulas into steps in order,
  * each with its reason, for the Advisor to show. The Upgrade Script does the
  * buy step, the Cook Script the ones from the Slot layout to the Knowledge tab
- * (ADR 0119). The Shaker steps, and a step a setting turns off, carry
- * `youDoThis`. Neither Script goes by this: each plans by what it reads.
+ * (ADR 0119), the Spice Script the Shakers (ADR 0120). A step a setting turns
+ * off carries `youDoThis`. No Script goes by this: each plans by what it reads.
  *
  * The Knowledge tab (#251) comes after the park when a level is pending.
  * With Heat of the East Wind the Burst step is the held Burst (#261, ADR
@@ -135,7 +135,7 @@ export type NextStep = {
   readonly decision: string;
   /** Why (the Advisor puts "because" before it). */
   readonly reason: string;
-  /** No Script does it, or a setting turns it off: the player does. */
+  /** A setting turns it off: the player does it. */
   readonly youDoThis: boolean;
   readonly sources: readonly AnswerSource[];
 };
@@ -777,7 +777,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // when the fuel covers every Slot the Merges free.
   const cooks = short ? 0 : Math.min(empty + merges, affordable);
 
-  // Shakers (#242), which no Script uses yet: Salt, then Pepper, on the Board after the Bursts and
+  // Shakers (#242), each by the Spice Script: Salt, then Pepper, on the Board after the Bursts and
   // Cooks when it is full; Saffron after the park.
   const shakerInputs = (board: Board, fuelNow: number): ShakerInputs => ({
     board,
@@ -848,7 +848,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         )
         .map((x) => x.reason)
         .join("; "),
-      youDoThis: true,
+      youDoThis: false,
       sources: ["save", "board read"],
     });
   }
@@ -880,7 +880,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       decision:
         saffron.kind === "use" ? saffron.use.decision : "no Saffron now",
       reason: saffron.kind === "use" ? saffron.use.reason : saffron.hold.reason,
-      youDoThis: true,
+      youDoThis: false,
       sources: ["save", "board read"],
     });
   }

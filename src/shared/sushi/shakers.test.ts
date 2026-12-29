@@ -132,7 +132,7 @@ describe("Saffron after the park", () => {
       use: {
         kind: "saffron",
         reason:
-          "Saffron (5 left) on the parked Board: it pays hours of bucks at the parked Board's rate",
+          "Saffron (5 left): it pays hours of bucks at the Board's rate, the most while the Board is organized",
       },
     });
   });

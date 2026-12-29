@@ -27,6 +27,9 @@ export type UpgradeOverlay = {
   readonly levels: (save: OverlaySave, log?: OverlayLog) => number[];
   /** Drops every purchase: the game may have lost it. */
   readonly clear: () => void;
+  /** When the last purchase was confirmed, also one no longer laid over; 0 for
+   *  none. */
+  readonly lastAt: () => number;
   /** How many purchases are laid over the Save. */
   readonly size: () => number;
 };
@@ -37,10 +40,12 @@ export const createUpgradeOverlay = (
   intervalMs = CLOUD_WRITE_INTERVAL_MS
 ): UpgradeOverlay => {
   const entries = new Map<number, Entry>();
+  let lastAt = 0;
   return {
     record: (id, level, at) => {
       const old = entries.get(id);
       entries.set(id, { level: Math.max(level, old?.level ?? 0), at });
+      lastAt = Math.max(lastAt, at);
     },
     levels: (save, log) => {
       const levels = [...save.levels];
@@ -63,6 +68,7 @@ export const createUpgradeOverlay = (
       return levels;
     },
     clear: () => entries.clear(),
+    lastAt: () => lastAt,
     size: () => entries.size,
   };
 };
