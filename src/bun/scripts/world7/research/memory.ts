@@ -89,7 +89,8 @@ export const createTripMemory = (
     belongsTo: (active: number): void => {
       character = active;
     },
-    /** After a Game restart (#457): rolls and finds may be lost. */
+    /** After a Game restart (#457): rolls and finds may be lost. After a
+     *  sign-out: the next account has its own. */
     forgetGame: (): void => {
       open = null;
       lastRollAt = null;

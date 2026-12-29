@@ -82,6 +82,9 @@ type RollsEnd =
   | "stuck"
   /** The same, and not one of this arrival counted. */
   | "never-counted"
+  /** As many clicks as one arrival, or the whole trip, may send. */
+  | "too-many-here"
+  | "too-many"
   | "not-seen"
   /** Rolls were taken and all are answered, but the sparkles are no longer
    *  where they were on arrival. */
@@ -107,6 +110,12 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   /** A roll left the count, or a find was recorded: only then has the Run done
    *  what its alert asks for (ADR 0113). */
   let hasDone = false;
+  /** The hard cap on roll clicks (ADR 0113): whatever the panel and the Saves
+   *  say, a trip sends no more than its rolls at the start and
+   *  `LOST_CLICKS` for each Observation tried. */
+  let clicks = 0;
+  let rollsAtStart: number | null = null;
+  const tried = new Set<number>();
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
       saved(),
@@ -280,6 +289,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let counted: OpenRoll | null = null;
     /** A click since then that was not counted in time: it still can be. */
     let late: OpenRoll | null = null;
+    /** A roll that only a Save says was taken: the panel has to show it too. */
+    let savedOnly = null as OpenRoll | null;
+    tried.add(observation);
+    let clicksHere = 0;
+    let rollsAtFirst: number | null = null;
     /** A roll left the count: `left` are left. */
     const countRoll = (roll: OpenRoll, left: number): void => {
       lost = 0;
@@ -322,26 +336,29 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         "the panel went away after the roll: wait for a Save to say what it was"
       );
       memory.rollSent(roll);
-      const reset = resetAt();
+      const resetIn = saved().secondsToReset;
       const answer = await settleRoll(roll);
       if (answer !== "missed") {
         return answer ?? "unanswered";
       }
-      const { rollsLeft: left } = saved();
-      if (roll !== counted && left !== null && left >= roll.before) {
-        if (research.savedAt() >= reset) {
+      const { rollsLeft: left, secondsToReset } = saved();
+      if (roll !== counted && (left === null || left >= roll.before)) {
+        // By the game's own countdown: our clock runs ahead of the game's.
+        const isReset =
+          resetIn !== null &&
+          secondsToReset !== null &&
+          secondsToReset > resetIn;
+        if (left === null || isReset) {
           log(
             "info",
-            `whether the game took the roll is not known: a daily reset came since, ${left} left`
+            `whether the game took the roll is not known: ${left === null ? "the Save has no count of the rolls" : `a daily reset came since, ${left} left`}`
           );
-          // It may have. There is one reset a day, so this has an end.
-          rolled++;
-          return null;
+        } else {
+          log(
+            "warn",
+            `the Save says the game did not take the roll, ${left} left`
+          );
         }
-        log(
-          "warn",
-          `the Save says the game did not take the roll, ${left} left`
-        );
         // One that is `late` was counted as lost when it was sent.
         if (roll !== late) {
           lost++;
@@ -350,8 +367,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       hasDone = true;
       if (roll !== counted) {
-        lost = 0;
         rolled++;
+        savedOnly = roll;
       }
       log("info", `the Save says the roll missed, ${rollsLeft()} left`);
       return null;
@@ -362,6 +379,14 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (late !== null && before < late.before) {
         countRoll(late, before);
         await wait(AFTER_MISS_MS);
+      }
+      if (savedOnly !== null) {
+        const isShown = before < savedOnly.before;
+        savedOnly = null;
+        lost = isShown ? 0 : lost + 1;
+        if (lost >= LOST_CLICKS) {
+          return lostEnd();
+        }
       }
       memory.sawRolls(before, now(), resetAt());
       if (before < 1) {
@@ -422,12 +447,26 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         shown = await showPanel(observation, middle);
         continue;
       }
+      rollsAtFirst ??= before;
+      rollsAtStart ??= before;
+      const isTripOver = clicks >= rollsAtStart + LOST_CLICKS * tried.size;
+      if (isTripOver || clicksHere >= rollsAtFirst + LOST_CLICKS) {
+        log(
+          "warn",
+          `clicked ${isTripOver ? clicks : clicksHere} times with ${before} rolls left: stop`
+        );
+        return isTripOver ? "too-many" : "too-many-here";
+      }
+      clicks++;
+      clicksHere++;
       const roll = { observation, before, sentAt: now() };
       memory.rollSent(roll);
+      // The one place that sends a roll: only the cap above bounds every path.
       await game.click(at);
 
       let after = await countAfter(before);
-      if (after !== null && after.rollsLeft === before) {
+      // A count that went up is a reset or a misread, not this roll.
+      if (after !== null && after.rollsLeft >= before) {
         lost++;
         late = roll;
         log(
@@ -442,10 +481,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (after !== null) {
         memory.rollAnswered();
       }
-      if (after !== null && after.rollsLeft === before) {
+      if (after !== null && after.rollsLeft >= before) {
         if (lost >= LOST_CLICKS) {
           return lostEnd();
         }
+        shown = { panel: after, at };
         continue;
       }
       if (after !== null) {
@@ -560,6 +600,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     /** What an earlier Run of today could not do comes last. */
     const markedBefore = memory.markedToday(now());
     let deadEnds = 0;
+    rollsAtStart = rollsLeft();
 
     const from = away.map();
     if (
@@ -654,7 +695,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         );
       } else if (result === "moved-away") {
         deadEnds = 0;
-        // Each arrival takes a roll or ends another way, so this ends.
+        // The cap on the trip's clicks ends this whatever the game does.
         log(
           "info",
           `the sparkles of ${name} are not where they were, ${rollsLeft()} rolls left: arrive there anew`
@@ -663,6 +704,12 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         deadEnds++;
         giveUp([next]);
         log("warn", `the rolls for ${name} do not count: leave it out`);
+      } else if (result === "too-many-here") {
+        deadEnds++;
+        giveUp([next]);
+      } else if (result === "too-many") {
+        giveUp([next]);
+        return end("it sent as many clicks as its rolls allow");
       } else if (result === "stuck") {
         throw failedBy(`the rolls for ${name} stopped counting`);
       }
