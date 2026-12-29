@@ -98,7 +98,14 @@ describe("a trip", () => {
     expect(presses.length).toBeGreaterThan(0);
     for (const i of presses) {
       expect(input[i - 1]).toMatchObject({ op: "hover", point: harmless });
-      expect(input[i + 1]!.op).toBe("hover");
+    }
+    // The game takes only the first move after a click (#394).
+    const onSparkles = input.flatMap((call, i) =>
+      call.op === "hover" && call.point.y < 500 ? [i] : []
+    );
+    expect(onSparkles.length).toBeGreaterThan(0);
+    for (const i of onSparkles) {
+      expect(input[i - 1]).toMatchObject({ op: "click", point: harmless });
     }
   });
 
@@ -621,6 +628,7 @@ describe("the most clicks that a trip can send", () => {
   test.each([
     ["takes each move", {}],
     ["goes by the move before the last one", { movesLate: true }],
+    ["takes only the first move after a click", { oneMoveAClick: true }],
     ["takes no move but a scroll's", { ignoresHover: true }],
     ["shows a find elsewhere", { missing: [26, 27], rolls: 3 }],
   ])(
@@ -633,6 +641,81 @@ describe("the most clicks that a trip can send", () => {
       expect(run.state.rolled).toHaveLength(clicks.size);
     }
   );
+
+  test("one that never lets go of the sparkles gets no click on the way to another map", async () => {
+    // Rolls are left at the first, and the mouse cannot be moved off it.
+    const run = sim({
+      missing: [26, 27],
+      ignoresHover: true,
+      outcomes: ["lost", "lost", "lost"],
+    });
+    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+    await failing(run, "the panel stays in view with the mouse moved off");
+    // Three that were lost, and none that nothing counted.
+    expect(clicks.size).toBe(3);
+    expect(run.state.rolled).toEqual([]);
+    expect(run.state.teleportedTo).toEqual([163]);
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+
+  test("a panel that is out of view for one look gets no click that is no roll", async () => {
+    // The mouse stays on the sparkles, and the second look sees no panel.
+    const run = withReset({ ignoresHover: true });
+    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+    const { look, hover } = run.deps.game;
+    let looks = 0;
+    run.deps.game.hover = async (point) => {
+      looks = 0;
+      await hover(point);
+    };
+    run.deps.game.look = (async (target: never, o?: never) => {
+      const seen = await look(target, o);
+      const isPanel = JSON.stringify(target).includes("observation_panel");
+      return isPanel && ++looks % 3 === 1 ? [] : seen;
+    }) as typeof look;
+    await runObservationTrip(run.deps).catch(() => {});
+    expect(clicks.size).toBeGreaterThan(0);
+    expect(run.state.rolled).toHaveLength(clicks.size);
+  });
+
+  test("the clicks that are no roll have a cap of their own", async () => {
+    const run = sim({ rolls: 9 });
+    const clicks = withSaves(run, () => ({ left: 9, reset: 4000 }));
+    // The sparkles answer only right of the arrival's point, the last place
+    // tried, and the look before each roll reads another count, two times.
+    const { hover, scroll, readText } = run.deps.game;
+    const away = { x: 1, y: 1 };
+    let tries = 0;
+    run.deps.game.hover = async (point) => {
+      if (point.y > 500) {
+        return hover(point);
+      }
+      tries = (tries + 1) % 5;
+      await hover(tries === 0 ? { x: point.x - 40, y: point.y } : away);
+    };
+    run.deps.game.scroll = (_, ...rest) => scroll(away, ...rest);
+    let reads = -1;
+    let lastClicks = 0;
+    run.deps.game.readText = async (request, o) => {
+      const read = await readText(request, o);
+      if (!read.text.startsWith("ROLLSLEFT")) {
+        return read;
+      }
+      if (clicks.size > lastClicks) {
+        lastClicks = clicks.size;
+        reads = -1;
+      }
+      return ++reads === 1 || reads === 3
+        ? { ...read, text: "ROLLSLEFT:99" }
+        : read;
+    };
+    await expect(runObservationTrip(run.deps)).rejects.toThrow(
+      "clicked 72 times beside the sparkles"
+    );
+    // Six for each of nine rolls and three.
+    expect(clicksOn(run, { x: 280, y: 540 })).toBe(72);
+    expect(run.state.rolled).toHaveLength(clicks.size);
+  });
 
   test("leaves the Observation due when a daily reset passes during the trip", async () => {
     const run = withReset();

@@ -63,6 +63,8 @@ export type SimOptions = {
   /** The game goes by the move before the last one, as #411 saw on the Research
    *  screen. */
   movesLate?: boolean;
+  /** Only the first move after a click counts, as #394 saw. */
+  oneMoveAClick?: boolean;
   /** How long each look at the game takes. */
   lookMs?: number;
   /** Called before every call to the game. */
@@ -103,6 +105,7 @@ export const createSim = (
   let selected: number | null = null;
   let mouse: Point | null = null;
   let lastMove: Point | null = null;
+  let hasMovedMouse = false;
   let panelBackAt = 0;
   let hasMoved = false;
 
@@ -204,6 +207,7 @@ export const createSim = (
   const clickWorld = (point: Point) => {
     const sparkles = panel();
     mouse = lastMove = point;
+    hasMovedMouse = false;
     if (point.y > 505 && point.x > 415 && point.x < 470) {
       if (lostAutoClicks > 0) {
         lostAutoClicks--;
@@ -317,8 +321,12 @@ export const createSim = (
         const isMove = point.x !== lastMove?.x || point.y !== lastMove.y;
         mouse = isMove ? lastMove : mouse;
         lastMove = point;
-      } else if (!options.ignoresHover) {
+      } else if (
+        !options.ignoresHover &&
+        !(options.oneMoveAClick && hasMovedMouse)
+      ) {
         mouse = lastMove = point;
+        hasMovedMouse = true;
       }
     },
     scroll: async (point, ...rest) => {

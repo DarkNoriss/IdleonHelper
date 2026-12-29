@@ -35,11 +35,11 @@ export type TripWorkDeps = VisitDeps & { memories: Memories };
 
 export type TripDeps = TripWorkDeps & { save: RunSave };
 
-/** On the HP bars, where a click does nothing. The game took a mouse move
- *  over the sparkles only after a click (#394). */
+/** On the HP bars, where a click does nothing. The game takes only the first
+ *  mouse move after a click (#394). */
 const HARMLESS: Point = { x: 280, y: 540 };
 const CLICK_SETTLE_MS = 300;
-/** How long the panel may stay in view after the mouse went off the sparkles. */
+/** How long the panel may stay in view once the mouse is moved off it. */
 const PANEL_GOES_MS = 1000;
 const POLL_MS = 150;
 /** Reading the panel takes about 0.65 s by itself (seen, #408). */
@@ -53,6 +53,9 @@ const AROUND: readonly Point[] = [
   { x: -40, y: 0 },
   { x: 40, y: 0 },
 ];
+/** Clicks that are no roll, for one look for the sparkles: one before each of
+ *  those points, and one more before the scroll. */
+const LOOK_CLICKS = AROUND.length + 1;
 
 /** The count drops about 0.7 s after a roll (seen, #394). */
 const ROLL_COUNTS_MS = 4000;
@@ -124,6 +127,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   let clicks = 0;
   let rollsAtStart: number | null = null;
   const tried = new Set<number>();
+  const mostClicks = (): number =>
+    (rollsAtStart ?? 0) + LOST_CLICKS * tried.size;
+  /** The clicks beside the sparkles have a cap of their own: one look for the
+   *  sparkles for each roll click that the trip may send. */
+  let harmlessClicks = 0;
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
       saved(),
@@ -243,24 +251,40 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     await game.hover({ x: HARMLESS.x - 1, y: HARMLESS.y - 1 });
     await game.hover(HARMLESS);
   };
-  /** The click after which the game takes a mouse move. None is sent while a
-   *  panel is in view: the game then has the mouse on the sparkles, and the
-   *  click could be a roll that nothing counts. */
+  /** Whether no panel is in view, after the mouse left the sparkles: while one
+   *  is, the game has the mouse on them, and any click could be a roll that
+   *  nothing counts. */
+  const isOffSparkles = async (): Promise<boolean> => {
+    const until = now() + PANEL_GOES_MS;
+    // A row that has begun is looked at to its end, however slow a look is.
+    for (let gone = 0; gone > 0 || now() < until;) {
+      await wait(POLL_MS);
+      gone = (await game.look(OBSERVATION_PANEL)).length === 0 ? gone + 1 : 0;
+      if (gone >= GONE_READS) {
+        return true;
+      }
+    }
+    return false;
+  };
+  /** The click after which the game takes a mouse move; none while a panel is
+   *  in view. */
   const clickHarmless = async (): Promise<void> => {
     await leaveSparkles();
-    const until = now() + PANEL_GOES_MS;
-    do {
-      await wait(POLL_MS);
-      if ((await game.look(OBSERVATION_PANEL)).length === 0) {
-        await game.click(HARMLESS);
-        await wait(CLICK_SETTLE_MS);
-        return;
-      }
-    } while (now() < until);
-    log(
-      "info",
-      "the panel stays with the mouse moved off: no click before the hover"
-    );
+    if (!(await isOffSparkles())) {
+      log(
+        "info",
+        "the panel stays with the mouse moved off: no click before the next move"
+      );
+      return;
+    }
+    if (harmlessClicks >= LOOK_CLICKS * mostClicks()) {
+      throw new Error(
+        `the trip is over: clicked ${harmlessClicks} times beside the sparkles, as often as its rolls allow`
+      );
+    }
+    harmlessClicks++;
+    await game.click(HARMLESS);
+    await wait(CLICK_SETTLE_MS);
   };
 
   /** Puts the mouse on the sparkles until their panel shows. */
@@ -321,6 +345,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     observation,
     at: middle,
   }: { observation: number } & Pick<Way, "at">): Promise<RollsEnd> => {
+    tried.add(observation);
     let shown = await showPanel(observation, middle);
     let lost = 0;
     let rolled = 0;
@@ -330,7 +355,6 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let late: OpenRoll | null = null;
     /** A roll that only a Save says was taken: the panel has to show it too. */
     let savedOnly = null as OpenRoll | null;
-    tried.add(observation);
     let clicksHere = 0;
     let rollsAtFirst: number | null = null;
     /** A roll left the count: `left` are left. */
@@ -491,7 +515,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       }
       rollsAtFirst ??= before;
       rollsAtStart ??= before;
-      const isTripOver = clicks >= rollsAtStart + LOST_CLICKS * tried.size;
+      const isTripOver = clicks >= mostClicks();
       if (isTripOver || clicksHere >= rollsAtFirst + LOST_CLICKS) {
         const hasCounted = isTripOver ? rolledFor.has(observation) : rolled > 0;
         if (hasCounted) {
@@ -603,6 +627,16 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     const failedBy = (why: string): Error => new Error(withGivenUp(why));
     const unreadOn = (map: number): Error =>
       failedBy(`the world map could not be read on the way to ${mapName(map)}`);
+    /** Before a click on the way to another map. */
+    let isAtSparkles = false;
+    const makeSureOff = async (): Promise<void> => {
+      if (!(await isOffSparkles())) {
+        throw failedBy(
+          "the panel stays in view with the mouse moved off, so a click could be a roll"
+        );
+      }
+      isAtSparkles = false;
+    };
     /** Ends the trip: as failed when it did nothing and gave something up. */
     const end = (why: string): void => {
       if (!hasDone && givenUp.size > 0) {
@@ -677,6 +711,9 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (deadEnds >= MOST_DEAD_ENDS) {
         return end(`${deadEnds} Observations in a row did not work`);
       }
+      if (isAtSparkles) {
+        await makeSureOff();
+      }
       const open = missing.filter(({ notOnTrip }) => notOnTrip === null);
       const next =
         open.find(({ observation }) => !markedBefore.has(observation)) ??
@@ -706,12 +743,13 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         observation: next.observation,
         at: way.at,
       });
-      // The next clicks are on the way to another map.
       await leaveSparkles();
+      isAtSparkles = true;
       if (result === "found") {
         deadEnds = 0;
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
+        await makeSureOff();
         const seen = await away.lookOn(way.map);
         if (seen === "unread") {
           throw unreadOn(way.map);

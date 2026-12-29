@@ -179,6 +179,9 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **Which place a press goes by at the sparkles** (#803). What is known, and what is not:
 
+- The game takes only the first mouse move after a click (seen live, #394). So the Observations Script clicks at Frame point 280, 540 before it moves the mouse to the sparkles, and the first of its two moves away counts after a roll click.
+- At 280, 540 are the HP bars. The clicks there in #394 and in the trips since showed no effect; that a click there never does anything is a `guess`. What the game has there by its code was not looked up, so no hitbox is mapped.
+- No sparkles reach that point, by the places worked out for an arrival (`arrivals.ts`; most not seen live): the nearest are Observation 8's, at 195, 454, and the lowest at 611, 490. They answer about 44 pixels to each side and 42 up and down (#394). Sparkles that left their place after the arrival could be nearer: that they never reach it is a `guess`.
 - The app sends a press with its place, and no mouse move before it (the app's own code).
 - On the Research screen the game went by the place that came with the press (seen live, 27 of 27, #415), and the panels there by the move before the last one (seen live, #411); see [Lenses on the Research screen](#lenses-on-the-research-screen).
 - At the sparkles neither was tried. That a press elsewhere takes no roll while the mouse was last on them is a `guess`. So is that two moves away take the mouse off them for the game.

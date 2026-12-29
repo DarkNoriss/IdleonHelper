@@ -211,12 +211,15 @@ export const createLensWork = (
   };
 
   /** Whether a step goes wrong when a move no line could tell did nothing:
-   *  its Lens is not there, or its target is still full. */
+   *  its Lens is not there, its target is still full, or a loose Lens that went
+   *  aside still lies over it (#801). */
   const buildsOnUntold = (lenses: Lens[], { slot, to }: LensStep): boolean => {
     const stillOn = untold.filter(({ from }) => to !== null && from === to);
     const on = lenses.filter(({ observation }) => observation === to).length;
     return (
-      untold.some((move) => move.slot === slot) ||
+      untold.some(
+        (move) => move.slot === slot || (move.from === null && move.to === null)
+      ) ||
       (stillOn.length > 0 &&
         on + stillOn.length >= lensesPerObservation(research.account().level))
     );
@@ -383,7 +386,8 @@ export const createLensWork = (
       if (!result.ok) {
         return giveUp(result, i + 1);
       }
-      if (step.aside === "out") {
+      // One that lay loose has no "back" of its own for this move.
+      if (step.aside === "out" && step.from !== null) {
         aside.add(step.slot);
       } else {
         aside.delete(step.slot);
