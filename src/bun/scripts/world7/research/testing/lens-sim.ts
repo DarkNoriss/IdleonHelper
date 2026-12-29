@@ -70,6 +70,9 @@ export type LensSimOptions = {
   mergesMoves?: boolean;
   /** Observations whose panel never shows: the total rate stays in view. */
   noPanel?: readonly number[];
+  /** How long the game draws nothing new after this click on the open screen,
+   *  in ms: what it showed last stays. */
+  drawsNothing?: () => number;
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -134,6 +137,7 @@ export const createLensSim = (options: LensSimOptions) => {
   /** The game goes by the move before the last one (seen live). */
   let lastMove = mouse;
   let movedAt = -1;
+  let stillUntil = 0;
   let frame = 0;
   let frozen = false;
   let stalled: {
@@ -338,6 +342,7 @@ export const createLensSim = (options: LensSimOptions) => {
         if (state.open && point.y !== EXIT_Y) {
           state.pointed.push(point);
           state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
+          stillUntil = base.deps.now() + (options.drawsNothing?.() ?? 0);
         }
         if (state.open && point.y === EXIT_Y && --lostExitClicks < 0) {
           state.open = false;
@@ -424,7 +429,8 @@ export const createLensSim = (options: LensSimOptions) => {
         if (!state.open || y === 49) {
           return inner.readText(request, o);
         }
-        if ((frozen || stalled !== null) && shown) {
+        const isStill = base.deps.now() < stillUntil;
+        if ((frozen || stalled !== null || isStill) && shown) {
           return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
         }
         shown = {

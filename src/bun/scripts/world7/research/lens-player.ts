@@ -113,7 +113,7 @@ export type RateRead = LineRead & {
  *  first moves, and then no wait shows the line: a move goes with each look
  *  (#817). */
 export const readRate = async (
-  { game, wait }: Pick<PlayerDeps, "game" | "wait">,
+  { game, wait, log }: Pick<PlayerDeps, "game" | "wait" | "log">,
   { line, observation }: Line,
   expected: number | null,
   /** The Lenses at every place they can lie: no click is on one. */
@@ -133,6 +133,22 @@ export const readRate = async (
     moves++;
   };
   if (observation !== null) {
+    // Two Observations can give the same rate, and in a stall the panel of the
+    // one before stays up: only the total rate says that it went (ADR 0114).
+    for (let looks = 1, waited = 0; ; looks++, waited += POLL_MS) {
+      const total = await readLine(game, "total");
+      if (total.value !== null || total.short) {
+        break;
+      }
+      if (waited >= LINE_SHOWS_MS) {
+        log(
+          "info",
+          `${lineText({ line, observation })} is not read: after ${looks} looks the total rate does not show, so an older panel may still be up`
+        );
+        return { ...total, moves };
+      }
+      await wait(POLL_MS);
+    }
     // The game goes by the move before the last one, and a second move to the
     // same point does not count: one move alone opened the panel 2 times of
     // 24, with one a pixel beside it first 72 of 72 (seen live, 2026-12-23).
