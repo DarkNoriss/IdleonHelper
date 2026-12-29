@@ -107,6 +107,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     );
   /** Not tried again in this trip, whatever the memory keeps. */
   const givenUp = new Set<number>();
+  /** Left alone for the rest of this trip only: rolls count there, so the next
+   *  Run may go on (ADR 0113). */
+  const leftForNow = new Set<number>();
+  /** Those where a roll of this trip counted. */
+  const rolledFor = new Set<number>();
   /** A roll left the count, or a find was recorded: only then has the Run done
    *  what its alert asks for (ADR 0113). */
   let hasDone = false;
@@ -121,7 +126,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       saved(),
       { ...whereabouts(), currentMap: map },
       memory.trip(now())
-    ).filter(({ observation }) => !givenUp.has(observation));
+    ).filter(
+      ({ observation }) =>
+        !givenUp.has(observation) && !leftForNow.has(observation)
+    );
   /** Why there is nothing to do now; null when there is. */
   const nothingToDo = (missing: readonly MissingOne[]): NoTrip | null =>
     noTripReason(characterOf(saved(), whereabouts()), missing, rollsLeft());
@@ -298,6 +306,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     const countRoll = (roll: OpenRoll, left: number): void => {
       lost = 0;
       rolled++;
+      rolledFor.add(observation);
       hasDone = true;
       counted = roll;
       late = null;
@@ -368,6 +377,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       hasDone = true;
       if (roll !== counted) {
         rolled++;
+        rolledFor.add(observation);
         savedOnly = roll;
       }
       log("info", `the Save says the roll missed, ${rollsLeft()} left`);
@@ -451,9 +461,13 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       rollsAtStart ??= before;
       const isTripOver = clicks >= rollsAtStart + LOST_CLICKS * tried.size;
       if (isTripOver || clicksHere >= rollsAtFirst + LOST_CLICKS) {
+        const hasCounted = isTripOver ? rolledFor.has(observation) : rolled > 0;
+        if (hasCounted) {
+          leftForNow.add(observation);
+        }
         log(
           "warn",
-          `clicked ${isTripOver ? clicks : clicksHere} times with ${before} rolls left: stop`
+          `clicked ${isTripOver ? clicks : clicksHere} times with ${before} rolls left: stop${hasCounted ? "; rolls are left for the next Run" : ""}`
         );
         return isTripOver ? "too-many" : "too-many-here";
       }
@@ -471,7 +485,9 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         late = roll;
         log(
           "warn",
-          `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
+          after.rollsLeft > before
+            ? `the roll was not counted: the rolls left went up from ${before} to ${after.rollsLeft}`
+            : `the roll was not counted after ${ROLL_COUNTS_MS / 1000} s`
         );
         if (lost >= LOST_CLICKS) {
           // No click follows that would see a late count.
@@ -620,7 +636,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       const missing = missingFrom(here);
       const reason = nothingToDo(missing);
       if (reason !== null) {
-        const isAllGivenUp = givenUp.size > 0 && reason !== "no-rolls";
+        const isAllGivenUp =
+          givenUp.size + leftForNow.size > 0 && reason !== "no-rolls";
         return end(
           isAllGivenUp ? "nothing else can be tried" : NO_TRIP_TEXT[reason]
         );
@@ -705,10 +722,17 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         giveUp([next]);
         log("warn", `the rolls for ${name} do not count: leave it out`);
       } else if (result === "too-many-here") {
-        deadEnds++;
-        giveUp([next]);
+        if (leftForNow.has(next.observation)) {
+          // The game did answer.
+          deadEnds = 0;
+        } else {
+          deadEnds++;
+          giveUp([next]);
+        }
       } else if (result === "too-many") {
-        giveUp([next]);
+        if (!leftForNow.has(next.observation)) {
+          giveUp([next]);
+        }
         return end("it sent as many clicks as its rolls allow");
       } else if (result === "stuck") {
         throw failedBy(`the rolls for ${name} stopped counting`);

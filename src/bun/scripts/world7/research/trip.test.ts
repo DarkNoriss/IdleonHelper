@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import sampleSave from "../../../../../docs/game-data/sample-save.json";
-import { seenNow } from "../../../../shared/research/due-now";
+import { parseResearch } from "../../../../parsers/research";
+import { parseWhereabouts } from "../../../../parsers/whereabouts";
+import {
+  researchDueNow,
+  savedResearch,
+  seenNow,
+} from "../../../../shared/research/due-now";
 import type { RawJson } from "../../../../types/raw-json";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { UnfinishedGameStands } from "../../_shared/unfinished-game";
@@ -529,6 +535,9 @@ describe("a Save that does not prove a roll", () => {
     };
     await failing(run, "given up until the daily reset: Coralcave Coral");
     expect(clicks.size).toBe(3);
+    expect(run.logs.join("\n")).toMatch(
+      /the rolls left went up from \d+ to \d+/
+    );
   });
 });
 
@@ -570,9 +579,43 @@ describe("the most clicks that a trip can send", () => {
     await runObservationTrip(run.deps);
     expect(clicks.size).toBe(6);
     expect(run.logs.join("\n")).toContain(
-      "clicked 6 times with 3 rolls left: stop"
+      "clicked 6 times with 3 rolls left: stop; rolls are left for the next Run"
     );
-    expect(run.published.trip!.notSeen).toHaveLength(1);
+    expect(run.logs.join("\n")).not.toContain("given up");
+    expect(run.published.trip!.notSeen).toEqual([]);
+  });
+
+  test("leaves the Observation due when a daily reset passes during the trip", async () => {
+    const run = sim({ rolls: 2 });
+    const { log } = run.deps;
+    run.deps.log = (level, msg) => {
+      if (msg.startsWith("roll 1 for")) {
+        run.state.rolls = 8;
+      }
+      log(level, msg);
+    };
+    await runObservationTrip(run.deps);
+    const { rolls } = run.state;
+    expect(rolls).toBeGreaterThan(0);
+    expect(run.logs.join("\n")).toContain(
+      `clicked 5 times with ${rolls} rolls left: stop; rolls are left for the next Run`
+    );
+
+    run.saves.push(330_000);
+    const { save, receivedAt } = (await run.deps.save.waitForNewer(
+      run.deps.now(),
+      { timeoutMs: 400_000 }
+    ))!;
+    const saved = savedResearch(
+      parseResearch(save)!,
+      parseWhereabouts(save),
+      receivedAt
+    );
+    const seen = seenNow(saved, run.published.trip, run.deps.now());
+    expect(researchDueNow(saved, "pending", seen, null).observations).toEqual({
+      due: true,
+      why: { kind: "trip", rolls, observations: [26] },
+    });
   });
 
   test("one arrival ends by the panel's rolls, and the trip by its own at the start", async () => {
@@ -582,7 +625,7 @@ describe("the most clicks that a trip can send", () => {
     expect(logs).toContain("clicked 6 times with 3 rolls left: stop");
     expect(logs).toContain("clicked 11 times with 3 rolls left: stop");
     expect(clicks.size).toBe(11);
-    expect(run.published.trip!.notSeen).toHaveLength(2);
+    expect(run.published.trip!.notSeen).toEqual([]);
   });
 
   test("holds whatever the panel and the Saves say", async () => {
