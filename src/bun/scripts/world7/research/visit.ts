@@ -9,6 +9,7 @@ import {
   type Journey,
 } from "../../_shared/away/go-away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
+import { GameMenuOpen } from "../../game-nav/world-map";
 import { Key } from "../../keys";
 import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
 
@@ -56,7 +57,11 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
   let hasWalked = false;
   let isStillOpen = false;
   for (let tries = 0; tries < OPEN_TRIES; tries++) {
-    await clearScreen();
+    if (!(await clearScreen())) {
+      throw new GameMenuOpen(
+        "the Research screen was not opened: the game menu is still open"
+      );
+    }
     // The desk lies under it, so there is nothing to walk to: no key is held
     // over the open screen (#784).
     isStillOpen = await isResearchOpen(game);

@@ -54,6 +54,8 @@ How the world map answers a click (game code, partly seen live in #366, #394 and
 - The point of the map the character is on is drawn with another glyph than an open one, and the character's own picture stands above it (game code). The app does not read either. The picture can cover a letter of the title: one unread letter still names one map, for every map of the table (#797).
 - A click on a tab that is not shown shows that world and selects its town. A click on the tab already shown **teleports** to the map that is selected, and so does a click on the point that is already selected.
 - A teleport to the World 7 town from map 301, the map next to it, ends at the right end of the town, with the Research desk out of view to the left (seen live 2026-12-23, #413, twice). From map 305 and from World 6 the desk was in view (seen live, #411).
+- Escape closes it. Once it stayed open through at least five Escapes (#810: one Run's log and a Frame after it, 2026-12-29); why is unknown. `guess`: a click on MAP closes the open world map. In the Run after that one, two more Escapes did nothing, then came a click on MAP, and the next Escape opened the game menu, so nothing was open by then; the closing itself was not seen. MAP stays in view on the open world map.
+- The icon of the character stands on its map's point and can reach under the title: with an Arcane Cultist in Shimmerfin Grove its hat lies in the last two rows that the title is read on, and one "m" does not read (one Frame, #797, #810).
 - The shown tab is bright, the others are darkened by 40.
 - The World 7 tab is the top one and World 1 the lowest, 32 pixels apart. A character with fewer worlds has its highest one at the top.
 

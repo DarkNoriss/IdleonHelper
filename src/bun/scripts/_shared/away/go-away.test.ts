@@ -8,6 +8,7 @@ import type { RawJson } from "../../../../types/raw-json";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Targets } from "../../../game/game";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
+import { TELEPORT_BUTTON } from "../../game-nav/world-map";
 import {
   createSim,
   type SimOptions,
@@ -176,6 +177,21 @@ test("a TELEPORT that does nothing: the work looks for its way in all the same",
   await run.go();
   expect(run.worked).toEqual([{ map: START, auto: "off" }]);
   expect(run.logs.join("\n")).toContain("warn: ");
+});
+
+test("a TELEPORT that does nothing is not taken for an arrival when the open world map no longer reads (#810)", async () => {
+  const run = setUp({ teleports: 0 });
+  const { readText } = run.deps.game;
+  run.deps.game.readText = async (request) => {
+    const read = await readText(request);
+    const isSent = run.calls.some(
+      (call) => call.op === "click" && call.point === TELEPORT_BUTTON
+    );
+    return isSent ? { ...read, text: read.text.replace("mm", "m?") } : read;
+  };
+  await run.go();
+  expect(run.logs.join("\n")).toContain("TELEPORT did not take the character");
+  expect(run.logs.at(-1)).toContain("by the Save");
 });
 
 test.each([{ carriesTeleportBane: true }, { isInForm: true }])(

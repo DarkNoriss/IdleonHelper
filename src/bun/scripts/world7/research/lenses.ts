@@ -36,6 +36,7 @@ import type { Lens } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
 import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
+import { isCovered } from "../../game-nav/world-map";
 import {
   createPlayer,
   digits as numberText,
@@ -142,6 +143,8 @@ export const createLensWork = (
   };
 
   let hasDragged = false;
+  /** Why the job failed first. */
+  let failedBy: string | null = null;
 
   const player = createPlayer(deps, (lenses, sure) => {
     hasDragged = true;
@@ -436,6 +439,7 @@ export const createLensWork = (
     failed: StepFailure,
     before: number | null
   ): Promise<{ multiplier: number | null; off: FormulaOff | null }> => {
+    failedBy ??= failed.reason;
     log(
       "warn",
       `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
@@ -476,8 +480,8 @@ export const createLensWork = (
 
   /**
    * After a job that failed: puts every Lens that lies on no Observation on
-   * one, by a newer Save (#757). Says how it ended; only a stop and Frozen
-   * Frames throw.
+   * one, by a newer Save (#757). Says how it ended; only a stop, Frozen Frames
+   * and what lies over the game and does not close throw.
    */
   const placeLoose = async (): Promise<string> => {
     const left = movesLeft;
@@ -492,7 +496,7 @@ export const createLensWork = (
         ? `no Lens that has a free place is left on no Observation${beside === "" ? "" : `, but ${beside}`}`
         : `a Lens may be left on no Observation: ${played.reason}`;
     } catch (error) {
-      if (endsHere(error)) {
+      if (endsHere(error) || isCovered(error)) {
         throw error;
       }
       return `a Lens may be left on no Observation: ${errorMessage(error)}`;
@@ -547,6 +551,33 @@ export const createLensWork = (
     throw new ScreenDisagrees(`${again.reason}, after a second plan`);
   };
 
+  const mayBeLoose = (): boolean =>
+    hasDragged ||
+    research
+      .lenses()
+      .lenses.some((lens) => lens.observation === null && !isOutOfReach(lens));
+
+  /** By the plan; after a failure at least every loose Lens. */
+  const placeAll = async (total: Total): Promise<Placed> => {
+    try {
+      return await placeByPlan(total);
+    } catch (error) {
+      if (
+        endsHere(error) ||
+        isCovered(error) ||
+        error instanceof NoNewerSave ||
+        !mayBeLoose()
+      ) {
+        throw error;
+      }
+      failedBy ??= errorMessage(error);
+      const text = `${errorMessage(error)}; ${await placeLoose()}`;
+      throw error instanceof ScreenDisagrees
+        ? new ScreenDisagrees(text)
+        : new Error(text);
+    }
+  };
+
   return {
     /** What a stop leaves undone. */
     left: (): string =>
@@ -561,24 +592,16 @@ export const createLensWork = (
     /** Places the layout, with the total rate on screen before it. */
     place: async (total: Total): Promise<Placed> => {
       try {
-        return await placeByPlan(total);
+        return await placeAll(total);
       } catch (error) {
-        const isLoose = research
-          .lenses()
-          .lenses.some(
-            (lens) => lens.observation === null && !isOutOfReach(lens)
+        if (isCovered(error) && mayBeLoose()) {
+          const first = failedBy === null ? "" : `${failedBy}; `;
+          log(
+            "warn",
+            `${first}${errorMessage(error)}: a Lens may be left on no Observation${waiting(research.lenses().lenses)}`
           );
-        if (
-          endsHere(error) ||
-          error instanceof NoNewerSave ||
-          !(hasDragged || isLoose)
-        ) {
-          throw error;
         }
-        const text = `${errorMessage(error)}; ${await placeLoose()}`;
-        throw error instanceof ScreenDisagrees
-          ? new ScreenDisagrees(text)
-          : new Error(text);
+        throw error;
       }
     },
   };

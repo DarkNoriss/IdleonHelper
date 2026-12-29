@@ -22,7 +22,7 @@ import {
   teleportTo,
   type Teleporter,
 } from "../../game-nav/teleport";
-import { GameMenuOpen } from "../../game-nav/world-map";
+import { GameMenuOpen, isCovered } from "../../game-nav/world-map";
 import { FrozenFrames } from "../back-off";
 import { UnfinishedGameStands } from "../unfinished-game";
 import { type AwayLog, mapName } from "./away";
@@ -221,7 +221,7 @@ export const goAway = async (
         throw error;
       }
       log("error", errorMessage(error));
-      if (error instanceof GameMenuOpen) {
+      if (isCovered(error)) {
         throw error;
       }
       try {

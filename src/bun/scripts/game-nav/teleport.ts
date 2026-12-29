@@ -21,8 +21,12 @@ import {
   WORLDS,
 } from "../../../shared/world-map/maps";
 import type { ClassifyRequest, Game, Point } from "../../game/game";
-import { titleText } from "../_shared/game-text";
-import { MAP_BUTTON, TELEPORT_BUTTON } from "./world-map";
+import {
+  isWorldMapOpen,
+  MAP_BUTTON,
+  MAP_TITLE,
+  TELEPORT_BUTTON,
+} from "./world-map";
 
 export type Teleporter = {
   game: Game;
@@ -39,8 +43,6 @@ export type Teleporter = {
 /** The highest world's tab, and the way down to the next. */
 const TOP_TAB: Point = { x: 38, y: 86 };
 const TAB_STEP = 32;
-
-const TITLE_REQUEST = titleText({ x: 95, y: 49, width: 330 });
 
 /** The bright pixels of each tab: about 300 or more on the one that is shown,
  *  none on the others, which the game darkens. */
@@ -78,7 +80,7 @@ export type MapTitle = { kind: "current" | "selected"; map: number };
 export const readMapTitle = async (
   game: Pick<Game, "readText">
 ): Promise<MapTitle | null> => {
-  const { text } = await game.readText(TITLE_REQUEST);
+  const { text } = await game.readText(MAP_TITLE);
   const match = /^(Current|Selected)Map:(.+)$/.exec(text);
   const map = match === null ? null : mapOfReadName(match[2]!);
   return match === null || map === null
@@ -298,7 +300,7 @@ export const teleportTo = async (
   }
   await game.click(TELEPORT_BUTTON);
   const closed = await until(teleporter, MAP_CLOSES_MS, async () =>
-    (await readMapTitle(game)) === null ? true : null
+    (await isWorldMapOpen(game)) ? null : true
   );
   if (closed === null) {
     await clearScreen();
