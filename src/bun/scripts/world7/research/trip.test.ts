@@ -65,7 +65,7 @@ describe("a trip", () => {
       auto: "off",
       rolls: 0,
       rolled: [26, 26, 26],
-      teleportedTo: [311],
+      teleportedTo: [300, 311],
     });
     const said = run.logs.join("\n");
     expect(said).toContain("no roll left today");
@@ -115,7 +115,7 @@ describe("a trip", () => {
   test("goes to another world by its tab, clicked once", async () => {
     const run = sim({ missing: [27] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([163]);
+    expect(run.state.teleportedTo).toEqual([300, 163]);
     expect(clicksOn(run, { x: 38, y: 86 + 3 * 32 })).toBe(1);
   });
 
@@ -302,14 +302,14 @@ describe("the daily reset passing during a trip", () => {
   test("does not send the character out again once the panel says none is left", async () => {
     const run = atReset({});
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([311]);
+    expect(run.state.teleportedTo).toEqual([300, 311]);
     expect(run.state).toMatchObject({ rolls: 0, map: 311, auto: "off" });
   });
 
   test("nor for sparkles that did not come into view", async () => {
     const run = atReset({ hidden: [311] });
     await failing(run, "Coralcave Coral");
-    expect(run.state.teleportedTo).toEqual([311]);
+    expect(run.state.teleportedTo).toEqual([300, 311]);
   });
 });
 
@@ -340,7 +340,7 @@ describe("switching AUTO", () => {
     );
     expect(autoClicks(run)).toBe(3);
     expect(run.state).toMatchObject({
-      teleportedTo: [311],
+      teleportedTo: [300],
       auto: "on",
       rolled: [],
     });
@@ -695,10 +695,10 @@ describe("a later Run", () => {
   test("goes by its own Save, not by what an earlier one did not see", async () => {
     const run = sim({ missing: [27], hidden: [163] });
     await failing(run, "Unblinking Eye");
-    expect(run.state.teleportedTo).toHaveLength(1);
+    expect(run.state.teleportedTo).toEqual([300, 163]);
     expect(run.published.trip!.notSeen).toHaveLength(1);
     await failing(run, "Unblinking Eye");
-    expect(run.state.teleportedTo.length).toBeGreaterThan(1);
+    expect(run.state.teleportedTo.length).toBeGreaterThan(2);
     expect(run.published.trip!.notSeen).toHaveLength(1);
   });
 });
@@ -721,7 +721,7 @@ describe("a sign-out while a Run goes on", () => {
     // It found one and gave the other up, all after the sign-out.
     expect(run.logs.slice(after).join("\n")).toContain("found Unblinking Eye");
     expect(run.logs.join()).toContain("given up until the daily reset");
-    expect(run.state.teleportedTo).toEqual([163, 311]);
+    expect(run.state.teleportedTo).toEqual([300, 163, 311]);
     expect(run.published.trip).toEqual({ rolls: null, notSeen: [], found: [] });
     expect(trips.openRoll()).toBeNull();
     expect(trips.sentAt()).toBe(0);
@@ -798,12 +798,72 @@ test("after an app start no roll is repeated, though the Save still has them", a
 });
 
 describe("where the character starts", () => {
-  test("an old Save does not hold the trip: it starts from the town", async () => {
+  /** The world map does not read while `when` holds. */
+  const unreadWhen = (
+    run: ReturnType<typeof sim>,
+    when: () => boolean
+  ): typeof run => {
+    const { readText } = run.deps.game;
+    run.deps.game.readText = async (request, o) =>
+      request.region.y === 49 && when()
+        ? { text: "", places: [], frame: "one" }
+        : readText(request, o);
+    return run;
+  };
+  const gaveUp = (run: ReturnType<typeof sim>) =>
+    (run.published.trip?.notSeen ?? []).map(({ observation }) => observation);
+
+  test("does not matter: the trip begins in the town, whatever the Save says", async () => {
+    for (const saved of [305, 304, 300]) {
+      const run = sim();
+      run.saveSays({ map: saved });
+      await runObservationTrip(run.deps);
+      expect(run.state.teleportedTo).toEqual([300, 311]);
+      expect(run.state.rolled).toHaveLength(3);
+    }
+  });
+
+  test("in the town it costs no TELEPORT, also when the Save has it elsewhere", async () => {
+    const run = sim({ map: 300 });
+    run.saveSays({ map: 305 });
+    await runObservationTrip(run.deps);
+    expect(run.state.teleportedTo).toEqual([311]);
+  });
+
+  test("a TELEPORT that did nothing proves the Save wrong that has it in the town", async () => {
+    const run = sim({ teleports: 0 });
+    run.saveSays({ map: 300 });
+    await failing(run, "no teleport left");
+    expect(run.logs.at(-1)).toContain("on a map that is not known");
+  });
+
+  test("a town that is not confirmed after the TELEPORT fails the Run and leaves nothing out", async () => {
     const run = sim();
+    unreadWhen(run, () => run.state.map === 300);
+    await failing(run, "the world map could not be read");
+    expect(run.state).toMatchObject({ teleportedTo: [300], rolled: [] });
+    expect(gaveUp(run)).toEqual([]);
+  });
+
+  test("another map after the TELEPORT to the town leaves all out", async () => {
+    const run = sim({
+      onCall: (op, state) => {
+        if (op === "clickWhenSeen" && state.teleportedTo.length > 0) {
+          state.map = 305;
+        }
+      },
+    });
+    await failing(run, "TELEPORT did not take the character");
+    expect(run.state).toMatchObject({ teleportedTo: [300], rolled: [] });
+    expect(gaveUp(run)).toEqual([26]);
+  });
+
+  test("a town that cannot be selected: the trip goes from the map the world map names", async () => {
+    const run = sim({ closed: [300], map: 305 });
     run.saveSays({ map: 304 });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([300, 311]);
-    expect(run.state.rolled).toHaveLength(3);
+    expect(run.state.teleportedTo).toEqual([311]);
+    expect(run.state).toMatchObject({ rolls: 0, auto: "off" });
   });
 });
 
@@ -865,7 +925,7 @@ describe("a trip that does not end by itself", () => {
   test("a point that takes no click is left out and TELEPORT never pressed for it", async () => {
     const run = sim({ missing: [26, 27], closed: [163] });
     await runObservationTrip(run.deps);
-    expect(run.state.teleportedTo).toEqual([311]);
+    expect(run.state.teleportedTo).toEqual([300, 311]);
     expect(run.logs.join("\n")).toContain("Enclave of Eyes cannot be selected");
     // The alert does not name it again before the reset.
     const [one, ...others] = run.published.trip!.notSeen;
@@ -962,7 +1022,7 @@ describe("Observations that never work", () => {
     const names = "Unblinking Eye, Coralcave Coral";
     await failing(run, `given up until the daily reset: ${names}`);
     // The third would only cost more teleports.
-    expect(run.state.teleportedTo).toEqual([163, 311]);
+    expect(run.state.teleportedTo).toEqual([300, 163, 311]);
     const leftOut = () =>
       seenNow(
         { saved: null, rollsLeft: 3, receivedAt: run.deps.now() },
@@ -1031,7 +1091,7 @@ describe("Observations that never work", () => {
   });
 
   test("with no teleport to a known map after one the Run fails", async () => {
-    const run = thrownFrom(163, { missing: [26, 27], teleports: 1 });
+    const run = thrownFrom(163, { missing: [26, 27], teleports: 2 });
     await failing(run, "TELEPORT did not take the character");
     expect(run.state.rolled).toEqual([]);
     expect(run.published.trip!.notSeen).toHaveLength(2);
@@ -1098,7 +1158,7 @@ describe("a world map that does not read on arrival", () => {
   };
 
   test.each([
-    ["at the sparkles", 163, { missing: [26, 27], hidden: [163] }],
+    ["at the sparkles", 163, { map: 300, missing: [26, 27], hidden: [163] }],
     ["on the way", 305, { map: 300, missing: [28] }],
   ] as const)(
     "%s fails the Run and leaves nothing out",

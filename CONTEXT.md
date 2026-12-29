@@ -488,7 +488,7 @@ One click on an **Observation**'s sparkles on its map: a random number that find
 _Avoid_: Dice, attempt
 
 **Observation trip**:
-The Research **Script** taking the active character to the map of a missing **Observation**, and spending the day's **Observation rolls** there. It stays on the last map.
+The Research **Script** taking the active character from the World 7 town to the map of a missing **Observation**, and spending the day's **Observation rolls** there. It stays on the last map.
 _Avoid_: Travel, expedition
 
 **Lens**:

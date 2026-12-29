@@ -1,6 +1,9 @@
 // How Research leaves the character's map (#420): by the common way to
 // the work, with the Research screen opened at its desk in the World 7 town.
+// Where the character is, the map helper says (ADR 0118).
 
+import { RESEARCH_WORLD } from "../../../../shared/research/trip";
+import { mapName, townOf } from "../../../../shared/world-map/maps";
 import type { Point } from "../../../game/game";
 import {
   type Away as AwayFromMap,
@@ -9,6 +12,7 @@ import {
   type Journey,
 } from "../../_shared/away/go-away";
 import type { KeepFrame } from "../../_shared/frame-keeper";
+import type { Arrival } from "../../game-nav/travel";
 import { GameMenuOpen } from "../../game-nav/world-map";
 import { Key } from "../../keys";
 import { clearingResearch, findDesk, isResearchOpen } from "./research-screen";
@@ -17,7 +21,8 @@ export type VisitDeps = AwayDeps & {
   keepFrame: KeepFrame;
 };
 
-export { RESEARCH_WORLD } from "../../../../shared/research/trip";
+export { RESEARCH_WORLD };
+export const TOWN = townOf(RESEARCH_WORLD);
 const OPEN_TRIES = 3;
 const DESK_POLL_MS = 500;
 const DESK_POLLS = 10;
@@ -95,11 +100,45 @@ const openResearch = async (deps: VisitDeps): Promise<void> => {
   );
 };
 
+/** Each answer of the map helper, for the log and for why a Run ends. */
+const ARRIVAL_TEXT: Record<Arrival, string> = {
+  here: "it stood there already",
+  arrived: "teleported, and the world map names it",
+  forbidden: "the character must not teleport, and is not there",
+  closed: "it cannot be selected on the world map",
+  unread: "the world map does not read, so no TELEPORT was sent",
+  stayed:
+    "TELEPORT did nothing: no teleport left, or the game is not answering",
+  elsewhere: "TELEPORT was sent, but the world map has the character elsewhere",
+  unconfirmed:
+    "TELEPORT was sent, but the world map does not tell where it ended",
+};
+
+/** Brings the character to the desk's town. What the world map proves ends the
+ *  Run. What it does not tell is no reason to: the Research screen opens only
+ *  in the town (ADR 0113). */
+const goToDesk = async (
+  { travelTo, autoIsOff }: AwayFromMap,
+  log: VisitDeps["log"]
+): Promise<void> => {
+  const went = await travelTo(TOWN);
+  if (went === "here" || went === "arrived") {
+    return;
+  }
+  if (went !== "unread" && went !== "unconfirmed") {
+    throw new Error(
+      `the character is not in ${mapName(TOWN)}: ${ARRIVAL_TEXT[went]}`
+    );
+  }
+  log("warn", "look for the Research desk all the same: only the town has it");
+  await autoIsOff();
+};
+
 /** The character on its way to the work. */
 export type Away = AwayFromMap & {
-  /** Opens the Research screen, from whatever map it stands on. Open already,
-   *  it opens anew, so that the game counts its totals again
-   *  (`CountedTotals`). */
+  /** Opens the Research screen, in the town, where the first call brings the
+   *  character. Open already, it opens anew, so that the game counts its
+   *  totals again (`CountedTotals`). */
   openResearch: () => Promise<void>;
 };
 
@@ -110,15 +149,30 @@ export const goAway = (
   work: (away: Away) => Promise<void>
 ): Promise<void> => {
   const deps = clearingResearch(given);
-  return leaveMap(deps, journey, (away) =>
-    work({
+  return leaveMap(deps, journey, (common) => {
+    const away: AwayFromMap = {
+      ...common,
+      travelTo: async (map) => {
+        const went = await common.travelTo(map);
+        deps.log(
+          went === "here" || went === "arrived" ? "info" : "warn",
+          `go to ${mapName(map)}: ${ARRIVAL_TEXT[went]}`
+        );
+        return went;
+      },
+    };
+    let wasOpen = false;
+    return work({
       ...away,
       openResearch: async () => {
-        await away.goToTown();
+        if (!wasOpen) {
+          await goToDesk(away, deps.log);
+        }
         await openResearch(deps);
+        wasOpen = true;
       },
-    })
-  );
+    });
+  });
 };
 
 /** Does `work` on the open Research screen, and closes it. */

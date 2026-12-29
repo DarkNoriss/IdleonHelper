@@ -17,11 +17,12 @@ import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { keepAuto, readAuto } from "../../game-nav/auto";
 import {
   isOnMap,
-  lookOnMap,
   type OnMap,
   teleportTo,
   type Teleporter,
+  type Whereabout,
 } from "../../game-nav/teleport";
+import { type Arrival, createTravel } from "../../game-nav/travel";
 import { GameMenuOpen, isCovered } from "../../game-nav/world-map";
 import { FrozenFrames } from "../back-off";
 import { UnfinishedGameStands } from "../unfinished-game";
@@ -55,8 +56,15 @@ export type Away = {
    *  it stood there already, when the map cannot be selected ("closed"), or
    *  when the world map does not read ("unread"). */
   go: (map: number) => Promise<"closed" | "unread" | "stayed" | null>;
+  /** Takes it to `map` by the travel helper (ADR 0118), which looks where a
+   *  TELEPORT ended. AUTO goes off once the character is there. */
+  travelTo: (map: number) => Promise<Arrival>;
+  /** The map it is on, by the world map. */
+  whereAmI: () => Promise<Whereabout>;
   /** Whether the game has it on `map`, by the world map. */
   lookOn: (map: number) => Promise<OnMap>;
+  /** AUTO off, once a Run, for work that goes on though no arrival was seen. */
+  autoIsOff: () => Promise<void>;
   /** A look had it elsewhere than `map` says: the next `go` teleports, or
    *  sees by the world map that it is there. */
   isLost: () => void;
@@ -180,6 +188,38 @@ export const goAway = async (
     return null;
   };
 
+  const isLost: Away["isLost"] = () => {
+    at = null;
+    isSure = false;
+  };
+
+  const travel = createTravel({ ...teleporter, log }, whereabouts);
+  const travelTo: Away["travelTo"] = async (map) => {
+    goesTo = map;
+    const went = await travel.goTo(map);
+    if (went === "here" || went === "arrived") {
+      standsOn(map);
+      await autoIsOff();
+      return went;
+    }
+    // TELEPORT is sent only from another map, whatever the Save says.
+    const isNotThere = went === "stayed" && at === map;
+    if (went === "elsewhere" || went === "unconfirmed" || isNotThere) {
+      isLost();
+    }
+    if (went !== "unconfirmed") {
+      goesTo = null;
+    }
+    return went;
+  };
+  const whereAmI: Away["whereAmI"] = async () => {
+    const seen = await travel.whereAmI();
+    if (typeof seen === "number") {
+      standsOn(seen);
+    }
+    return seen;
+  };
+
   const goToTown = async (): Promise<void> => {
     const went = await go(TOWN);
     if (went !== null) {
@@ -209,11 +249,11 @@ export const goAway = async (
       await work({
         map: () => at,
         go,
-        lookOn: (map) => lookOnMap(teleporter, map),
-        isLost: () => {
-          at = null;
-          isSure = false;
-        },
+        travelTo,
+        whereAmI,
+        lookOn: travel.isOn,
+        autoIsOff,
+        isLost,
         goToTown,
       });
     } catch (error) {

@@ -1,7 +1,7 @@
-// The `observations` mode: one Observation trip (#408, ADR 0055). It takes the
-// active character to the map of a missing Observation, uses the day's
-// Observation rolls there and goes on to the next after a find. The character
-// stays where the last one was (ADR 0111).
+// The `observations` mode: one Observation trip (#408, ADR 0055). From the
+// World 7 town it takes the active character to the map of a missing
+// Observation, uses the day's Observation rolls there and goes on to the next
+// after a find. The character stays where the last one was (ADR 0111).
 //
 // A roll cannot be taken back, so one is sent only while the panel of the
 // Observation expected is in view with a roll left, and never again before the
@@ -22,14 +22,13 @@ import {
   wayTo,
 } from "../../../../shared/research/trip";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
-import { townOf } from "../../../../shared/world-map/maps";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
-import { type Away, goAway, RESEARCH_WORLD, type VisitDeps } from "./visit";
+import { type Away, goAway, TOWN, type VisitDeps } from "./visit";
 
 export type TripWorkDeps = VisitDeps & { memories: Memories };
 
@@ -533,7 +532,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   // ── The way ──────────────────────────────────────────────────────────────
 
   const goTo = async (
-    { go, lookOn, isLost }: Away,
+    { go, travelTo }: Away,
     { stop, map, walk }: Way
   ): Promise<"closed" | "no-stop" | "unread" | "stayed" | null> => {
     if (stop !== null) {
@@ -541,19 +540,19 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         "info",
         `go to ${mapName(stop)} first: from there the sparkles are in view`
       );
-      const failed = await go(stop);
-      if (failed !== null) {
-        return failed === "closed" ? "no-stop" : failed;
+      const went = await travelTo(stop);
+      if (went === "closed") {
+        return "no-stop";
       }
-      const seen = await lookOn(stop);
-      if (seen === "unread") {
+      if (went === "unread" || went === "unconfirmed") {
         return "unread";
       }
-      if (seen === "elsewhere") {
-        isLost();
+      if (went !== "here" && went !== "arrived") {
         return "stayed";
       }
     }
+    // Not by the helper: it looks at the world map on arrival, and here that
+    // is needed only when the sparkles do not show.
     log("info", `go to ${mapName(map)}`);
     const failed = await go(map);
     if (failed === null && walk !== null) {
@@ -596,22 +595,28 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         `TELEPORT did not take the character to ${mapName(map)}: no teleport left, or the game is not answering`
       );
     };
-    /** From a map that a look did not confirm: where the sparkles are on
-     *  arrival depends on it, so the trip goes on only from a town it sees. */
+    /** Where every trip begins, and goes on after a map that a look did not
+     *  confirm. Where the sparkles are on arrival depends on the map before,
+     *  so it goes on only from one that the world map names (ADR 0113). */
     const startFromTown = async (): Promise<void> => {
-      const town = townOf(RESEARCH_WORLD);
-      away.isLost();
-      const failed = await away.go(town);
-      const seen = failed === null ? await away.lookOn(town) : failed;
-      if (seen === "unread") {
-        throw unreadOn(town);
+      const went = await away.travelTo(TOWN);
+      if (went === "unread" || went === "unconfirmed") {
+        throw unreadOn(TOWN);
       }
-      if (seen === "closed") {
-        throw failedBy(`${mapName(town)} cannot be selected on the world map`);
+      if (went === "closed") {
+        // As for a character without World 7: any map known for certain will do.
+        const at = await away.whereAmI();
+        if (typeof at !== "number") {
+          throw failedBy(
+            `${mapName(TOWN)} cannot be selected on the world map, which does not tell where the character is`
+          );
+        }
+        log("info", `start from ${mapName(at)}`);
+        await away.autoIsOff();
+        return;
       }
-      if (seen !== "here") {
-        away.isLost();
-        throw noTeleport(town, missingFrom(town));
+      if (went !== "here" && went !== "arrived") {
+        throw noTeleport(TOWN, missingFrom(TOWN));
       }
     };
     /** What an earlier Run of today could not do comes last. */
@@ -619,21 +624,9 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     let deadEnds = 0;
     rollsAtStart = rollsLeft();
 
-    const from = away.map();
-    if (
-      nothingToDo(missingFrom(from)) === null &&
-      (from === null || (await away.lookOn(from)) !== "here")
-    ) {
-      log(
-        "info",
-        from === null
-          ? "the Save does not name the character's map: start from the town"
-          : `the world map does not show the character on ${mapName(from)}, as the Save does: start from the town`
-      );
-      await startFromTown();
-    }
+    await startFromTown();
     for (;;) {
-      const here = away.map() ?? townOf(RESEARCH_WORLD);
+      const here = away.map() ?? TOWN;
       const missing = missingFrom(here);
       const reason = nothingToDo(missing);
       if (reason !== null) {
@@ -693,7 +686,7 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
           );
           if (
             deadEnds < MOST_DEAD_ENDS &&
-            nothingToDo(missingFrom(townOf(RESEARCH_WORLD))) === null
+            nothingToDo(missingFrom(TOWN)) === null
           ) {
             await startFromTown();
           }

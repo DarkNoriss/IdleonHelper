@@ -30,13 +30,32 @@ An **Observation trip** gives up what it could not do: one **Observation** when 
 
 A world map that does not read says nothing of any map, on the way or on arrival. The Run ends as failed, gives nothing up for it, and its alert stands. So **whoever starts Scripts from alerts later must not play an alert again whose Run has just failed**: it waits for a **Save** in which something changed. That is not built here, since nothing plays an alert yet.
 
-**No walk and no click under the world map (#810).** A Run opens the world map to learn where the character is. Told or not, it is seen closed before the desk is looked for, or anything is walked to or clicked for the work. The same holds for one that was open when the Run started, and when a Run fails. Escape closes it. When it stays, MAP is clicked: that this closes it is a `guess`, from one log. After three rounds at most the Run ends with "the world map is still open", keeps a Frame of it and sends nothing more; after fewer when a click on MAP opened it again. The place comes from the world map in every mode, never from the **Save** alone; when the title does not read, the Research screen is the proof (ADR 0111).
+**No walk and no click under the world map (#810).** A Run opens the world map to learn where the character is. Told or not, it is seen closed before the desk is looked for, or anything is walked to or clicked for the work. The same holds for one that was open when the Run started, and when a Run fails. Escape closes it. When it stays, MAP is clicked: that this closes it is a `guess`, from one log. After three rounds at most the Run ends with "the world map is still open", keeps a Frame of it and sends nothing more; after fewer when a click on MAP opened it again. The place comes from the world map in every mode, never from the **Save** alone (see [The way to the town](#the-way-to-the-town-815)).
 
 This is in the shared `closePanels`, so it holds from that call on, not for all that a Script does. Before it, Research, Sushi and Minehead look for the message from Lava and click its X when they see it. Alchemy and Construction call it only from their second try to open their screen.
 
 **A Lens outside the Lens panel** is one no Script can take (ADR 0112): only the player can move it. The plan holds it where it is, for the alert, the page and the job alike, so no gain counts on it. The dashboard says it as a **note**, with the kind and the place. A note is not an alert and names no Run, so nothing that plays alerts can go round on it.
 
 **A Save kept from before does not tell the day (#733).** Until the server has sent its **Save**, the app has only the one it kept: from the last app start, or Firestore's own copy. It can be from before the daily reset, whatever time the app gives it. So how many **Observation** rolls are left is then not known, for the alerts and the page alike, also when that **Save** says 0. No alert is raised for them, the page says why, and the dashboard says that its **Save** is a kept one and never "nothing needs you now". Only what a trip read on the panel up to 5 minutes before counts still. The same holds while the connection to the server is gone. The other alerts stand: points and the layout are not of a day. A **Save** can come first and be known as the server's a moment later, so the alerts look again then. One gap is left (#805): when the server's **Save** comes after a kept one, the view first tells the kept one as the server's, so an alert for its rolls can show until the look at the new one is done. The game's own countdown to the reset is not used for this: a **Save** of the server from before the reset still says the rolls of its own day.
+
+## The way to the town (#815)
+
+Every Research job begins by going to the World 7 town, whatever was done before and whatever map the **Save** names. The travel helper of ADR 0118 takes the character there (`travelTo` in `go-away.ts`), and Research has no look of its own at where the character is on the way. An **Observation trip** began on the character's own map until now, when the world map confirmed it. From the town it costs one TELEPORT more, and none when the character stands there already.
+
+AUTO goes off once the character is in the town, or before a job goes on without that proof. A Run that ends before leaves AUTO alone. The log names each answer of the helper:
+
+| Answer                  | `buy`, `lenses`, `shapes`                                         | `observations`                                                          |
+| ----------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `here`, `arrived`       | goes on                                                           | goes on                                                                 |
+| `unread`, `unconfirmed` | goes on with a warning: the Research desk is the proof (ADR 0111) | fails, gives nothing up                                                 |
+| `stayed`, `elsewhere`   | fails                                                             | fails, gives up until the daily reset all it could go for               |
+| `closed`                | fails                                                             | goes on from the map that the world map names; fails when it names none |
+| `forbidden`             | fails                                                             | makes no trip: the **Save** says so before                              |
+
+- **What the world map proves ends a job at the desk, what it does not tell does not.** After `stayed`, `elsewhere` or `closed` such a job used to look for the desk all the same (ADR 0111), and walked left for ten seconds on a map that is not the town.
+- **An Observation trip needs a map known for certain**, since where the sparkles are depends on the map before. It does not need the town itself, so a character without World 7 keeps its trips.
+- **In a trip** the helper also takes the character to the neighbouring map that it stops at: that was a TELEPORT and then a look, and is the same with the helper. The last TELEPORT, to the sparkles, stays `go`. The helper would open the world map there each time, and the trip looks only when the sparkles do not show. The walk by a click stays too.
+- **The Research screen opened anew** in the same Run needs no other look: it was open, so the character is in the town.
 
 ## The best layout
 

@@ -35,7 +35,7 @@ The owner asked for one helper for every **Script**:
 - `lookOnMap` now selects the map asked for under a title that names a third one, so it no longer says "elsewhere" for a character that is there. This sends clicks on the world map, never a TELEPORT.
 - A title with one letter unread still names its map (#797).
 - Research's trip rules import the shared rule; nothing of Research's behaviour was meant to change but those two reads.
-- The Sushi Station, Minehead and Research still go to the town by `goAway`. Moving them onto `createTravel` is not done here.
+- The Sushi Station and Minehead still go to the town by `goAway` alone. Research goes there by `createTravel`, inside `goAway` (#815, ADR 0113).
 
 ## Seen live
 
