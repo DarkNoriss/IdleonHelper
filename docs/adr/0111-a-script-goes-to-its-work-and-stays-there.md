@@ -44,6 +44,8 @@ On an **Observation trip** the first arrival is where AUTO goes off, and it stay
 
 All of it is in `src/bun/scripts/_shared/away/go-away.ts`; what is done about AUTO is one function there, `putAutoOff`.
 
+**`keepAuto` in `src/bun/scripts/game-nav/auto.ts` is the one helper that reads AUTO, sets it and sees it set.** Work **Scripts** call it with "off" on arrival, through `goAway`; `general.debug.auto` is the way to "on" by hand; a later **Script** that needs AUTO on calls `keepAuto` too, never a click of its own. _(#818. The W6 Boss Farmer is older and calls `setAuto` beside it, which clicks and does not look again.)_
+
 ## Considered
 
 - **AUTO off only when a trip needs it.** Rejected by the owner, see above.
