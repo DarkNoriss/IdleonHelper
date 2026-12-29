@@ -7,8 +7,8 @@
 import type { MineheadSave } from "@/types/minehead";
 import type { MineheadState, MineheadUnread } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";
-import { openWorlds } from "../research/trip";
-import { townOf } from "../research/world-map";
+import { townOf } from "../world-map/maps";
+import { openWorlds } from "../world-map/reach";
 import { OPPONENTS } from "./tables";
 
 const MINUTE_MS = 60_000;

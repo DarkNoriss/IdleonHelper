@@ -3,8 +3,12 @@
 // done, and the panels are closed. It stays there: nothing brings it back.
 
 import { errorMessage } from "../../../../shared/error-message";
-import { NO_TRIP_TEXT, openWorlds } from "../../../../shared/research/trip";
-import { townOf } from "../../../../shared/research/world-map";
+import { townOf } from "../../../../shared/world-map/maps";
+import {
+  NO_TELEPORT_TEXT,
+  noTeleportReason,
+  openWorlds,
+} from "../../../../shared/world-map/reach";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
@@ -130,11 +134,8 @@ export const goAway = async (
     },
     worlds: openWorlds(whereabouts),
   };
-  const { carriesTeleportBane, isInForm } = whereabouts;
-  const noTrip =
-    carriesTeleportBane || isInForm
-      ? NO_TRIP_TEXT[carriesTeleportBane ? "teleport-bane" : "in-form"]
-      : null;
+  const forbidden = noTeleportReason(whereabouts);
+  const noTrip = forbidden === null ? null : NO_TELEPORT_TEXT[forbidden];
 
   let at = whereabouts.currentMap;
   let isSure = false;

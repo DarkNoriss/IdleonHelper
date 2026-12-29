@@ -1,9 +1,9 @@
+import { GAME_MAPS, type GameMap } from "../world-map/maps";
 /**
  * The maps the Observations are on.
  * @see docs/game-data/world-map.md
  */
 import { OBSERVATIONS } from "./tables";
-import { GAME_MAPS, type GameMap } from "./world-map";
 
 export type ObservationMap = GameMap & {
   /** For a map without a point: the map whose portal leads to it. */

@@ -31,7 +31,7 @@ import {
   lensSum,
   type PlacedLens,
 } from "../../../../shared/research/rules";
-import { openWorlds } from "../../../../shared/research/trip";
+import { openWorlds } from "../../../../shared/world-map/reach";
 import type { Lens } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
 import { endsHere } from "../../_shared/away/go-away";

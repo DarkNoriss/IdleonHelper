@@ -23,7 +23,7 @@ import {
 } from "../../../../shared/research/shape-job";
 import { samePlace } from "../../../../shared/research/shape-moves";
 import type { Point } from "../../../../shared/research/tables";
-import { openWorlds } from "../../../../shared/research/trip";
+import { openWorlds } from "../../../../shared/world-map/reach";
 import type { GridShape } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
 import { FrozenFrames } from "../../_shared/back-off";

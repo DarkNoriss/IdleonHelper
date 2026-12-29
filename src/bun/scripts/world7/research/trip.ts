@@ -21,8 +21,8 @@ import {
   type Way,
   wayTo,
 } from "../../../../shared/research/trip";
-import { townOf } from "../../../../shared/research/world-map";
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
+import { townOf } from "../../../../shared/world-map/maps";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";

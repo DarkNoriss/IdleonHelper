@@ -83,3 +83,33 @@ describe("what else opens a map or forbids a teleport", () => {
     ).toBe(false);
   });
 });
+describe("the maps that something else than a portal opens", () => {
+  const open = (data: Record<string, unknown>) => {
+    const { petParkOpen, owlPerchOpen, equinoxOpen, holeOpen } =
+      parseWhereabouts(save(data))!;
+    return { petParkOpen, owlPerchOpen, equinoxOpen, holeOpen };
+  };
+
+  it("are closed when the Save says nothing", () => {
+    expect(
+      open({ Lv0_0: [1], OptLacc: [], Dream: [], Holes: undefined })
+    ).toEqual({
+      petParkOpen: false,
+      owlPerchOpen: false,
+      equinoxOpen: false,
+      holeOpen: false,
+    });
+  });
+
+  it("are read from the first character, the options, Dream and Holes", () => {
+    expect(open({ Lv0_0: [16] }).petParkOpen).toBe(false);
+    expect(open({ Lv0_0: [17] }).petParkOpen).toBe(true);
+    expect(
+      open({ OptLacc: Array.from({ length: 300 }, (_, i) => +(i === 265)) })
+        .owlPerchOpen
+    ).toBe(true);
+    expect(open({ Dream: [0, 0, 1] }).equinoxOpen).toBe(true);
+    expect(open({ Holes: JSON.stringify([[], [0]]) }).holeOpen).toBe(false);
+    expect(open({ Holes: JSON.stringify([[], [1]]) }).holeOpen).toBe(true);
+  });
+});

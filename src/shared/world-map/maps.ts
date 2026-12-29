@@ -1,9 +1,9 @@
 /**
- * Every map of the game with a name, where it lies on the world map, and what
- * opens the way to it, as the game's code has them (N.js, 2026-12-23).
+ * Every map of the game with a name, where it lies on the world map, and the
+ * portals that lead to it, as the game's code has them (N.js, 2026-12-29).
  * @see docs/game-data/world-map.md
  */
-import type { Point } from "./tables";
+import type { Point } from "../research/tables";
 
 export type GameMap = {
   /** As the world map's title writes it. */
@@ -208,15 +208,19 @@ export const GAME_MAPS: ReadonlyMap<number, GameMap> = new Map(
 
 export type Portal = readonly [map: number, portal: number];
 
-/** The portals that lead to a map in its own world, for the maps an
- *  Observation trip stops at (`SceneTransitions`). */
+/** The portals that lead to a map from a map of its own world
+ *  (`SceneTransitions`): any open one puts the map on the world map. The
+ *  tutorial's maps are left out. */
 export const PORTALS_TO: ReadonlyMap<number, readonly Portal[]> = new Map<
   number,
   readonly Portal[]
 >([
   [1, [[0, 1]]],
   [2, [[1, 0]]],
+  [3, [[32, 0]]],
+  [7, [[6, 0]]],
   [9, [[15, 0]]],
+  [10, [[7, 0]]],
   [11, [[10, 0]]],
   [12, [[11, 1]]],
   [13, [[16, 1]]],
@@ -227,10 +231,34 @@ export const PORTALS_TO: ReadonlyMap<number, readonly Portal[]> = new Map<
   [18, [[13, 0]]],
   [19, [[16, 0]]],
   [24, [[19, 0]]],
+  [25, [[3, 0]]],
   [26, [[24, 0]]],
   [27, [[26, 0]]],
+  [28, [[27, 1]]],
+  [30, [[13, 1]]],
   [31, [[18, 0]]],
   [32, [[12, 0]]],
+  [33, [[25, 0]]],
+  [34, [[33, 0]]],
+  [35, [[34, 0]]],
+  [
+    37,
+    [
+      [24, 1],
+      [27, 0],
+    ],
+  ],
+  [38, [[9, 0]]],
+  [39, [[2, 1]]],
+  [43, [[7, 1]]],
+  [44, [[35, 0]]],
+  [
+    45,
+    [
+      [44, 0],
+      [45, 0],
+    ],
+  ],
   [51, [[50, 1]]],
   [52, [[51, 0]]],
   [53, [[52, 0]]],
@@ -250,9 +278,27 @@ export const PORTALS_TO: ReadonlyMap<number, readonly Portal[]> = new Map<
   [63, [[62, 0]]],
   [64, [[63, 0]]],
   [65, [[64, 0]]],
+  [67, [[52, 1]]],
   [69, [[64, 1]]],
+  [70, [[67, 0]]],
+  [102, [[100, 1]]],
+  [103, [[101, 0]]],
+  [104, [[103, 0]]],
+  [105, [[104, 0]]],
+  [106, [[105, 0]]],
+  [107, [[106, 0]]],
+  [108, [[107, 0]]],
+  [109, [[108, 0]]],
   [110, [[109, 0]]],
+  [111, [[110, 0]]],
+  [112, [[111, 0]]],
+  [113, [[112, 0]]],
+  [116, [[104, 1]]],
+  [117, [[116, 0]]],
   [118, [[100, 3]]],
+  [151, [[150, 1]]],
+  [152, [[151, 0]]],
+  [153, [[152, 0]]],
   [154, [[153, 0]]],
   [155, [[154, 0]]],
   [156, [[155, 0]]],
@@ -260,8 +306,37 @@ export const PORTALS_TO: ReadonlyMap<number, readonly Portal[]> = new Map<
   [158, [[157, 0]]],
   [159, [[158, 0]]],
   [160, [[159, 0]]],
+  [161, [[160, 0]]],
   [162, [[161, 0]]],
   [163, [[162, 0]]],
+  [201, [[200, 1]]],
+  [202, [[201, 0]]],
+  [203, [[202, 0]]],
+  [204, [[203, 0]]],
+  [205, [[204, 0]]],
+  [206, [[205, 0]]],
+  [207, [[206, 0]]],
+  [208, [[207, 0]]],
+  [209, [[208, 0]]],
+  [210, [[209, 0]]],
+  [211, [[210, 0]]],
+  [212, [[211, 0]]],
+  [213, [[212, 0]]],
+  [216, [[203, 1]]],
+  [251, [[250, 1]]],
+  [252, [[251, 0]]],
+  [253, [[252, 0]]],
+  [254, [[253, 0]]],
+  [255, [[254, 0]]],
+  [256, [[255, 0]]],
+  [257, [[256, 0]]],
+  [258, [[257, 0]]],
+  [259, [[258, 0]]],
+  [260, [[259, 0]]],
+  [261, [[260, 0]]],
+  [262, [[261, 0]]],
+  [263, [[262, 0]]],
+  [264, [[263, 0]]],
   [301, [[300, 1]]],
   [302, [[301, 0]]],
   [303, [[302, 0]]],
@@ -283,4 +358,47 @@ export const PORTALS_TO: ReadonlyMap<number, readonly Portal[]> = new Map<
   [315, [[305, 0]]],
   [316, [[315, 0]]],
   [317, [[316, 0]]],
+  [318, [[317, 1]]],
+  [319, [[318, 0]]],
+  [320, [[319, 0]]],
+  [321, [[320, 0]]],
+  [322, [[321, 0]]],
+  [323, [[322, 0]]],
+  [
+    324,
+    [
+      [323, 0],
+      [324, 0],
+    ],
+  ],
+  [325, [[317, 0]]],
+  [326, [[325, 0]]],
 ]);
+
+export const mapName = (map: number): string =>
+  GAME_MAPS.get(map)?.name ?? `map ${map}`;
+
+/** A name as the world map's title is read: it has no glyph for a space. */
+const asRead = (name: string): string => name.replaceAll(" ", "");
+
+/** What a read gives for a letter that something covers (#797). */
+const UNREAD = "?";
+
+/**
+ * The map a read name is of; null when no map has it, or more than one could.
+ * One letter may be unread: a character's own icon can reach into the title.
+ */
+export const mapOfReadName = (read: string): number | null => {
+  const unread = [...read].filter((letter) => letter === UNREAD).length;
+  if (unread > 1) {
+    return null;
+  }
+  const fits = [...GAME_MAPS].filter(([, { name }]) => {
+    const full = asRead(name);
+    return (
+      full.length === read.length &&
+      [...full].every((letter, i) => read[i] === letter || read[i] === UNREAD)
+    );
+  });
+  return fits.length === 1 ? fits[0]![0] : null;
+};

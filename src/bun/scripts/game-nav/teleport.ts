@@ -7,9 +7,19 @@
 // second time. The world map can open with another map selected than the
 // one the character is on, so the title is read before anything is clicked.
 // TELEPORT is clicked only once the title names the map wanted.
+//
+// The title is the one live word on where the character is. "Current Map: X"
+// is shown only while nothing else is selected, so the character is on X.
+// "Selected Map: T" says only that it is not on T: the world map opens so,
+// with the town of the tab shown last, when a tab was clicked since the map
+// was loaded. Selecting the map it is on turns the title to "Current Map".
 // See docs/game-data/world-map.md.
 
-import { GAME_MAPS, WORLDS } from "../../../shared/research/world-map";
+import {
+  GAME_MAPS,
+  mapOfReadName,
+  WORLDS,
+} from "../../../shared/world-map/maps";
 import type { ClassifyRequest, Game, Point } from "../../game/game";
 import { titleText } from "../_shared/game-text";
 import { MAP_BUTTON, TELEPORT_BUTTON } from "./world-map";
@@ -61,29 +71,23 @@ const SELECT_TRIES = 3;
 
 /** The world map's title: the map the character is on, or another one that is
  *  selected. */
-export type MapTitle = { kind: "current" | "selected"; name: string };
+export type MapTitle = { kind: "current" | "selected"; map: number };
 
-/** The title leaves out what a read has no glyph for: the spaces. */
-const asRead = (name: string): string => name.replaceAll(" ", "");
-
-/** The title now; null while the world map is closed. */
+/** The title now; null while the world map is closed, or when no one map has
+ *  the name as it reads. */
 export const readMapTitle = async (
   game: Pick<Game, "readText">
 ): Promise<MapTitle | null> => {
   const { text } = await game.readText(TITLE_REQUEST);
-  const match = /^(Current|Selected)Map:([^?]+)$/.exec(text);
-  return match === null
+  const match = /^(Current|Selected)Map:(.+)$/.exec(text);
+  const map = match === null ? null : mapOfReadName(match[2]!);
+  return match === null || map === null
     ? null
-    : {
-        kind: match[1] === "Current" ? "current" : "selected",
-        name: match[2]!,
-      };
+    : { kind: match[1] === "Current" ? "current" : "selected", map };
 };
 
-const names = (title: MapTitle | null, map: number): boolean => {
-  const name = GAME_MAPS.get(map)?.name;
-  return title !== null && name !== undefined && title.name === asRead(name);
-};
+const names = (title: MapTitle | null, map: number): boolean =>
+  title?.map === map;
 
 /** The world whose tab is shown; null when not just one is. */
 export const shownWorld = async ({
@@ -124,15 +128,16 @@ const openWorldMap = async (
   return until(teleporter, MAP_OPENS_MS, () => readMapTitle(game));
 };
 
-/** "closed" when the click on the map's own point does not select it; null when
- *  the world map does not read, which says nothing of the map. */
-const selectOnce = async (
+/** On the open world map with `title`: "closed" when the click on the map's
+ *  own point does not select it; null when the world map does not read, which
+ *  says nothing of the map. */
+const selectFrom = async (
   teleporter: Teleporter,
-  map: number
+  map: number,
+  title: MapTitle | null
 ): Promise<MapTitle["kind"] | "closed" | null> => {
   const { game, worlds } = teleporter;
   const target = GAME_MAPS.get(map);
-  const title = await openWorldMap(teleporter);
   if (!target?.point || target.world > worlds) {
     return "closed";
   }
@@ -193,7 +198,11 @@ export const selectMap = async (
   // A new try opens the world map anew instead of clicking again.
   let isClosed = false;
   for (let tries = 0; tries < SELECT_TRIES; tries++) {
-    const kind = await selectOnce(teleporter, map);
+    const kind = await selectFrom(
+      teleporter,
+      map,
+      await openWorldMap(teleporter)
+    );
     if (kind === "current" || kind === "selected") {
       return kind;
     }
@@ -202,20 +211,62 @@ export const selectMap = async (
   return isClosed ? "closed" : "unread";
 };
 
-/** "unread": the world map's title did not read, which says nothing. */
+/** "unread": the world map did not tell, which says nothing. */
 export type OnMap = "here" | "elsewhere" | "unread";
 
-/** Whether the character is on a map, by the world map's title. */
+/** Whether the character is on a map, by the world map. Under a title that
+ *  names a third map the map asked for is selected, which sends no TELEPORT;
+ *  one that cannot be selected then is not told. */
 export const lookOnMap = async (
   teleporter: Teleporter,
   map: number
 ): Promise<OnMap> => {
   const title = await openWorldMap(teleporter);
+  const kind =
+    title === null || title.kind === "current" || title.map === map
+      ? null
+      : await selectFrom(teleporter, map, title);
   await teleporter.clearScreen();
   if (title === null) {
     return "unread";
   }
-  return title.kind === "current" && names(title, map) ? "here" : "elsewhere";
+  if (title.kind === "current" || title.map === map) {
+    return title.kind === "current" && title.map === map ? "here" : "elsewhere";
+  }
+  if (kind === "current") {
+    return "here";
+  }
+  return kind === "selected" ? "elsewhere" : "unread";
+};
+
+/** "unknown": the world map reads, but does not name the character's map. */
+export type Whereabout = number | "unknown" | "unread";
+
+/**
+ * The map the character is on, by the world map. `guess` is where it should
+ * be, by the Save or by the last TELEPORT: under a title that names another
+ * map selected, only a guess that is right can be confirmed.
+ */
+export const whereAmI = async (
+  teleporter: Teleporter,
+  guess: number | null
+): Promise<Whereabout> => {
+  const title = await openWorldMap(teleporter);
+  const kind =
+    title === null ||
+    title.kind === "current" ||
+    guess === null ||
+    guess === title.map
+      ? null
+      : await selectFrom(teleporter, guess, title);
+  await teleporter.clearScreen();
+  if (title === null) {
+    return "unread";
+  }
+  if (title.kind === "current") {
+    return title.map;
+  }
+  return kind === "current" && guess !== null ? guess : "unknown";
 };
 
 /** The same for who takes an unread world map as another map. */

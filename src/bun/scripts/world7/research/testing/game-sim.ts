@@ -9,7 +9,7 @@ import {
   townOf,
   worldOf,
   WORLDS,
-} from "../../../../../shared/research/world-map";
+} from "../../../../../shared/world-map/maps";
 import type {
   ResearchRate,
   ResearchTripState,
@@ -98,6 +98,9 @@ export const createSim = (
   let isMapOpen = false;
   let shown = 1;
   let selected: number | null = null;
+  /** The tab clicked last since the map was loaded: the world map opens on it
+   *  with its town selected (game code). */
+  let lastTab: number | null = null;
   let mouse: Point | null = null;
   let panelBackAt = 0;
   let hasMoved = false;
@@ -159,6 +162,7 @@ export const createSim = (
     state.map = selected;
     state.teleportedTo.push(selected);
     isMapOpen = false;
+    lastTab = null;
     mouse = null;
     hasMoved = false;
   };
@@ -174,6 +178,7 @@ export const createSim = (
         teleport();
       } else {
         shown = world;
+        lastTab = world;
         selected = townOf(world);
       }
       return;
@@ -288,8 +293,8 @@ export const createSim = (
     clickWhenSeen: async (target, o) => {
       called("clickWhenSeen");
       isMapOpen = true;
-      shown = worldOf(state.map);
-      selected = null;
+      shown = lastTab ?? worldOf(state.map);
+      selected = lastTab === null ? null : townOf(lastTab);
       return game.clickWhenSeen(target, o);
     },
     click: async (point, o) => {

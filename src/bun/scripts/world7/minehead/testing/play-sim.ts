@@ -1,7 +1,7 @@
 // The game around a Minehead game: the world map, AUTO and the Save of the
 // Research sim, and in the World 7 town the Minehead sim.
 
-import { townOf, WORLDS } from "@/shared/research/world-map";
+import { townOf, WORLDS } from "@/shared/world-map/maps";
 import type { RawJson } from "@/types/raw-json";
 import type { Whereabouts } from "@/types/whereabouts";
 import type { Game, Target, Targets } from "../../../../game/game";
@@ -80,7 +80,11 @@ export const createPlaySim = (
     currentMap: world.state.map,
     killsLeft: [],
     killsLeftOfAll: [],
+    petParkOpen: true,
+    owlPerchOpen: true,
     oasisOpen: true,
+    equinoxOpen: true,
+    holeOpen: true,
     riftOpen: true,
     carriesTeleportBane: false,
     isInForm: false,

@@ -3,7 +3,7 @@
 // world map and AUTO are the Research sim's.
 
 import { describe, expect, test } from "bun:test";
-import { townOf } from "../../../../shared/research/world-map";
+import { townOf } from "../../../../shared/world-map/maps";
 import type { RawJson } from "../../../../types/raw-json";
 import type { Whereabouts } from "../../../../types/whereabouts";
 import type { Game, Targets } from "../../../game/game";
@@ -70,7 +70,11 @@ const setUp = (
             currentMap: state.map,
             killsLeft: [],
             killsLeftOfAll: [],
+            petParkOpen: true,
+            owlPerchOpen: true,
             oasisOpen: true,
+            equinoxOpen: true,
+            holeOpen: true,
             riftOpen: true,
             carriesTeleportBane: false,
             isInForm: false,

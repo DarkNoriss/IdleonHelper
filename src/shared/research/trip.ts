@@ -1,88 +1,16 @@
 /**
- * The rules of an Observation trip (ADR 0055): which maps the active
- * character can be sent to, how an Observation's sparkles come into view, and
+ * The rules of an Observation trip (ADR 0055): how an Observation's sparkles come into view, and
  * which Observation goes first. Pure, for the Script and the page's worker.
  * @see docs/game-data/world-map.md
  */
 import type { ResearchData } from "@/types/research";
-import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
+import type { Whereabouts } from "@/types/whereabouts";
+import { townOf } from "../world-map/maps";
+import { canReach, NO_TELEPORT_TEXT, openWorlds } from "../world-map/reach";
 import { ARRIVALS, type Arrival, LEFT_TO_THE_PLAYER } from "./arrivals";
 import type { Reach } from "./due";
 import { lensSum, openObservations } from "./rules";
 import { OBSERVATIONS } from "./tables";
-import { PORTALS_TO, townOf, worldOf, WORLDS } from "./world-map";
-
-const THE_OASIS = 73;
-const THE_RIFT = 166;
-
-/** Always on the world map once its tab is. */
-const ALWAYS_OPEN: ReadonlySet<number> = new Set([
-  0, 6, 50, 51, 54, 100, 101, 102, 150, 200, 250, 300,
-]);
-
-/** Portal 0 of these maps also needs this many characters to have done its
- *  kills (`MapMulticharReq`). */
-const CHARACTERS_NEEDED: ReadonlyMap<number, number> = new Map([
-  [255, 2],
-  [259, 3],
-  [261, 3],
-  [303, 5],
-  [305, 2],
-  [311, 6],
-  [317, 6],
-  [320, 5],
-  [324, 7],
-  [325, 11],
-]);
-
-/** One the Save has no number for is open, as the game reads it. */
-const killsAt = (kills: KillsLeft, map: number, portal: number): number =>
-  kills[map]?.[portal] ?? 0;
-
-/** How many tabs the world map has for the active character: a world's town
- *  opens the next one. */
-export const openWorlds = ({ killsLeft }: Whereabouts): number => {
-  let worlds = 1;
-  while (worlds < WORLDS && killsAt(killsLeft, townOf(worlds), 0) <= 0) {
-    worlds++;
-  }
-  return worlds;
-};
-
-const isPortalOpen = (
-  { killsLeft, killsLeftOfAll }: Whereabouts,
-  map: number,
-  portal: number
-): boolean => {
-  if (killsAt(killsLeft, map, portal) >= 1) {
-    return false;
-  }
-  const needed = portal === 0 ? (CHARACTERS_NEEDED.get(map) ?? 0) : 0;
-  return (
-    killsLeftOfAll.filter((kills) => killsAt(kills, map, 0) <= 0).length >=
-    needed
-  );
-};
-
-/** Whether the world map can send the active character to a map an
- *  Observation trip stops at. */
-export const canReach = (whereabouts: Whereabouts, map: number): boolean => {
-  if (worldOf(map) > openWorlds(whereabouts)) {
-    return false;
-  }
-  if (map === THE_OASIS) {
-    return whereabouts.oasisOpen;
-  }
-  if (map === THE_RIFT) {
-    return whereabouts.riftOpen;
-  }
-  return (
-    ALWAYS_OPEN.has(map) ||
-    (PORTALS_TO.get(map) ?? []).some(([from, portal]) =>
-      isPortalOpen(whereabouts, from, portal)
-    )
-  );
-};
 
 /** How to bring an Observation's sparkles into view: teleport to `stop`, if
  *  there is one, then to `map`; click `walk`, if there is one. */
@@ -332,10 +260,7 @@ export const NO_TRIP_TEXT: Record<NoTrip, string> = {
   "no-rolls": "no roll left today",
   "rolls-unknown": "the Save does not say how many rolls are left",
   "map-unknown": "the Save does not say where the active character is",
-  "teleport-bane":
-    "the character carries an item (Quest105) that kills it when it teleports",
-  "in-form":
-    "the character is in its Tempest or Arcanist form, which changes the maps it can go to",
+  ...NO_TELEPORT_TEXT,
   "no-map": "no map of a missing Observation can be reached now",
 };
 

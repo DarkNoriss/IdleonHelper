@@ -4,7 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { GAME_MAPS } from "../../../shared/research/world-map";
+import { GAME_MAPS } from "../../../shared/world-map/maps";
 import {
   hasBackend,
   startTestBackend,
@@ -22,17 +22,17 @@ describe.skipIf(!hasBackend())("the open world map", () => {
   afterAll(() => backend.stop());
 
   test.each([
-    ["world-map-current-w6.png", "current", "ChieftainStairway", 6],
-    ["world-map-selected-w7.png", "selected", "ShimmerfinGrove", 7],
-    ["world-map-selected-w4.png", "selected", "EnclaveofEyes", 4],
+    ["world-map-current-w6.png", "current", 263, 6],
+    ["world-map-selected-w7.png", "selected", 300, 7],
+    ["world-map-selected-w4.png", "selected", 163, 4],
   ] as const)(
     "%s names its map and shows its tab",
-    async (frame, kind, name, world) => {
+    async (frame, kind, map, world) => {
       const game = createFrameGame(
         backend,
         join(import.meta.dir, "frames", frame)
       );
-      expect(await readMapTitle(game)).toEqual({ kind, name });
+      expect(await readMapTitle(game)).toEqual({ kind, map });
       expect(await shownWorld({ game, worlds: 7 })).toBe(world);
     }
   );

@@ -9,9 +9,15 @@ export type Whereabouts = {
   /** The same of every character, the active one too: some portals open only
    *  once enough characters have passed. */
   killsLeftOfAll: readonly KillsLeft[];
-  /** The Oasis (map 73) and The Rift (map 166) are open by other means. */
+  /** Maps that something else than a portal opens: Pet Park (41), Grand Owl
+   *  Perch (42), The Oasis (73), Equinox Valley (120), The Rift (166) and The
+   *  Hole (216). */
+  petParkOpen: boolean;
+  owlPerchOpen: boolean;
   oasisOpen: boolean;
+  equinoxOpen: boolean;
   riftOpen: boolean;
+  holeOpen: boolean;
   /** It carries `Quest105`: a teleport destroys that item and kills it. */
   carriesTeleportBane: boolean;
   /** The Tempest's or the Arcanist's form is on: other rules open maps. */

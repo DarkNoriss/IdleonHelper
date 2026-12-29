@@ -11,7 +11,7 @@ import {
   sushiDiscount,
 } from "@/shared/minehead/rules";
 import { UPGRADES } from "@/shared/minehead/tables";
-import { openWorlds } from "@/shared/research/trip";
+import { openWorlds } from "@/shared/world-map/reach";
 import type { MineheadSave } from "@/types/minehead";
 import type { MineheadBuy } from "@/types/scripts";
 import type { Whereabouts } from "@/types/whereabouts";

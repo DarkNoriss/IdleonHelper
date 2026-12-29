@@ -2,8 +2,11 @@ import type { KillsLeft, Whereabouts } from "@/types/whereabouts";
 import { activeCharacterIndex, characterIndexes } from "./characters";
 import { openSave, readArray, readNumber, readRecord } from "./save-values";
 
-/** The option that opens The Oasis. */
+/** The options that open Grand Owl Perch and The Oasis. */
+const OWL_PERCH_OPTION = 265;
 const OASIS_OPTION = 266;
+/** Pet Park opens above this class level of the first character. */
+const PET_PARK_LEVEL = 16;
 const RIFT_QUEST = "Rift_Ripper1";
 const TELEPORT_BANE = "Quest105";
 /** The buffs of the Tempest's and the Arcanist's forms. */
@@ -29,6 +32,8 @@ export const parseWhereabouts = (save: unknown): Whereabouts | null => {
   if (killsLeft === null) {
     return null;
   }
+  const options = readArray(root.OptLacc);
+  const option = (index: number) => readNumber(options?.[index]);
   return {
     currentMap: readNumber(root[`CurrentMap_${active}`]),
     killsLeft,
@@ -36,7 +41,12 @@ export const parseWhereabouts = (save: unknown): Whereabouts | null => {
       const kills = c === active ? killsLeft : readKills(root[`KLA_${c}`]);
       return kills === null ? [] : [kills];
     }),
-    oasisOpen: readNumber(readArray(root.OptLacc)?.[OASIS_OPTION]) === 1,
+    petParkOpen: (readNumber(readArray(root.Lv0_0)?.[0]) ?? 0) > PET_PARK_LEVEL,
+    owlPerchOpen: option(OWL_PERCH_OPTION) === 1,
+    oasisOpen: option(OASIS_OPTION) === 1,
+    equinoxOpen: (readNumber(readArray(root.Dream)?.[2]) ?? 0) >= 1,
+    holeOpen:
+      (readNumber(readArray(readArray(root.Holes)?.[1])?.[0]) ?? 0) >= 1,
     riftOpen:
       readNumber(readRecord(root[`QuestComplete_${active}`])?.[RIFT_QUEST]) ===
       1,
