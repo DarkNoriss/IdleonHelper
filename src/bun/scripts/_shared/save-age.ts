@@ -9,9 +9,10 @@ export { SAVE_TRAVEL_MS } from "../../../shared/save-lag";
  * Until when a Save can show what was done in the game: when it was first
  * built, not received, since an old one can be received again hours later
  * (#408). The app also builds one again from the same game data, for a
- * companion update for one, and that shows nothing new. 0 for one that
- * came as kept, whose age is not known: also once the server confirms the same
- * game data, as at an app start, and until there is other data.
+ * companion update for one, and that shows nothing new. 0 when this
+ * reader first looked at the game data while it was marked kept, since its age
+ * is not known then; it stays 0 until there is other data. Data first looked at
+ * while live keeps its age, also when it comes again as kept.
  */
 export const createSaveAge = () => {
   /** The game data of the last Save looked at, and when the app first had it. */

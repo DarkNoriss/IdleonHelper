@@ -168,10 +168,10 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
   };
 };
 
-// One-shot fetch of the current cloudsave + companion data. Used to repopulate
-// after the user manually clears local state -- listeners won't re-fire unless
-// the underlying doc changes, so we explicitly read once. What the listeners
-// tell meanwhile wins over this read, and so does a sign-out (#808).
+// One-shot fetch of the current cloudsave + companion data, for the "save"
+// button of the Raw data page: the listeners don't re-fire unless the underlying
+// doc changes. What they tell meanwhile wins over this read, and so does a
+// sign-out (#808). Throws when the game data cannot be read.
 export const refreshCloudsave = async (uid: string): Promise<void> => {
   const dataRef = doc(firestore, "_data", uid);
   const compRef = dbRef(database, `_comp/${uid}`);
