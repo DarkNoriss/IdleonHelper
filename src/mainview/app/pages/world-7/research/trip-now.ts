@@ -1,25 +1,25 @@
 // What an Observation trip would do now: the glance at the Save, with what the
 // last trips saw in the game since.
-import { seenNow } from "@/shared/research/due-now";
+import { type SeenNow, seenNow } from "@/shared/research/due-now";
 import { type NoTrip, noTripReason } from "@/shared/research/trip";
 import type { ResearchTripState } from "@/types/scripts";
 import type { MissingObservation, ResearchGlance } from "./glance";
 
-export type TripNow = {
-  rollsLeft: number | null;
+export type TripNow = SeenNow & {
   missing: MissingObservation[];
   noTrip: NoTrip | null;
-  /** Found since the Save was written. */
-  found: readonly number[];
 };
 
-/** `now` is null when the Save's age is not known. */
+/** `now` is null when the Save's age is not known; `isKept` as for
+ *  `seenNow`. */
 export const tripNow = (
   glance: ResearchGlance,
   seen: ResearchTripState | null,
-  now: number | null
+  now: number | null,
+  isKept = false
 ): TripNow => {
-  const { rollsLeft, notSeen, found } = seenNow(glance, seen, now);
+  const today = seenNow(glance, seen, now, isKept);
+  const { rollsLeft, notSeen, found } = today;
   const hidden = new Set(notSeen);
   const missing = glance.missing
     .filter(({ observation }) => !found.includes(observation))
@@ -29,9 +29,8 @@ export const tripNow = (
         : one
     );
   return {
-    rollsLeft,
+    ...today,
     missing,
-    found,
     noTrip: noTripReason(glance.character, missing, rollsLeft),
   };
 };

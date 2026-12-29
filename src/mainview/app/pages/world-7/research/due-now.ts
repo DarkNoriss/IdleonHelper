@@ -17,18 +17,6 @@ const planOf = (plan: LensPlanState): DuePlan =>
 export const dueNow = (
   glance: ResearchGlance,
   plan: LensPlanState,
-  { rollsLeft, missing, found }: TripNow,
+  trip: TripNow,
   hidden: ResearchHiddenPoints | null
-): Verdicts =>
-  researchDueNow(
-    glance,
-    planOf(plan),
-    {
-      rollsLeft,
-      found,
-      notSeen: missing.flatMap(({ observation, notOnTrip }) =>
-        notOnTrip === "not-seen" ? [observation] : []
-      ),
-    },
-    hidden
-  );
+): Verdicts => researchDueNow(glance, planOf(plan), trip, hidden);

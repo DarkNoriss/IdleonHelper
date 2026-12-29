@@ -1,13 +1,16 @@
 // What the Dashboard alerts read of a Save (#791), and what they say of it.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import type { DashboardAlert } from "../dashboard-alerts";
 import { researchAlerts, researchNotes } from "./alerts";
+import * as buyModule from "./buy-plan";
 import {
+  createResearchLook,
   type ResearchLook,
   type ResearchLookRequest,
   researchLook,
 } from "./look";
+import * as weekModule from "./week-plan";
 
 const NOW = 1_800_000_000_000;
 type Research = number[][];
@@ -343,4 +346,113 @@ test("the layout names the parts that move, and what it gains", () => {
   );
   expect(layout!.order).toContain("lenses");
   expect(layout!.gain).toBeGreaterThan(0.02);
+});
+
+describe("two Saves after each other", () => {
+  /** What the planners read is the same in each, unless `change` says so. */
+  const ask = (
+    change: (research: Research) => void = () => {},
+    data: Record<string, unknown> = {},
+    seen: ResearchLookRequest["seen"] = { hidden: null, trip: null }
+  ): ResearchLookRequest => ({
+    job: "look",
+    text: saveText((research) => {
+      research[2] = research[2]!.map((found, o) => (o < 11 ? found : 0));
+      change(research);
+    }, data),
+    receivedAt: NOW - 1000,
+    now: NOW,
+    seen,
+  });
+  const plans = () => {
+    const week = spyOn(weekModule, "planWeek");
+    const buys = spyOn(buyModule, "planBuys");
+    return {
+      made: () => [week.mock.calls.length, buys.mock.calls.length],
+      [Symbol.dispose]: () => {
+        week.mockRestore();
+        buys.mockRestore();
+      },
+    };
+  };
+  const points = { hidden: { character: 2, points: 21 }, trip: null };
+
+  test("are planned once when the planners read the same", () => {
+    using spies = plans();
+    const lookOf = createResearchLook();
+    const first = lookOf(ask(undefined, {}, points));
+    expect(first.layout).not.toBeNull();
+    expect(first.points).not.toBeNull();
+    expect(spies.made()).toEqual([1, 1]);
+    const again = lookOf(
+      ask(undefined, { TimeAway: { GlobalTime: 1, ShopRestock: 2 } }, points)
+    );
+    expect(again).toEqual(first);
+    expect(spies.made()).toEqual([1, 1]);
+  });
+
+  test("still say what else changed: the rolls, and the way", () => {
+    using spies = plans();
+    const lookOf = createResearchLook();
+    expect(lookOf(ask()).observations!.rolls).toBe(8);
+    const fewer = lookOf(ask((research) => (research[7]![2] = 3)));
+    expect(fewer.observations!.rolls).toBe(3);
+    const bane = { InventoryOrder_2: JSON.stringify(["Quest105"]) };
+    const stuck = lookOf(ask(undefined, { ...bane, CurrentMap_2: 1 }));
+    expect(stuck.layout).toBeNull();
+    expect(lookOf(ask()).layout).not.toBeNull();
+    expect(spies.made()[0]).toBe(1);
+  });
+
+  test.each([
+    ["Insight", (research: Research) => (research[4]![3]! += 1)],
+    ["a Lens", (research: Research) => (research[5]![2] = 3)],
+    ["a Grid square", (research: Research) => (research[0]![48] = 1)],
+    ["a Grid shape's place", (research: Research) => (research[6]![0]! += 1)],
+  ])("are planned anew with other %s", (_, change) => {
+    using spies = plans();
+    const lookOf = createResearchLook();
+    lookOf(ask());
+    const after = lookOf(ask(change));
+    expect(spies.made()[0]).toBe(2);
+    expect(after).toEqual(createResearchLook()(ask(change)));
+  });
+
+  test("are planned anew with other Research Points seen on screen", () => {
+    using spies = plans();
+    const lookOf = createResearchLook();
+    lookOf(ask());
+    expect(lookOf(ask(undefined, {}, points)).points!.count).toBe(11);
+    expect(spies.made()[0]).toBe(2);
+  });
+
+  test("try a plan that failed again", () => {
+    using _ = spyOn(weekModule, "planWeek").mockImplementationOnce(() => {
+      throw new Error("no plan");
+    });
+    const lookOf = createResearchLook();
+    expect(() => lookOf(ask())).toThrow("no plan");
+    expect(lookOf(ask()).layout).not.toBeNull();
+  });
+});
+
+describe("a Save kept from before", () => {
+  const kept = (change?: (research: Research) => void) =>
+    researchLook({
+      job: "look",
+      text: saveText((research) => {
+        noLens(research);
+        change?.(research);
+      }),
+      receivedAt: NOW - 1000,
+      isKept: true,
+      now: NOW,
+      seen: { hidden: { character: 2, points: 21 }, trip: null },
+    });
+
+  test("does not tell the rolls left today, and the rest it does", () => {
+    const { observations, points } = kept();
+    expect(observations).toBeNull();
+    expect(points!.count).toBe(11);
+  });
 });

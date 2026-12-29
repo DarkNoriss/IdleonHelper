@@ -27,6 +27,8 @@ export type DueSave = {
   /** Where the Grid shapes lie that the account owns. */
   shapes: readonly GridShape[];
   rollsLeft: number | null;
+  /** It was kept from before, so it does not tell the rolls left today. */
+  isKept?: boolean | undefined;
   reach: Reach;
   /** Observations a trip today could not get to, see or roll for. */
   notSeen?: readonly number[];
@@ -80,7 +82,13 @@ export type NotDueReason =
 
 export type UnknownReason =
   | {
-      kind: "levelUnknown" | "rollsUnknown" | "planning" | "noPlan";
+      kind:
+        | "levelUnknown"
+        | "rollsUnknown"
+        /** The Save was kept from before: it can be from before the reset. */
+        | "keptSave"
+        | "planning"
+        | "noPlan";
     }
   | { kind: "wayUnknown"; rolls: number; observations: number[] };
 
@@ -123,13 +131,13 @@ const withoutPlan = (plan: Extract<DuePlan, string>): Verdict =>
   unknown({ kind: plan === "pending" ? "planning" : "noPlan" });
 
 const tripDue = ({ account, save }: Known): Verdict => {
-  const { rollsLeft: rolls, reach, notSeen = [] } = save;
+  const { rollsLeft: rolls, reach, notSeen = [], isKept } = save;
   const missing = missingOf(account);
   if (missing.length === 0) {
     return notDue({ kind: "allFound" });
   }
   if (rolls === null) {
-    return unknown({ kind: "rollsUnknown" });
+    return unknown({ kind: isKept ? "keptSave" : "rollsUnknown" });
   }
   if (rolls < 1) {
     return notDue({ kind: "noRoll" });

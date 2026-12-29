@@ -5,7 +5,7 @@
 import { errorMessage } from "@/shared/error-message";
 import { planBuys } from "@/shared/research/buy-plan";
 import { planLensJob } from "@/shared/research/lens-job";
-import { researchLook } from "@/shared/research/look";
+import { createResearchLook } from "@/shared/research/look";
 import { planShapeJob } from "@/shared/research/shape-job";
 import type {
   PlanningMessage,
@@ -19,6 +19,9 @@ declare var self: Worker;
 if (Bun.isMainThread) {
   throw new Error("research-planning.worker must be spawned as a Worker");
 }
+
+/** It keeps the last plan, for the next Save that would give the same. */
+const researchLook = createResearchLook();
 
 const answerOf = (request: ResearchRequest): unknown => {
   if (!("job" in request)) {

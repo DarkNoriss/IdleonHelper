@@ -68,6 +68,15 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
   reset: () => set(initialState),
 }));
 
+/** Whether the Save in the raw-json store is one kept from before: the copy of
+ *  the last app start, or Firestore's own while the server has not answered. It
+ *  can be from before the daily reset. */
+export const isSaveKept = ({
+  isStale,
+  lastUpdated,
+}: Pick<ConnectionState, "isStale" | "lastUpdated">): boolean =>
+  isStale || lastUpdated === null;
+
 // ─── Selector hooks ──────────────────────────────────────────────
 export const useIsSignedIn = () =>
   useConnectionStore((s) => s.status === "connected");

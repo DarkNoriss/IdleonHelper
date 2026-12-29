@@ -81,11 +81,13 @@ const render = (
     rate = NO_RATE,
     screen = null,
     viewed,
+    isKept = false,
   }: {
     plan?: LensPlanState;
     rate?: RateWatch;
     screen?: ScreenRate | null;
     viewed?: LayoutView;
+    isKept?: boolean;
   } = {}
 ): string => {
   const glance = readGlance(rawJson);
@@ -94,7 +96,7 @@ const render = (
       state:
         glance === null
           ? { kind: "no-research" }
-          : { kind: "ready", glance, newer: false, rate },
+          : { kind: "ready", glance, newer: false, isKept, rate },
       plan,
       opened,
       ...MAIN,
@@ -265,6 +267,18 @@ describe("the Observation trip", () => {
     expect(text(render(save))).toContain("nothing to do now: no roll left");
   });
 
+  it("says nothing of today by a Save kept from before", () => {
+    const save = saveText(research((key) => (key[7]![2] = 0)));
+    const page = text(render(save, undefined, { isKept: true }));
+    expect(page).toContain("by the game's clock, and kept from before");
+    expect(page).toContain(
+      "Observation rolls left today: not known until a new Save comes"
+    );
+    expect(page).not.toContain("no roll left");
+    expect(page).not.toContain("new rolls");
+    expect(text(render(save))).not.toContain("kept from before");
+  });
+
   it("names what is left out and why", () => {
     const save = saveText(research((key) => (key[2]![13] = 0)));
     expect(text(render(save, "observations"))).toContain(
@@ -343,6 +357,7 @@ describe("what shows only when it applies", () => {
           kind: "ready",
           glance: { ...glance, countedAsZero: [], pointsLeft: 11 },
           newer: false,
+          isKept: false,
           rate: NO_RATE,
         },
         ...MAIN,

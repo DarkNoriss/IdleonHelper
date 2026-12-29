@@ -25,6 +25,7 @@ const ready = (
 ): DashboardAlertsState => ({
   kind: "ready",
   receivedAt: NOW - 120_000,
+  isKeptSave: false,
   isUpdating: false,
   alerts: [ALERT],
   notes: [],
@@ -70,6 +71,14 @@ describe("the Dashboard alerts", () => {
     }
     expect(render(ready({ isUpdating: true }))).toContain("updating");
     expect(render(ready({ alerts: [] }))).toContain("nothing needs you now");
+  });
+
+  it("never says that nothing is to do by a Save kept from before", () => {
+    const html = render(ready({ alerts: [], isKeptSave: true }));
+    expect(html).toContain("kept from before");
+    expect(html).toContain("not known until a new one comes");
+    expect(html).not.toContain("nothing needs you now");
+    expect(render(ready())).not.toContain("kept from before");
   });
 
   it("opens the alert's page and does nothing else", () => {
