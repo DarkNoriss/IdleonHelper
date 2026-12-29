@@ -36,6 +36,7 @@ import type { Lens } from "../../../../types/research";
 import type { RunSave } from "../../../save/run-save";
 import { endsHere } from "../../_shared/away/go-away";
 import { FrozenFrames } from "../../_shared/back-off";
+import { isCovered } from "../../game-nav/world-map";
 import {
   createPlayer,
   digits as numberText,
@@ -476,8 +477,8 @@ export const createLensWork = (
 
   /**
    * After a job that failed: puts every Lens that lies on no Observation on
-   * one, by a newer Save (#757). Says how it ended; only a stop and Frozen
-   * Frames throw.
+   * one, by a newer Save (#757). Says how it ended; only a stop, Frozen Frames
+   * and what lies over the game and does not close throw.
    */
   const placeLoose = async (): Promise<string> => {
     const left = movesLeft;
@@ -492,7 +493,7 @@ export const createLensWork = (
         ? `no Lens that has a free place is left on no Observation${beside === "" ? "" : `, but ${beside}`}`
         : `a Lens may be left on no Observation: ${played.reason}`;
     } catch (error) {
-      if (endsHere(error)) {
+      if (endsHere(error) || isCovered(error)) {
         throw error;
       }
       return `a Lens may be left on no Observation: ${errorMessage(error)}`;
@@ -570,6 +571,7 @@ export const createLensWork = (
           );
         if (
           endsHere(error) ||
+          isCovered(error) ||
           error instanceof NoNewerSave ||
           !(hasDragged || isLoose)
         ) {

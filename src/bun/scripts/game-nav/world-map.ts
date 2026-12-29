@@ -37,6 +37,19 @@ export class GameMenuOpen extends Error {
   }
 }
 
+/** The world map lies over the game and does not close: no walk and no click
+ *  reaches what is under it. */
+export class WorldMapOpen extends Error {
+  constructor() {
+    super("the world map is still open: close it in the game");
+    this.name = "WorldMapOpen";
+  }
+}
+
+/** Whether what lies over the game did not close: no more input is sent. */
+export const isCovered = (error: unknown): boolean =>
+  error instanceof GameMenuOpen || error instanceof WorldMapOpen;
+
 const whereSeen = ([seen]: readonly Sighting[]): string =>
   seen === undefined
     ? "not seen"
@@ -125,9 +138,9 @@ const closeGameMenu = async (
 };
 
 /**
- * Closes the world map, seen open, and sees it closed. It can ignore every
- * Escape (seen live, #810); a click on MAP closed it then. Throws when it stays:
- * a walk or a click under it does not reach the game.
+ * Closes the world map, seen open, and sees it closed. It can stay open on
+ * Escape (one Run's log and Frame, #810). That a click on MAP closes it then is a
+ * guess, from the log of the next Run. Throws when it stays open.
  */
 const closeWorldMap = async (
   game: Game,
@@ -151,22 +164,37 @@ const closeWorldMap = async (
   for (let tries = 0; tries < MAX_ESCAPES; tries++) {
     await closeMenu(game, token);
     if (await goes()) {
-      return;
+      break;
+    }
+    const map = await game.clickWhenSeen(MAP_BUTTON, {
+      timeoutMs: ESCAPE_SHOWS_MS,
+    });
+    if (map === null) {
+      log(
+        "warn",
+        "the world map is still open after Escape, and MAP is not in view"
+      );
+      continue;
     }
     log("info", "the world map is still open after Escape: click MAP");
-    await game.clickWhenSeen(MAP_BUTTON);
     if (await goes()) {
-      return;
+      // An Escape that shows only now opens the game menu, or closed the world
+      // map before the click, which then opens it again.
+      await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
+      break;
     }
   }
-  throw new Error("the world map is still open: close it in the game");
+  if (await isWorldMapOpen(game)) {
+    throw new WorldMapOpen();
+  }
 };
 
 /**
  * Escape closes an open panel; with none open it opens the game menu, closed
  * again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
- * The world map is seen closed first. An Escape lost with another panel open is
+ * An open world map is seen closed, with no Escape more than that takes; it
+ * throws `WorldMapOpen` when it stays. An Escape lost with another panel open is
  * not noticed: read your own screen after.
  * False when the game menu is still open: no trip may start from there (#749).
  */
@@ -175,12 +203,16 @@ export const closePanels = async (
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
 ): Promise<boolean> => {
-  if (await isWorldMapOpen(game)) {
+  const wasMapOpen = await isWorldMapOpen(game);
+  if (wasMapOpen) {
     await closeWorldMap(game, token, log);
   }
   if ((await game.look(GAME_MENU)).length > 0) {
     log("info", "close the game menu — it was open already");
     return closeGameMenu(game, token, log);
+  }
+  if (wasMapOpen) {
+    return true;
   }
   await closeMenu(game, token);
   const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });

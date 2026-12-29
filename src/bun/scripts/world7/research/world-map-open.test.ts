@@ -15,7 +15,11 @@ import { townOf } from "../../../../shared/research/world-map";
 import type { Game, Target, WaitOptions } from "../../../game/game";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import { createFakeGame } from "../../_shared/testing/fake-game";
-import { closePanels, MAP_BUTTON } from "../../game-nav/world-map";
+import {
+  closePanels,
+  MAP_BUTTON,
+  WorldMapOpen,
+} from "../../game-nav/world-map";
 import { Key } from "../../keys";
 import { visitResearch } from "./visit";
 
@@ -53,16 +57,29 @@ const setUp = ({
   title = "CurrentMap:Shim?erfinGrove",
   hasDesk = true,
   mapCloses = true,
+  /** What Escape does to the open world map; "late": it closes it just before
+   *  the click on MAP, which opens it again a moment later. */
+  escape = "ignored" as "ignored" | "closes" | "late",
+  hasMapButton = true,
   /** The game menu stays open once AUTO was seen to. */
   menuStays = false,
 } = {}) => {
   let screen = start;
+  let opensAt = Infinity;
+  const shown = (): Screen => {
+    if (now >= opensAt) {
+      opensAt = Infinity;
+      screen = "map";
+    }
+    return screen;
+  };
+  let menus = 0;
   /** Input sent while the world map lay over the game, but for what closes it. */
   const underMap: string[] = [];
   const sees = ({ image }: Target) => {
     const isSeen =
       image === MAP_BUTTON.image
-        ? screen !== "research"
+        ? hasMapButton && screen !== "research"
         : image.endsWith("change_server")
           ? screen === "menu"
           : image.endsWith("desk_left")
@@ -74,7 +91,7 @@ const setUp = ({
   };
   const fake = createFakeGame(sees, undefined, () => {
     pass(LOOK_MS);
-    return { text: screen === "map" ? title : "?", places: [] };
+    return { text: shown() === "map" ? title : "?", places: [] };
   });
   const look = (async (targets: never) => {
     pass(LOOK_MS);
@@ -93,8 +110,14 @@ const setUp = ({
       }
     }) as Game["waitFor"],
     clickWhenSeen: async (target) => {
+      if (!hasMapButton) {
+        return null;
+      }
       await fake.game.clickWhenSeen(target);
-      if (screen !== "map") {
+      if (screen === "map" && escape === "late") {
+        screen = "town";
+        opensAt = now + 2 * LOOK_MS;
+      } else if (screen !== "map") {
         screen = "map";
       } else if (mapCloses) {
         screen = "town";
@@ -116,8 +139,10 @@ const setUp = ({
           underMap.push("key");
         }
       } else if (screen !== "map") {
-        // The world map does not take it.
+        menus += screen === "town" ? 1 : 0;
         screen = screen === "town" ? "menu" : "town";
+      } else if (escape === "closes") {
+        screen = "town";
       }
     },
   };
@@ -127,7 +152,16 @@ const setUp = ({
   const startedAt = now;
   let openedAfterMs = 0;
   let mapClosedAfterMs: number | null = null;
+  const escapes = () =>
+    fake.calls.filter(
+      (call) => call.op === "key" && call.args[0] === Key.ESCAPE
+    ).length;
+  const mapClicks = () =>
+    fake.calls.filter(({ op }) => op === "clickWhenSeen").length;
   return {
+    clear: () => closePanels(game, createCancellationToken(), log),
+    /** Input sent, and how often the game menu came up. */
+    sent: () => ({ escapes: escapes(), mapClicks: mapClicks(), menus }),
     logs,
     underMap,
     screen: () => screen,
@@ -208,7 +242,8 @@ test("a Run that fails leaves no world map open", async () => {
 
 test("a world map that nothing closes ends the Run by its name, with no walk and no click", async () => {
   const run = setUp({ start: "map", mapCloses: false });
-  await expect(run.go()).rejects.toThrow("the world map is still open");
+  await expect(run.go()).rejects.toBeInstanceOf(WorldMapOpen);
+  expect(run.sent()).toEqual({ escapes: 3, mapClicks: 3, menus: 0 });
   expect(run.underMap).toEqual([]);
   expect(run.walks()).toBe(0);
 });
@@ -221,4 +256,25 @@ test("a game menu that stays open: the desk is not looked for", async () => {
   await expect(run.go()).rejects.toThrow("the game menu is still open");
   expect(run.openedAfterMs()).toBe(0);
   expect(run.walks()).toBe(0);
+});
+
+test("a world map that takes Escape: one Escape, no click on MAP, no game menu", async () => {
+  const run = setUp({ start: "map", escape: "closes" });
+  expect(await run.clear()).toBe(true);
+  expect(run.sent()).toEqual({ escapes: 1, mapClicks: 0, menus: 0 });
+  expect(run.screen()).toBe("town");
+});
+
+test("a world map that Escape closed late and MAP opened again is not taken for closed", async () => {
+  const run = setUp({ start: "map", escape: "late" });
+  await expect(run.clear()).rejects.toBeInstanceOf(WorldMapOpen);
+  expect(run.sent()).toEqual({ escapes: 1, mapClicks: 1, menus: 0 });
+});
+
+test("a world map that stays with MAP not in view: only Escapes, and the log says so", async () => {
+  const run = setUp({ start: "map", hasMapButton: false });
+  await expect(run.clear()).rejects.toBeInstanceOf(WorldMapOpen);
+  expect(run.sent()).toEqual({ escapes: 3, mapClicks: 0, menus: 0 });
+  expect(run.logs.join("\n")).toContain("MAP is not in view");
+  expect(run.logs.join("\n")).not.toContain("click MAP");
 });

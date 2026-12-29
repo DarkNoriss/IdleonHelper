@@ -17,6 +17,7 @@ import type { Point } from "../../../game/game";
 import type { SaveSnapshot } from "../../../save/save-holder";
 import { OperationCancelledError } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
+import { WorldMapOpen } from "../../game-nav/world-map";
 import { createPlayer } from "./lens-player";
 import { createLensWork, runLenses } from "./lenses";
 import { createResearchCheck, formulaOff } from "./research-check";
@@ -1524,6 +1525,25 @@ describe("a rate that is not the predicted one", () => {
     await expect(runLenses(run.deps)).rejects.toThrow(
       /the next Run plans anew, with the Magnifying Glass on the clipboard/
     );
+  });
+
+  test.each([
+    ["at once", 0],
+    ["also from the look for a loose Lens", 1],
+  ])("ends by a world map that stays open, %s", async (_when, failures) => {
+    const run = sim({ onCall: rateGoesUp });
+    run.saves.push(...Array<number>(4).fill(60_000));
+    const { clearScreen } = run.deps;
+    let asked = 0;
+    run.deps.clearScreen = async () => {
+      if (run.drags().length === 0) {
+        return clearScreen();
+      }
+      asked++;
+      throw asked > failures ? new WorldMapOpen() : new Error("no way in");
+    };
+    await expect(runLenses(run.deps)).rejects.toBeInstanceOf(WorldMapOpen);
+    expect(asked).toBe(failures + 1);
   });
 
   test("on byte-identical Frames is a Frozen Frame first", async () => {
