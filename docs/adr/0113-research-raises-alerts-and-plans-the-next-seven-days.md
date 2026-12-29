@@ -44,6 +44,12 @@ It is searched by playing forward: from the present layout and from two planned 
 
 **One input.** The alert, the page and the jobs plan with the same **Research multiplier**: the parts the app can compute, and nothing for the rest. No rate from the screen and no measured **Additive part** steers a plan, because a Run would then plan by what an earlier one did. A Run still reads both, to check each move by. What it costs is the said gain, not the layout. Modelled on three accounts, the layout and the list of buys were the same as with the true numbers, and the said gain was too high: 6.8 % against 5.8 % on the known account, 36.4 % against 35.5 % with 11 **Observations** found, and 46.2 % against 43.0 % earlier on. So an alert can come somewhat too soon, and the page calls each of these gains an estimate. On another account a layout or a list could differ; none did here.
 
+A prototype on the known account (branch `prototype/research-seven-days`; modelled, not played):
+
+- The best layout earns 5.3 % more in 7 days than the present one, and three of four starts led to the same total. The search from the 30-day plan did not: it stuck at 14 % less.
+- One search takes about 1.6 s, so it runs in the worker only (ADR 0014).
+- Placed once, the layout stays within 2 % of the best for about 6 days. After that a new plan gains 1.8 to 2.5 %, up and down from one **Save** to the next. This was measured with the true multiplier, before the one input, and is not measured again. By the gain the app says now, the alert comes on day 3 (2.1 %) and stands from then on (1.6 to 3.0 % up to day 14).
+
 ### One plan for one input (#660)
 
 The view builds a **Save** again with a new time whenever the connection or a companion says something, with the same game data. The planning worker of the alerts and the **Research page** therefore each keep the last plan with its key: all that the planners are given (the account, the places of the **Grid shapes**, the **Research Points** that only the screen shows) as one text. The same key means the same plan, so none is made, and one on its way goes on. Making the key takes about 0.02 ms, and a look with the kept plan about 3 ms instead of 1.4 s (Sample Save, one run).
@@ -52,12 +58,6 @@ The view builds a **Save** again with a new time whenever the connection or a co
 - What the planners do not read never hides behind the key: the rolls, the ways, the character and the age of the **Save** are read anew by every look.
 - After a Research **Run** the alerts are still judged anew: the look is made again, and takes the kept plan only when the input is the same.
 - A plan that failed is not kept: the next **Save** is another try.
-
-A prototype on the known account (branch `prototype/research-seven-days`; modelled, not played):
-
-- The best layout earns 5.3 % more in 7 days than the present one, and three of four starts led to the same total. The search from the 30-day plan did not: it stuck at 14 % less.
-- One search takes about 1.6 s, so it runs in the worker only (ADR 0014).
-- Placed once, the layout stays within 2 % of the best for about 6 days. After that a new plan gains 1.8 to 2.5 %, up and down from one **Save** to the next. This was measured with the true multiplier, before the one input, and is not measured again. By the gain the app says now, the alert comes on day 3 (2.1 %) and stands from then on (1.6 to 3.0 % up to day 14).
 
 ## Considered
 
