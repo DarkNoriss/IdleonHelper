@@ -1,3 +1,4 @@
+import autoDebug from "./auto";
 import captureHsvScreenDebug from "./capture-hsv-screen";
 import findAttackSkillDebug from "./find-attack-skill";
 import findCloudsaveCoordsDebug from "./find-cloudsave-coords";
@@ -8,4 +9,5 @@ export const debugScripts = [
   captureHsvScreenDebug,
   findCloudsaveCoordsDebug,
   travelDebug,
+  autoDebug,
 ];

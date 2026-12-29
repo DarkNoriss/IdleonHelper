@@ -322,6 +322,9 @@ export type WeeklyBattleData = {
   info: WeeklyBattleInfo;
 };
 
+/** What the AUTO debug Script does with AUTO (#818). */
+export type AutoDebugMode = "on" | "off" | "toggle";
+
 /** What the travel debug Script asks the travel helper. */
 export type TravelDebugMode = "where" | "isOn" | "goTo";
 
@@ -369,6 +372,7 @@ export type ScriptMap = {
     result: undefined;
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
+  "general.debug.auto": { args: [AutoDebugMode]; result: undefined };
   "general.debug.travel": {
     args: [TravelDebugMode, number?];
     result: undefined;

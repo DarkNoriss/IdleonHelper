@@ -77,12 +77,13 @@ export const setAuto = async (
  *  button may show it late: another click too soon would undo the first. */
 export const keepAuto = async (
   { game, wait, now }: Pick<Teleporter, "game" | "wait" | "now">,
-  state: "on" | "off"
+  state: "on" | "off",
+  maxClicks = AUTO_CLICKS
 ): Promise<void> => {
   if ((await readAuto(game)) === state) {
     return;
   }
-  for (let clicks = 0; clicks < AUTO_CLICKS; clicks++) {
+  for (let clicks = 0; clicks < maxClicks; clicks++) {
     await setAuto(state, game);
     const end = now() + AUTO_SHOWS_MS;
     do {
@@ -93,6 +94,6 @@ export const keepAuto = async (
     } while (now() < end);
   }
   throw new Error(
-    `AUTO could not be turned ${state}: ${AUTO_CLICKS} clicks did not show`
+    `AUTO could not be turned ${state}: ${maxClicks} ${maxClicks === 1 ? "click" : "clicks"} did not show`
   );
 };

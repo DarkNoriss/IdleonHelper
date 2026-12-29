@@ -8,10 +8,17 @@ import {
   RunBtn,
   TermSelect,
 } from "@/components/terminal";
+import type { AutoDebugMode } from "@/types/scripts";
 
 const attackSkillOptions = [
   { value: "ui/attacks/attack_compass", label: "Compass" },
   { value: "ui/attacks/attack_eagle_eye", label: "Eagle Eye" },
+] as const;
+
+const autoOptions = [
+  { value: "on", label: "on" },
+  { value: "off", label: "off" },
+  { value: "toggle", label: "toggle" },
 ] as const;
 
 const DEFAULT_SKILL = attackSkillOptions[0].value;
@@ -20,6 +27,7 @@ const DEFAULT_HSV_UPPER = { h: 192, s: 255, v: 255 };
 
 const Debug = () => {
   const [skill, setSkill] = useState<string>(DEFAULT_SKILL);
+  const [autoMode, setAutoMode] = useState<AutoDebugMode>("on");
   const [hsvLower, setHsvLower] = useState(DEFAULT_HSV_LOWER);
   const [hsvUpper, setHsvUpper] = useState(DEFAULT_HSV_UPPER);
 
@@ -53,6 +61,28 @@ const Debug = () => {
             getArgs={() => [skill]}
             label="find attack skill"
             scriptId="general.debug.findAttackSkill"
+          />
+        </div>
+      </Block>
+
+      <Block
+        note="puts the game's AUTO on or off where the character stands: closes open panels, clicks AUTO once if it has to, and logs what it was and is."
+        tag="script"
+        title="debug.auto"
+      >
+        <div className="flex items-end gap-2.5">
+          <Field label="auto" width="w-[220px]">
+            <TermSelect
+              onChange={(mode) => setAutoMode(mode as AutoDebugMode)}
+              options={autoOptions}
+              value={autoMode}
+            />
+          </Field>
+          <RunBtn
+            getArgs={() => [autoMode]}
+            isDevDefault={false}
+            label="set auto"
+            scriptId="general.debug.auto"
           />
         </div>
       </Block>

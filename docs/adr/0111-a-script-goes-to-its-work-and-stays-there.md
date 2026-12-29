@@ -25,7 +25,7 @@ And on Minehead:
 A **Run** that has something to do:
 
 1. **travels only if the character is not there already.**
-2. **puts AUTO off and reads it back as off**, once, before the work, also when no TELEPORT was needed. The log says what it found: "AUTO was on: turned off" or "AUTO is off already". AUTO decides nothing, it is not read before the TELEPORT, and no **Script** here turns it on.
+2. **puts AUTO off and reads it back as off**, once, before the work, also when no TELEPORT was needed. The log says what it found: "AUTO was on: turned off" or "AUTO is off already". AUTO decides nothing, it is not read before the TELEPORT, and no **Script** here turns it on. _(Amended by #818: the one **Script** whose job is to turn AUTO on is the helper `general.debug.auto`, which only a person starts, never an **Auto**, the **Queue** by itself, the **Due list** or an alert; the W6 Boss Farmer goes on using AUTO within its own fight.)_
 3. **works**, and closes the panels, also when the work fails.
 4. **ends there.** Its last line names the map.
 
