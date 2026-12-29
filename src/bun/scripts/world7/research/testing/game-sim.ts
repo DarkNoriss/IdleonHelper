@@ -63,7 +63,7 @@ export type SimOptions = {
   /** The game goes by the move before the last one, as #411 saw on the Research
    *  screen. */
   movesLate?: boolean;
-  /** Only the first move after a click counts, as #394 saw. */
+  /** Only the first move after a click counts, as #394 saw; a scroll's too. */
   oneMoveAClick?: boolean;
   /** How long each look at the game takes. */
   lookMs?: number;
@@ -331,7 +331,10 @@ export const createSim = (
     },
     scroll: async (point, ...rest) => {
       await game.scroll(point, ...rest);
-      mouse = lastMove = point;
+      if (!(options.oneMoveAClick && hasMovedMouse)) {
+        mouse = lastMove = point;
+        hasMovedMouse = true;
+      }
     },
     classify: async (request) => {
       await game.classify(request);

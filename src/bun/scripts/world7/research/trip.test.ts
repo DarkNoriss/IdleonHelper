@@ -362,7 +362,8 @@ describe("switching AUTO", () => {
     const run = sim({ lostAutoClicks: 3, lookMs: 500 });
     const start = run.deps.now();
     await expect(runObservationTrip(run.deps)).rejects.toThrow("3 clicks");
-    expect(run.deps.now() - start).toBeLessThan(16_000);
+    // Two of them are the three looks for a panel before the first click.
+    expect(run.deps.now() - start).toBeLessThan(18_000);
   });
 
   test("AUTO that is right already gets no click", async () => {
@@ -647,16 +648,86 @@ describe("the most clicks that a trip can send", () => {
     const run = sim({
       missing: [26, 27],
       ignoresHover: true,
-      outcomes: ["lost", "lost", "lost"],
+      outcomes: ["lost", "lost", "lost", "lost"],
     });
     const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+    const { click, scroll } = run.deps.game;
+    run.deps.game.scroll = async (point, ...rest) => {
+      if (point.y < 500) {
+        await scroll(point, ...rest);
+      }
+    };
+    run.deps.game.click = async (point, o) => {
+      // Nor does the one click that is to free it.
+      if (clicks.size < 4) {
+        await click(point, o);
+      }
+    };
     await failing(run, "the panel stays in view with the mouse moved off");
-    // Three that were lost, and none that nothing counted.
-    expect(clicks.size).toBe(3);
+    // Three that were lost, and the one that was to free the mouse.
+    expect(clicks.size).toBe(4);
     expect(run.state.rolled).toEqual([]);
     expect(run.state.teleportedTo).toEqual([163]);
     expect(run.published.trip!.notSeen).toHaveLength(1);
   });
+
+  // Observation 27 is tried first. Its panel is in view, but no line of it.
+  test.each([
+    ["takes each move", {}, []],
+    ["takes no move but a scroll's", { ignoresHover: true }, []],
+    // Only a click frees the mouse, and it is counted: it may roll.
+    ["takes only the first move after a click", { oneMoveAClick: true }, [27]],
+  ])(
+    "a panel that does not read leaves out its Observation alone, when the game %s",
+    async (_, options, freed) => {
+      const run = sim({ missing: [26, 27], ...options });
+      const clicks = withSaves(run, () => ({ left: 2, reset: 4000 }));
+      const { readText } = run.deps.game;
+      run.deps.game.readText = async (request, o) => {
+        const read = await readText(request, o);
+        return read.text === "OBSERVATION#28" ? { ...read, text: "" } : read;
+      };
+      await runObservationTrip(run.deps);
+      expect(run.state.teleportedTo).toEqual([163, 311]);
+      expect(run.state.rolled.slice(0, freed.length)).toEqual(freed);
+      expect(run.state.rolled.slice(freed.length)).toEqual(
+        Array.from({ length: 3 - freed.length }, () => 26)
+      );
+      expect(clicks.size).toBe(3);
+      expect(
+        run.published.trip!.notSeen.map(({ observation }) => observation)
+      ).toEqual([27]);
+    }
+  );
+
+  test.each([
+    ["ended by itself", false],
+    ["was stopped after a roll", true],
+  ])(
+    "a Run after the reset takes no roll uncounted where one that %s left the mouse",
+    async (_, isStopped) => {
+      let stops = isStopped;
+      const run = sim({
+        oneMoveAClick: true,
+        onCall: (op, { rolled }) => {
+          if (stops && op === "look" && rolled.length === 1) {
+            stops = false;
+            throw new OperationCancelledError();
+          }
+        },
+      });
+      await runObservationTrip(run.deps).catch(() => {});
+      const before = run.state.rolled.length;
+      expect(before).toBe(isStopped ? 1 : 3);
+      run.state.rolls = 4;
+      run.appRestarted();
+      run.saveSays({});
+      const clicks = withSaves(run, () => ({ left: 4, reset: 4000 }));
+      await runObservationTrip(run.deps);
+      expect(run.state.rolled).toHaveLength(before + clicks.size);
+      expect(run.state.rolls).toBe(0);
+    }
+  );
 
   test("a panel that is out of view for one look gets no click that is no roll", async () => {
     // The mouse stays on the sparkles, and the second look sees no panel.
@@ -679,7 +750,8 @@ describe("the most clicks that a trip can send", () => {
   });
 
   test("the clicks that are no roll have a cap of their own", async () => {
-    const run = sim({ rolls: 9 });
+    // 27 is not in view, so the end names it.
+    const run = sim({ rolls: 9, missing: [26, 27], hidden: [163] });
     const clicks = withSaves(run, () => ({ left: 9, reset: 4000 }));
     // The sparkles answer only right of the arrival's point, the last place
     // tried, and the look before each roll reads another count, two times.
@@ -710,10 +782,10 @@ describe("the most clicks that a trip can send", () => {
         : read;
     };
     await expect(runObservationTrip(run.deps)).rejects.toThrow(
-      "clicked 72 times beside the sparkles"
+      /clicked 90 times beside the sparkles.*given up until the daily reset: Unblinking Eye/
     );
-    // Six for each of nine rolls and three.
-    expect(clicksOn(run, { x: 280, y: 540 })).toBe(72);
+    // Six for each of nine rolls, and three for each Observation.
+    expect(clicksOn(run, { x: 280, y: 540 })).toBe(90);
     expect(run.state.rolled).toHaveLength(clicks.size);
   });
 

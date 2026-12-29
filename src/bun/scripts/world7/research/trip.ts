@@ -132,6 +132,12 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   /** The clicks beside the sparkles have a cap of their own: one look for the
    *  sparkles for each roll click that the trip may send. */
   let harmlessClicks = 0;
+  const withGivenUp = (why: string): string =>
+    givenUp.size === 0
+      ? `the trip is over: ${why}`
+      : `the trip is over: ${why}; given up until the daily reset: ${[...givenUp].map(nameOf).join(", ")}`;
+  /** The Run could not do its work, so it ends as failed (ADR 0113). */
+  const failedBy = (why: string): Error => new Error(withGivenUp(why));
   const missingFrom = (map: number | null): MissingOne[] =>
     missingOnes(
       saved(),
@@ -266,11 +272,20 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     }
     return false;
   };
+  /** Moves the mouse off the sparkles with no press: by a scroll of nothing
+   *  when the game does not take the moves (#394). False when it stays. */
+  const moveOff = async (): Promise<boolean> => {
+    await leaveSparkles();
+    if (await isOffSparkles()) {
+      return true;
+    }
+    await game.scroll(HARMLESS, 0);
+    return isOffSparkles();
+  };
   /** The click after which the game takes a mouse move; none while a panel is
    *  in view. */
   const clickHarmless = async (): Promise<void> => {
-    await leaveSparkles();
-    if (!(await isOffSparkles())) {
+    if (!(await moveOff())) {
       log(
         "info",
         "the panel stays with the mouse moved off: no click before the next move"
@@ -278,8 +293,8 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       return;
     }
     if (harmlessClicks >= LOOK_CLICKS * mostClicks()) {
-      throw new Error(
-        `the trip is over: clicked ${harmlessClicks} times beside the sparkles, as often as its rolls allow`
+      throw failedBy(
+        `clicked ${harmlessClicks} times beside the sparkles, as often as its rolls allow`
       );
     }
     harmlessClicks++;
@@ -619,24 +634,41 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
   };
 
   const make = async (away: Away): Promise<void> => {
-    const withGivenUp = (why: string): string =>
-      givenUp.size === 0
-        ? `the trip is over: ${why}`
-        : `the trip is over: ${why}; given up until the daily reset: ${[...givenUp].map(nameOf).join(", ")}`;
-    /** The Run could not do its work, so it ends as failed (ADR 0113). */
-    const failedBy = (why: string): Error => new Error(withGivenUp(why));
     const unreadOn = (map: number): Error =>
       failedBy(`the world map could not be read on the way to ${mapName(map)}`);
-    /** Before a click on the way to another map. */
-    let isAtSparkles = false;
-    const makeSureOff = async (): Promise<void> => {
-      if (!(await isOffSparkles())) {
-        throw failedBy(
-          "the panel stays in view with the mouse moved off, so a click could be a roll"
-        );
+    /**
+     * Before a click on the way to another map: false when the game still has
+     * the mouse on the sparkles, and none may follow. When no move takes it
+     * off the sparkles, one click does: the game takes a move only after a
+     * click (#394). It may roll, so it counts as a roll click for the cap, and
+     * for the Save that a next Run waits for.
+     */
+    const freeMouse = async (observation: number): Promise<boolean> => {
+      if (await moveOff()) {
+        return true;
       }
-      isAtSparkles = false;
+      if (clicks >= mostClicks()) {
+        return false;
+      }
+      log(
+        "warn",
+        "the panel stays with the mouse moved off: one click beside the sparkles is to free it, counted as a roll"
+      );
+      const panel = await readPanel(game);
+      clicks++;
+      memory.rollSent({
+        observation: panel?.observation ?? observation,
+        before: panel?.rollsLeft ?? rollsLeft() ?? 0,
+        sentAt: now(),
+      });
+      await game.click(HARMLESS);
+      await wait(CLICK_SETTLE_MS);
+      return moveOff();
     };
+    const panelStays = (): Error =>
+      failedBy(
+        "the panel stays in view with the mouse moved off, so a click could be a roll: move the mouse in the game by hand"
+      );
     /** Ends the trip: as failed when it did nothing and gave something up. */
     const end = (why: string): void => {
       if (!hasDone && givenUp.size > 0) {
@@ -682,9 +714,21 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
     /** What an earlier Run of today could not do comes last. */
     const markedBefore = memory.markedToday(now());
     let deadEnds = 0;
+    /** Where the mouse was last on the sparkles, until it is known to be off. */
+    let rolledAt: number | null = null;
     rollsAtStart = rollsLeft();
 
     const from = away.map();
+    const [first] = missingFrom(from);
+    // A trip that was stopped leaves the mouse on the sparkles.
+    if (
+      first !== undefined &&
+      nothingToDo(missingFrom(from)) === null &&
+      !(await isOffSparkles()) &&
+      !(await freeMouse(first.observation))
+    ) {
+      throw panelStays();
+    }
     if (
       nothingToDo(missingFrom(from)) === null &&
       (from === null || (await away.lookOn(from)) !== "here")
@@ -711,9 +755,10 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
       if (deadEnds >= MOST_DEAD_ENDS) {
         return end(`${deadEnds} Observations in a row did not work`);
       }
-      if (isAtSparkles) {
-        await makeSureOff();
+      if (rolledAt !== null && !(await freeMouse(rolledAt))) {
+        throw panelStays();
       }
+      rolledAt = null;
       const open = missing.filter(({ notOnTrip }) => notOnTrip === null);
       const next =
         open.find(({ observation }) => !markedBefore.has(observation)) ??
@@ -743,16 +788,19 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         observation: next.observation,
         at: way.at,
       });
-      if (result !== "no-rolls") {
-        // With none left no click can be a roll.
-        await leaveSparkles();
-        isAtSparkles = true;
-      }
+      // Also after the last one: the character stays here, and the next click,
+      // of any Script, can come after the daily reset.
+      await leaveSparkles();
+      rolledAt = next.observation;
       if (result === "found") {
         deadEnds = 0;
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
       } else if (result === "not-seen") {
-        await makeSureOff();
+        if (!(await freeMouse(next.observation))) {
+          giveUp([next]);
+          throw panelStays();
+        }
+        rolledAt = null;
         const seen = await away.lookOn(way.map);
         if (seen === "unread") {
           throw unreadOn(way.map);

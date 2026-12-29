@@ -226,6 +226,7 @@ test("a Run cut off with AUTO on starts over, and has AUTO off and seen as off b
     "sees AUTO off",
     "hovers with AUTO off",
     "rolls with AUTO off",
+    "hovers with AUTO off",
   ]);
   expect(world.state.rolled).toHaveLength(3);
   // The restart's click, then the Run's: nothing turns it on after that.
