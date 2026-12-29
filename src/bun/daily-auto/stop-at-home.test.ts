@@ -1,11 +1,9 @@
-// "stop after this Cycle" while the Daily Auto asks for the Sushi Station's step (#753,
-// ADR 0111): the real last Run, in the app of the Daily Auto's tests, whose
-// Queue is wired as the app's own (`createAutosQueue`).
+// "stop after this Cycle" while the Daily Auto asks for that Auto's step (#753,
+// ADR 0111), in the app of the Daily Auto's tests, whose Queue is wired as the
+// app's own (`createAutosQueue`). No Script has a last Run now (ADR 0119): the
+// one here is made up.
 
-import { afterAll, describe, expect, mock, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "bun:test";
 import { endWithLastRun } from "../queue/last-run";
 import { defineScript, isAutoMode } from "../scripts/define-script";
 import { delay } from "../utils/cancellation-token";
@@ -23,19 +21,19 @@ import {
   useDataFolder,
 } from "./testing/app";
 
-const userData = mkdtempSync(join(tmpdir(), "stop-at-home-"));
-afterAll(() => rmSync(userData, { recursive: true, force: true }));
-mock.module("electrobun/bun", () => ({
-  BuildConfig: {},
-  PATHS: { RESOURCES_FOLDER: "resources" },
-  Utils: { paths: { userData } },
-}));
-const { default: sushi } =
-  await import("../scripts/world7/sushi-station/sushi-script");
-
 useDataFolder();
 
-/** Each Auto works for a second; a last Run is the Sushi Station's own. */
+/** What a last Run says: the Daily Auto may have asked for the Cycle that was
+ *  cut off, and it can ask again. */
+const STOPPED_AFTER_CYCLE = {
+  work: {
+    kind: "failed",
+    why: "its Auto was stopped after this Cycle, and the Cycle did not end",
+    mayTryAgain: true,
+  },
+} as const;
+
+/** Each Auto works for a second. */
 const start = async () => {
   const app = await startToday();
   const ran: string[] = [];
@@ -49,7 +47,7 @@ const start = async () => {
         run: async (run) => {
           ran.push(`${id} ${String(run.args[0])}`);
           if (run.args[0] === "last") {
-            return sushi.run(run);
+            return STOPPED_AFTER_CYCLE;
           }
           await delay(1000, run.token);
           return { nextRunAt: Date.now() + HOUR, work: { kind: "done" } };

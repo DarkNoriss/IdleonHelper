@@ -1,4 +1,4 @@
-// Auto's planning off the Bun main thread (#258, ADR 0014), checked without a
+// the Cook Script's planning off the Bun main thread (#258, ADR 0014), checked without a
 // clock (ADR 0043): a spy on the in-place planning counts what the main thread
 // plans. The requests are the Sample Save's Board at a small budget, so each
 // answer is cheap; the timed full-Board checks are planning-thread.perf.test.ts.
@@ -130,7 +130,7 @@ afterEach(() => {
   spy = undefined;
 });
 
-describe("Auto's planning off the Bun main thread", () => {
+describe("the Cook Script's planning off the Bun main thread", () => {
   it("answers as planning in place: the plan, the Record hold, the Arrangement, the next steps and a held Burst's stop", async () => {
     const token = createCancellationToken();
     for (const [i, request] of requests.entries()) {

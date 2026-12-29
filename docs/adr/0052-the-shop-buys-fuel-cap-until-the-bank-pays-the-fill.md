@@ -1,5 +1,7 @@
 # The shop buys fuel cap until the bank pays the fill
 
+_Amended by ADR 0119: one held Burst a Cycle stands, and the Cook Script does not shop. The fuel cap term is part of the Upgrade Script's pick._
+
 _Adds a term to ADR 0012's shop pick, and bounds a **Cycle** under the **Fill hold** (ADR 0015, 0018) to one held **Burst**. #361 of map #323, from the #244 soak 12._
 
 With Heat of the East Wind owned and no **Cook rate budget**, **Auto** is always under the **Fill hold**. For this case:

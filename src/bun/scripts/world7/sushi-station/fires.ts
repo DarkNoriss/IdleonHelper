@@ -98,7 +98,7 @@ export const firesOf = (read: SlotsRead, columns: number): number[] =>
 /**
  * Reads of a Fire after its click before the click counts as not shown, and
  * the wait between them. Live (#244), the flame changes 150-250 ms after the
- * click: one read at about 190 ms still saw the old Fire, so Auto stopped a
+ * click: one read at about 190 ms still saw the old Fire, so the Cook Script stopped a
  * pink-to-purple path at its first step and counted the fuel from the wrong
  * Fires.
  */

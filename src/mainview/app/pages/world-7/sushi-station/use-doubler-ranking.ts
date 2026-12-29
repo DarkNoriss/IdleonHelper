@@ -2,7 +2,6 @@
 // its counts at once and the ranking lands when the planner thread answers.
 import { useEffect, useState } from "react";
 import type { DoublerRanking } from "@/shared/sushi/doublers";
-import type { CycleHistory } from "@/shared/sushi/knowledge-rate";
 import type { SushiStationData } from "@/types/sushi-station";
 import type { DoublersState } from "./doublers-panel";
 import { pagePlanner } from "./plan-off-thread";
@@ -10,7 +9,6 @@ import { pagePlanner } from "./plan-off-thread";
 /** A ranking with the inputs it was made for (null: ranking them failed). */
 type Ranked = {
   readonly station: SushiStationData;
-  readonly cycles: CycleHistory | undefined;
   readonly ranking: DoublerRanking | null;
 };
 
@@ -18,8 +16,7 @@ type Ranked = {
 let last: Ranked | null = null;
 
 export const useDoublerRanking = (
-  station: SushiStationData | null,
-  cycles: CycleHistory | undefined
+  station: SushiStationData | null
 ): DoublersState => {
   const [ranked, setRanked] = useState<Ranked | null>(() =>
     last !== null && last.station === station ? last : null
@@ -31,13 +28,13 @@ export const useDoublerRanking = (
     }
     let live = true;
     const land = (ranking: DoublerRanking | null) => {
-      last = { station, cycles, ranking };
+      last = { station, ranking };
       if (live) {
         setRanked(last);
       }
     };
     void pagePlanner()
-      .rankDoublers({ station, cycles })
+      .rankDoublers({ station })
       .then(land, (error: unknown) => {
         console.error("Failed to rank the Doublers:", error);
         land(null);
@@ -45,11 +42,10 @@ export const useDoublerRanking = (
     return () => {
       live = false;
     };
-  }, [station, cycles]);
+  }, [station]);
 
   return {
     ranking: ranked?.ranking ?? null,
-    pending:
-      ranked === null || ranked.station !== station || ranked.cycles !== cycles,
+    pending: ranked === null || ranked.station !== station,
   };
 };

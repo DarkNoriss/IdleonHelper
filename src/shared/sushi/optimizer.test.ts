@@ -234,7 +234,7 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
     expect(7.2e12 / fuelCost(33)).toBeLessThan(COOK_TIER_COOKS_PER_HOUR);
     expect(7.2e12 / fuelCost(32)).toBeGreaterThan(COOK_TIER_COOKS_PER_HOUR);
     expect(cookTierReason(pick, model)).toBe(
-      "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.29e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 5 Tiers lower, as high as the fuel pays for a Cook every 1.25 s in a fill: at the fill's fuel generation, 2.00e+9 fuel a second, Tier 32's fuel comes every 0.7 s, within a Cook every 1.25 s in a fill; Tier 33's every 1.3 s, so its fill would wait on fuel"
+      "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.29e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so the Cook tier is 5 Tiers lower, as high as the fuel pays for a Cook every 1.25 s in a fill: at the fill's fuel generation, 2.00e+9 fuel a second, Tier 32's fuel comes every 0.7 s, within a Cook every 1.25 s in a fill; Tier 33's every 1.3 s, so its fill would wait on fuel"
     );
   });
 
@@ -332,7 +332,7 @@ describe("cookTierPick with Heat of the East Wind (ADR 0015)", () => {
       expect(pick.picked).toBe(33);
       expect(cookTierPick(model, perSecond(3.5e9)).tier).toBe(33);
       expect(cookTierReason(pick, model)).toBe(
-        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.45e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so Auto Cooks 3 Tiers lower; the fuel bar shows Tier 34 and it stays: at the fill's fuel generation, 3.50e+9 fuel a second, its fuel comes every 1.3 s, within 1.1x of a Cook every 1.25 s in a fill, so the pick of Tier 33 does not clearly beat it, and the way down would be 36 clicks on the fuel bar"
+        "Tier 37 is the highest at or below the max Cook tier (Tier 37) whose cost, 2.81e+10 fuel, fits under the cap of 4.45e+10; with Heat of the East Wind a cheaper Cook fills the Board for less fuel and gets lifted by the Wind chains of the full-Board Burst, so the Cook tier is 3 Tiers lower; the fuel bar shows Tier 34 and it stays: at the fill's fuel generation, 3.50e+9 fuel a second, its fuel comes every 1.3 s, within 1.1x of a Cook every 1.25 s in a fill, so the pick of Tier 33 does not clearly beat it, and the way down would be 36 clicks on the fuel bar"
       );
     });
 
@@ -786,7 +786,7 @@ describe("fireRule", () => {
 describe("objectiveFor", () => {
   const ctx = defaultContext(40, { wind: false, comboMeter: false });
 
-  it("Auto Merges in an orange column only when it buys something: a lone pair there stays", () => {
+  it("the Cook Script Merges in an orange column only when it buys something: a lone pair there stays", () => {
     // Column 0 orange: merging the two 20s loses 19 % of fuel generation.
     const board = parseBoard(["20 .", "20 ."], fires("og-------------"));
     const result = plan(
@@ -803,7 +803,7 @@ describe("objectiveFor", () => {
     expect(result.kind === "plan" && result.steps).toEqual([]);
   });
 
-  it("Auto Merges the same pair in a green column, where it costs no fuel, when the fuel is there for a Cook in the freed Slot", () => {
+  it("the Cook Script Merges the same pair in a green column, where it costs no fuel, when the fuel is there for a Cook in the freed Slot", () => {
     const board = parseBoard(["20 5", "20 6"], fires("go-------------"));
     const result = plan(
       board,

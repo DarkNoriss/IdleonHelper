@@ -1,6 +1,6 @@
 /**
  * The Sushi Station's heavy planning as plain-data requests (ADR 0014, #258):
- * the planner's beam search, the hold's full-Board Burst forecast and Auto's
+ * the planner's beam search, the hold's full-Board Burst forecast and the Cook Script's
  * next steps each take hundreds of ms on a full Board, so the Bun main
  * process asks a worker (`planning-thread.ts`) and the same request can be
  * answered in place. An objective is a function and does not cross to a
@@ -42,7 +42,7 @@ import {
   progressObjective,
 } from "./planner";
 
-/** The `merge` mode's objective: most Merges. */
+/** The objective of most Merges. */
 export const mergeObjective: Objective = {
   name: "merge",
   score: (node) => [node.merges],
@@ -50,12 +50,12 @@ export const mergeObjective: Objective = {
 
 /** A planner objective as data. */
 export type ObjectiveSpec =
-  /** The `merge` mode: most Merges. */
+  /** Most Merges. */
   | { readonly kind: "merges" }
-  /** The `wind` mode: Progress, each freed Slot worth `slotWorth`. */
+  /** Progress, each freed Slot worth `slotWorth`. */
   | { readonly kind: "progress"; readonly slotWorth: number }
   /**
-   * Auto (ADR 0010, 0013): the Priority's objective with the Knowledge term
+   * The Cook Script (ADR 0010, 0013): the Priority's objective with the Knowledge term
    * and, with Combo Meter, the Combo record term.
    */
   | {
@@ -70,7 +70,7 @@ export type ObjectiveSpec =
        * Charcoal it frees (ADR 0035).
        */
       readonly held: boolean;
-      /** The station at Auto's levels and its Cycle history: the Knowledge model. */
+      /** The station at the Cook Script's levels and its Cycle history: the Knowledge model. */
       readonly knowledge: {
         readonly station: SushiStationData;
         readonly cycles: CycleHistory;
@@ -84,7 +84,7 @@ export type ObjectiveSpec =
 
 /**
  * The objective of a spec on any Board: a Priority objective is built on the
- * Board it plans on (the spec's own when none is given), as Auto re-plans;
+ * Board it plans on (the spec's own when none is given), as the Cook Script re-plans;
  * its Knowledge rate, which no Board changes, is computed once.
  */
 export const objectiveOnBoard = (
@@ -146,7 +146,7 @@ export type HoldRequest = {
 /**
  * The Fill hold's Arrangement (#272, ADR 0018): each candidate's whole Burst
  * forecast with the objective the Burst will be played with. A Priority
- * objective is rebuilt on each Board the forecast plans on, as Auto re-plans.
+ * objective is rebuilt on each Board the forecast plans on, as the Cook Script re-plans.
  */
 export type ArrangeRequest = {
   readonly kind: "arrange";
@@ -154,6 +154,8 @@ export type ArrangeRequest = {
   readonly context: SushiContext;
   readonly objective: ObjectiveSpec;
   readonly budget: Budget;
+  /** The one Arrangement to take, whatever the forecasts say (ADR 0119). */
+  readonly only?: "descending";
   /**
    * Set under Priority Auto: the picked forecast's second staircase starts
    * where the whole Burst gains the most Progress (ADR 0060). Absent, the
@@ -175,7 +177,7 @@ export type NextStepsRequest = {
 export type BurstStopRequest = {
   readonly kind: "burst-stop";
   readonly cookTier: number;
-  /** The forecasts' beam; `HOLD_BUDGET` when absent, as Auto asks. */
+  /** The forecasts' beam; `HOLD_BUDGET` when absent, as the Cook Script asks. */
   readonly budget?: Budget;
   readonly burst:
     | { readonly kind: "ends"; readonly ends: readonly PlanEnd[] }
@@ -241,7 +243,13 @@ export const answerPlanning = <R extends PlanningRequest>(
       return burstHold(r.inputs) as PlanningAnswer<R>;
     case "arrange": {
       const objective = objectiveOnBoard(r.objective);
-      const pick = pickArrangement(r.board, r.context, objective, r.budget);
+      const pick = pickArrangement(
+        r.board,
+        r.context,
+        objective,
+        r.budget,
+        r.only
+      );
       return (
         r.staircase === undefined
           ? pick

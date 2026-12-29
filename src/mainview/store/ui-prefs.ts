@@ -35,21 +35,20 @@ type TrappingPrefs = {
   collect: TrappingCollectPrefs;
 };
 type FarmingPrefs = { overgrowth: string };
-/** Auto's settings, owned by the Sushi Station Advisor (#240). */
-type SushiAutoPrefs = Required<SushiSettings>;
+/** The settings of Cook and Upgrade, owned by the Sushi Station's page (#240).
+ *  They stay under the name they were kept by (ADR 0119). */
+type SushiPrefs = Required<SushiSettings>;
 
 /**
- * Auto's settings as a new player gets them: every switch on, Priority Auto,
+ * Those settings as a new player gets them: every switch on, Priority Auto,
  * no reserve, and the limited mode off (#267: no Cook rate budget; 120 Cooks
  * an hour when it is turned on).
  */
-export const SUSHI_AUTO_DEFAULTS: SushiAutoPrefs = {
+export const SUSHI_DEFAULTS: SushiPrefs = {
   letScriptPickCookTier: true,
   priority: "auto",
-  letAutoBuyUpgrades: true,
   reserveHours: 0,
   letAutoSetFires: true,
-  letAutoUseShakers: true,
   limitGameWindow: false,
   cookRateBudget: COOK_RATE_BUDGET,
 };
@@ -98,12 +97,11 @@ type UiPrefsState = {
   alchemyAuto: AlchemySettings;
   trapping: TrappingPrefs;
   farming: FarmingPrefs;
-  sushiAuto: SushiAutoPrefs;
+  sushiAuto: SushiPrefs;
   /** The Construction Script's settings (#518). */
   constructionAuto: ConstructionSettings;
   /** Which jobs Minehead Auto does (#572). */
   mineheadAuto: MineheadSwitches;
-  sushiUpgraderRun: UpgraderRunState;
   compassOptimizer: CompassOptimizerPrefs;
   compassUpgraderRun: UpgraderRunState;
   tesseractOptimizer: TesseractOptimizerPrefs;
@@ -120,10 +118,9 @@ type UiPrefsState = {
   setTrappingPlace: (patch: Partial<TrappingPlacePrefs>) => void;
   setTrappingCollect: (patch: Partial<TrappingCollectPrefs>) => void;
   setFarming: (patch: Partial<FarmingPrefs>) => void;
-  setSushiAuto: (patch: Partial<SushiAutoPrefs>) => void;
+  setSushiAuto: (patch: Partial<SushiPrefs>) => void;
   setConstructionAuto: (patch: Partial<ConstructionSettings>) => void;
   setMineheadAuto: (patch: Partial<MineheadSwitches>) => void;
-  setSushiUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setCompassOptimizer: (patch: Partial<CompassOptimizerPrefs>) => void;
   setCompassUpgraderRun: (patch: Partial<UpgraderRunState>) => void;
   setTesseractOptimizer: (patch: Partial<TesseractOptimizerPrefs>) => void;
@@ -152,10 +149,9 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         collect: { trap: "", timer: "" },
       },
       farming: { overgrowth: "0" },
-      sushiAuto: SUSHI_AUTO_DEFAULTS,
+      sushiAuto: SUSHI_DEFAULTS,
       constructionAuto: CONSTRUCTION_DEFAULTS,
       mineheadAuto: MINEHEAD_JOBS,
-      sushiUpgraderRun: { lastRunAt: null },
       compassOptimizer: {
         category: "all",
         rph: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 },
@@ -216,7 +212,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
         set((s) => ({ farming: { ...s.farming, ...patch } })),
       setSushiAuto: (patch) =>
         set((s) => ({
-          sushiAuto: { ...SUSHI_AUTO_DEFAULTS, ...s.sushiAuto, ...patch },
+          sushiAuto: { ...SUSHI_DEFAULTS, ...s.sushiAuto, ...patch },
         })),
       setConstructionAuto: (patch) =>
         set((s) => ({
@@ -228,10 +224,6 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setMineheadAuto: (patch) =>
         set((s) => ({
           mineheadAuto: { ...MINEHEAD_JOBS, ...s.mineheadAuto, ...patch },
-        })),
-      setSushiUpgraderRun: (patch) =>
-        set((s) => ({
-          sushiUpgraderRun: { ...s.sushiUpgraderRun, ...patch },
         })),
       setCompassOptimizer: (patch) =>
         set((s) => ({

@@ -12,12 +12,12 @@ import {
   noWind,
   station as sampleStation,
 } from "@/shared/sushi/testing/sample-next-steps";
-import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
+import { SUSHI_DEFAULTS } from "@/store/ui-prefs";
 import { createPlanner } from "./plan-off-thread";
 
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
 const station = sampleStation(noWind);
-const settings = { ...SUSHI_AUTO_DEFAULTS };
+const settings = { ...SUSHI_DEFAULTS };
 /** Enough search to plan real steps, little enough to answer in ms. */
 const budget: Budget = { depth: 3, width: 2 };
 const planner = createPlanner();
@@ -29,7 +29,7 @@ afterEach(() => {
   spy = undefined;
 });
 
-describe("Auto's next steps planned off the page's thread", () => {
+describe("the next steps planned off the page's thread", () => {
   it("gives the same steps as planning in place", async () => {
     const off = await planner.plan({ station, settings, budget });
     const here = nextSteps({ station, settings, budget });
@@ -51,13 +51,15 @@ describe("Auto's next steps planned off the page's thread", () => {
   });
 
   it("answers each request in flight with its own plan", async () => {
-    const off = { ...settings, letAutoBuyUpgrades: false };
+    const off = { ...settings, letScriptPickCookTier: false };
     const [a, b] = await Promise.all([
       planner.plan({ station, settings, budget }),
       planner.plan({ station, settings: off, budget }),
     ]);
-    expect(a.steps[0]?.youDoThis).toBe(false);
-    expect(b.steps[0]?.youDoThis).toBe(true);
+    const isYours = ({ steps }: typeof a) =>
+      steps.find((s) => s.kind === "cook-tier")?.youDoThis;
+    expect(isYours(a)).toBe(false);
+    expect(isYours(b)).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * The Doubler ranking (ADR 0053, #383): the order in which the next Doublers
  * add the most for good on this Save, each scored with the ones before it
- * placed. Advice for the player; Auto places none and the shop's own score
+ * placed. Advice for the player; the Cook Script places none and the shop's own score
  * does not read it. Pure, and up to about 50 ms: the view asks its worker
  * (ADR 0014).
  *
@@ -165,7 +165,7 @@ const saffronFactor = (w: Worth): number =>
   1 + w.saffronHours / (1 - w.freeUse) / FULL_DAY;
 
 /**
- * Progress an hour as Auto really made it (ADR 0038): what the Cycle
+ * Progress an hour as the Cook Script really made it (ADR 0038): what the Cycle
  * summaries of the last day gained, over that day.
  */
 const realizedProgress = (history: CycleHistory): number => {

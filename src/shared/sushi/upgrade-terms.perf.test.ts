@@ -31,7 +31,7 @@ it("a shop decision on a full Board with the Wind and purple Fires owned takes u
   };
   const start = shopFromSave(station);
   let shop = { ...start, bucks: 1e36 };
-  // Once a visit, as Auto builds them.
+  // Once a visit, as the Cook Script builds them.
   const extraTerms = upgradeTerms(station);
   const took: number[] = [];
   for (let n = 0; n < 12; n++) {

@@ -4,12 +4,12 @@
 // `plan-off-thread.test.ts` checks the same guarantee without a clock.
 import { afterAll, describe, expect, it } from "bun:test";
 import { longestHold, steadyHold } from "@/shared/testing/steady-hold";
-import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
+import { SUSHI_DEFAULTS } from "@/store/ui-prefs";
 import { createPlanner } from "./plan-off-thread";
 import { fullBoardStation } from "./testing/station-fixtures";
 
 const station = fullBoardStation();
-const settings = { ...SUSHI_AUTO_DEFAULTS };
+const settings = { ...SUSHI_DEFAULTS };
 const planner = createPlanner();
 afterAll(() => planner.dispose());
 
@@ -20,7 +20,7 @@ const longestFreeze = (
   work: () => Promise<unknown>
 ) => steadyHold(what, boundMs, () => longestHold(work));
 
-describe("Auto's next steps planned off the page's thread, timed", () => {
+describe("the next steps planned off the page's thread, timed", () => {
   // The bug (#205): on a full Board one plan takes over a second, and the
   // page planned in its render, so the window froze before it painted.
   it("keeps the thread free while a full Board is planned", async () => {

@@ -17,8 +17,7 @@ import type {
   ConstructionSession,
 } from "./construction/cycle-summary";
 import type { MineheadCycleLine } from "./minehead/cycle-summary";
-import type { SessionInfo, SummaryAdded } from "./sessions";
-import type { CycleSummary, CycleSummaryAdded } from "./sushi/cycle-summary";
+import type { SummaryAdded } from "./sessions";
 
 /** One queue enqueue, with the args correlated to the script id. */
 export type EnqueueParams = {
@@ -106,13 +105,6 @@ export type AppRPC = {
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };
-      /** Auto sessions kept on disk, newest first (#250). */
-      sushiSessionsList: { params: void; response: SessionInfo[] };
-      /** One Auto session's Cycle summaries in order; empty when unknown. */
-      sushiSessionRead: {
-        params: { sessionId: string };
-        response: CycleSummary[];
-      };
       /** The last Minehead Cycles kept on disk, newest first (#572). */
       mineheadCyclesList: { params: void; response: MineheadCycleLine[] };
       /** The last Construction Cycles kept on disk, by session (#522). */
@@ -134,8 +126,6 @@ export type AppRPC = {
       stateChanged: StateChanged;
       logAppended: LogEntry;
       authAwaitingConsent: AwaitingConsent;
-      /** A Cycle summary as Auto's Cycle ends (#250). */
-      sushiCycleSummary: CycleSummaryAdded;
       /** A Minehead Cycle as it ends (#572). */
       mineheadCycleAdded: MineheadCycleLine;
       /** A Construction Cycle as it ends (#522). */

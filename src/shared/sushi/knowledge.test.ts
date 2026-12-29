@@ -181,7 +181,7 @@ describe("pending Knowledge levels (#251)", () => {
     ]);
   });
 
-  it("adds the EXP of Auto's own Creations since the Save", () => {
+  it("adds the EXP of the Cook Script's own Creations since the Save", () => {
     const station = withKnowledge({ 63: 2.9 });
     const extra = Array.from({ length: 64 }, (_, t) => (t === 62 ? 0.1 : 0));
     expect(pendingKnowledge(knowledgeBank(station), extra)).toEqual([

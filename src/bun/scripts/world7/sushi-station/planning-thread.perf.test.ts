@@ -1,4 +1,4 @@
-// Auto's planning off the Bun main thread (#258, ADR 0014), timed: on a full
+// the Cook Script's planning off the Bun main thread (#258, ADR 0014), timed: on a full
 // Board one plan, the hold's full-Board forecast and the next steps each take
 // hundreds of ms, and the main thread is the one that hears Stop. Wall-clock
 // bounds, so `bun run test:perf` runs them, not the gate (ADR 0043); the gate's
@@ -101,7 +101,7 @@ const ARRANGE_MS = 5000;
 const heldFor = (what: string, work: () => Promise<unknown>) =>
   steadyHold(what, BUDGET_MS, () => longestHold(work));
 
-describe("Auto's planning off the Bun main thread, timed", () => {
+describe("the Cook Script's planning off the Bun main thread, timed", () => {
   it("never holds the main thread longer than the budget while a full Board is planned", async () => {
     const token = createCancellationToken();
     await planning.answer(planRequest, token); // warm

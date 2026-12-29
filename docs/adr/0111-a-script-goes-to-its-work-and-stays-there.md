@@ -1,5 +1,7 @@
 # A Script goes to its work and stays there
 
+_Amended by ADR 0119: "stop after this Cycle" went with the Sushi Station's Auto._
+
 _#777. Supersedes ADR 0110, 0115 and 0116, and the way home of ADR 0117 (its stop of an **Auto** after the **Cycle** stands). Amends ADR 0055 and 0073 (no way back), and 0051 and 0091 (no way home is kept over a restart of the app)._
 
 Research, Minehead and the Sushi Station work in the World 7 town, and an **Observation trip** on maps all over the world. Until now each **Run** brought the character back to the map it was on, with AUTO as it was. That needed a record on disk, an order between the three **Autos**, a rule to stay in the town, and a map known for certain before a **Run** could start. A **Run** refused to work when it could not tell where home was.

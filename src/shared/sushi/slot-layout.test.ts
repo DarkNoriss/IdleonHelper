@@ -522,7 +522,7 @@ describe("Plate bands, acceptance", () => {
           break;
         }
         b = replay(b, plan);
-        // The sushi Auto would Merge away meanwhile: one more empty Slot.
+        // The sushi the Cook Script would Merge away meanwhile: one more empty Slot.
         const occupied = b.positions.findIndex(
           (p) => p.kind === "slot" && typeof p.sushi === "number"
         );
@@ -589,7 +589,7 @@ describe("Hot columns", () => {
     expect(hotColumnsOf(board, Array(COLUMNS).fill(0))).toEqual([]);
   });
 
-  test("with Let Auto set Fires: k = 1, the Hot Plates go to column 1 and it is the green one", () => {
+  test("with Let the script set Fires: k = 1, the Hot Plates go to column 1 and it is the green one", () => {
     const lit = { ...board, fires: Array(COLUMNS).fill(FIRE.barium) };
     const result = layoutFires(lit, model, fuel);
     expect(result.fires.green.columns).toEqual([0]);

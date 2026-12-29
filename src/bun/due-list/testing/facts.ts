@@ -48,7 +48,6 @@ export const stateWith = (state: Partial<AppState> = {}): AppState =>
   }) as AppState;
 
 export const CONSTRUCTION = "world3.construction.construction";
-export const SUSHI = "world7.sushiStation.sushi";
 export const MINEHEAD = "world7.minehead.minehead";
 
 export const autoOn = (settings?: unknown): AutoFacts => ({

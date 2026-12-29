@@ -1,6 +1,7 @@
-// A data folder from before Research lost its Auto (#786, ADR 0113): an entry
-// of it among the kept Autos starts nothing, and the app starts as ever. The
-// Queue engine, what keeps the Autos and the Research Script are the real ones.
+// A data folder from before Research and the Sushi Station lost their Auto
+// (#786, ADR 0113; #821, ADR 0119): an entry of one among the kept Autos starts
+// nothing, and the app starts as ever. The Queue engine, what keeps the Autos
+// and the Scripts are the real ones.
 
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -21,6 +22,8 @@ mock.module("electrobun/bun", () => ({
 const { allScripts } = await import("../scripts/index");
 
 const RESEARCH = "world7.research.research";
+/** Its Script id is gone too: the page's Scripts have ids of their own. */
+const SUSHI = "world7.sushiStation.sushi";
 const MINEHEAD = "world7.minehead.minehead";
 const entry = (scriptId: string, itemId: string, isOn: boolean) => ({
   scriptId,
@@ -31,23 +34,25 @@ const entry = (scriptId: string, itemId: string, isOn: boolean) => ({
 
 let dir = "";
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "old-research-"));
+  dir = mkdtempSync(join(tmpdir(), "old-autos-"));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-test.each([true, false])(
-  "an old entry of Research Auto, on: %p, is never started, and the other Autos come back",
-  async (isOn) => {
+test.each([
+  [RESEARCH, true],
+  [RESEARCH, false],
+  [SUSHI, true],
+  [SUSHI, false],
+])(
+  "an old Auto entry of %s, on: %p, is never started, and the other Autos come back",
+  async (oldId, isOn) => {
     const file = join(dir, KEPT_AUTOS_FILE);
     writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         isPaused: false,
-        autos: [
-          entry(RESEARCH, "item-1", isOn),
-          entry(MINEHEAD, "item-2", true),
-        ],
+        autos: [entry(oldId, "item-1", isOn), entry(MINEHEAD, "item-2", true)],
       })
     );
     const ran: string[] = [];
@@ -76,7 +81,12 @@ test.each([true, false])(
     });
     engine.registerScripts(
       allScripts
-        .filter(({ id }) => id === RESEARCH || id === MINEHEAD)
+        .filter(
+          ({ id }) =>
+            id === RESEARCH ||
+            id === MINEHEAD ||
+            id.startsWith("world7.sushiStation.")
+        )
         .map((script) => ({
           ...script,
           run: async () => {
@@ -93,7 +103,7 @@ test.each([true, false])(
     await Bun.sleep(15);
     expect(ran).toEqual([MINEHEAD]);
     expect(engine.get().queue.map(({ scriptId }) => scriptId)).not.toContain(
-      RESEARCH
+      oldId
     );
     // Nothing is wrong that the player would have to hear of.
     expect(notes).toEqual([]);
@@ -103,9 +113,7 @@ test.each([true, false])(
     const { autos } = JSON.parse(readFileSync(file, "utf8")) as {
       autos: { scriptId: string; isOn: boolean }[];
     };
-    expect(autos.find(({ scriptId }) => scriptId === RESEARCH)!.isOn).toBe(
-      isOn
-    );
+    expect(autos.find(({ scriptId }) => scriptId === oldId)!.isOn).toBe(isOn);
 
     kept.stop();
     engine.stopAll();

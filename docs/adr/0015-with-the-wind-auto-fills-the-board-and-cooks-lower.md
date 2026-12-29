@@ -1,5 +1,7 @@
 # With the Wind owned, Auto fills the Board before every Burst and Cooks below the highest affordable Tier
 
+_Amended by ADR 0119: a Board the fuel leaves with empty Slots is Merged as it is, and no Burst waits for a later Cycle._
+
 _Amends ADR 0010 (the Cook tier) and ADR 0013 (the Record hold, and its rejected "Cook a lower Tier"). Amended after the second live pass of #244: Cooks per hour count the fuel cap, and upgrades score Progress from the Cooks Auto really makes (see the end)._
 
 Once Heat of the East Wind is owned, under the **Auto** and **Combo record** Priorities:

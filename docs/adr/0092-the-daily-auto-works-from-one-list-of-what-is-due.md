@@ -1,5 +1,7 @@
 # The Daily Auto works from one list of what is due, and the dashboard shows the same list
 
+_Amended by ADR 0119: the Sushi Station has no Daily step._
+
 _#631 and #620 of map #615. The list, its table and the dashboard's block are built (#674), its Daily steps are played (#675), and so are its short entries (#676). Changes ADR 0090: the **Daily plan** stays, and is now only the end of a longer list._
 
 Some things are worth doing many times a day. A **Full Building** in a **Trimmed slot** loses all it takes in until somebody pays, and the fastest one fills again in under 4 minutes. A plan played once each **Game day** is far too seldom for them. So the app works out one **Due list** from the **Save**. The dashboard shows it, and the **Daily Auto** plays it: what the player sees as to do is what gets done.

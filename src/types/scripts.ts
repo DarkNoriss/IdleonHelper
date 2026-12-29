@@ -18,51 +18,34 @@ import type {
 } from "@/shared/minehead/due";
 import type { MineheadAccount } from "@/shared/minehead/rules";
 import type { QueueNote } from "@/shared/queue-note";
-import type { LiveCycle } from "@/shared/sushi/live-cycle";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** The Sushi Station Script's modes: Auto (#241), the manual ones (#236, #239),
- *  and `last`, the last Run of an Auto that is to stop after its Cycle
- *  (#753). */
-export type SushiMode = "auto" | "merge" | "wind" | "park" | "upgrade" | "last";
-
-/** What Auto ranks first: Progress, the highest Tier, or the Combo record. */
+/** What Cook ranks first: Progress, the highest Tier, or the Combo record. */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";
 
 /**
- * Auto's settings (#237, #239, #240): the Advisor owns them, Auto and the
- * modes read them from the Run args. Each switch is on when unset; Priority
+ * The Sushi Station's settings (#237, #239, #240): its page owns them, Cook
+ * and Upgrade read them from the Run args. Each switch is on when unset; Priority
  * defaults to Auto and the reserve to 0.
  */
 export type SushiSettings = {
-  /** Let the script pick the Cook tier; off, Auto Cooks the player's own. */
+  /** Let the script pick the Cook tier; off, Cook takes the player's own. */
   letScriptPickCookTier?: boolean;
   priority?: SushiPriority;
-  /** Let Auto use Shakers. */
-  letAutoUseShakers?: boolean;
-  /** Let Auto set Fires: the Fire rule of ADR 0010 at each park. */
+  /** Let the script set Fires: the Fire rule of ADR 0010. */
   letAutoSetFires?: boolean;
-  /** Let Auto buy upgrades. */
-  letAutoBuyUpgrades?: boolean;
   /** Bucks never spent on upgrades, in hours of bucks income (default 0). */
   reserveHours?: number;
   /**
    * The limited mode, for a PC the player also uses (#267; off by default):
-   * the Cook tier stays within `cookRateBudget`, and each Cycle gives the
+   * the Cook tier stays within `cookRateBudget`, and Cook gives the
    * Game window back instead of staying in the station for the fuel.
    */
   limitGameWindow?: boolean;
   /** The limited mode's Cook rate budget in Cooks an hour (default 120). */
   cookRateBudget?: number;
 };
-
-/**
- * One level of one shop row for the `upgrade` mode's buy list: its position
- * in shop order and its upgrade id (a stale list whose id no longer sits at
- * that position is skipped).
- */
-export type SushiUpgradeBuy = { position: number; id: number };
 
 /** One level of one Grid square, for one Research Point: the square by its
  *  index, and the level the point brings it to. */
@@ -341,10 +324,9 @@ export type ScriptMap = {
     args: [number | null, boolean, number];
     result: undefined;
   };
-  "world7.sushiStation.sushi": {
-    args: [SushiMode, SushiSettings?, SushiUpgradeBuy[]?];
-    result: undefined;
-  };
+  "world7.sushiStation.cook": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.organize": { args: [SushiSettings?]; result: undefined };
+  "world7.sushiStation.upgrade": { args: [SushiSettings?]; result: undefined };
   "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.construction": {
@@ -489,8 +471,6 @@ export type AppState = {
     armed: boolean;
   };
   scriptConfigs: Record<string, unknown[]>;
-  /** Auto's Live Cycle (#278): the Cycle it plays or just ended; null until one starts. */
-  sushiAuto: LiveCycle | null;
   /** null before a Run has seen it. */
   alchemyParticleUpgrades: CountSeen | null;
   /** Those of the last Run that spent. */

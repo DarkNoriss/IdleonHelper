@@ -9,7 +9,6 @@ import {
 } from "./construction";
 import { type DueRow, summaryLine } from "./entry";
 import { mineheadDue, mineheadPlan } from "./minehead";
-import { sushiDue } from "./sushi";
 
 const CONSTRUCTION = "world3.construction.construction";
 
@@ -61,17 +60,6 @@ export const DUE_TABLE: readonly DueRow[] = [
     startsOn: false,
     page: "world3/construction",
     summary: summaryLine("Construction", "all its jobs are done"),
-  },
-  {
-    id: "sushi",
-    kind: "step",
-    name: "Sushi Station",
-    script: { id: "world7.sushiStation.sushi", jobs: "all" },
-    due: sushiDue,
-    spends: "bucks on upgrades, Shaker uses and fuel",
-    startsOn: false,
-    page: "world7/sushi-station",
-    summary: summaryLine("Sushi Station", "a Cycle ran to its end"),
   },
   {
     id: "minehead",

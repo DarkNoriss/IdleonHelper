@@ -1,6 +1,6 @@
 // The Sushi Station's planning, off the Bun main thread (#258, ADR 0014): a
 // full Board's plan, Record hold forecast or next steps takes hundreds of ms,
-// and Auto plans after every Merge. How the worker is started, asked,
+// and the Cook Script plans after every Merge. How the worker is started, asked,
 // cancelled and replaced is `_shared/planning-thread.ts`; this gives it the
 // station's requests, each with its own answer.
 
@@ -15,7 +15,7 @@ import {
   planningInPlace,
   type PlanningThread,
 } from "../../_shared/planning-thread";
-import type { ModeLog } from "./sushi-modes";
+import type { StationLog } from "./station";
 
 /** The bundled worker's file name under the app's workers folder (scripts/build-worker.ts). */
 export const PLANNING_WORKER_FILE = "sushi-planning.worker.js";
@@ -49,5 +49,5 @@ export const inPlacePlanning: SushiPlanning = typed(
 
 export const createSushiPlanning = (options: {
   readonly workerPath: string | URL;
-  readonly log: ModeLog;
+  readonly log: StationLog;
 }): SushiPlanning => typed(createPlanningThread({ ...options, answerInPlace }));

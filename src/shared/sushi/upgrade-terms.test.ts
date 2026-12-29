@@ -179,7 +179,7 @@ describe("Plates: a Slot with a Plate effect is worth what the Plate adds", () =
 });
 
 describe("Plates: Cold and Milktoast add their daily Knowledge EXP", () => {
-  it("a Milktoast Slot on a full Board: the new Slot holds a Cook of the Tier Auto cooks (Tier 32 with the Wind, ADR 0015), parked last under it, and adds its EXP a day at Tier 32's worth", () => {
+  it("a Milktoast Slot on a full Board: the new Slot holds a Cook of the Tier the Cook Script cooks (Tier 32 with the Wind, ADR 0015), parked last under it, and adds its EXP a day at Tier 32's worth", () => {
     const station = full({ [ID.milktoastSlot]: 11 });
     const levels = station.upgradeLevels;
     // A Milktoast Plate gives 1 * slotEffectBase * (1 + Q38/100) * (1 + K1/100)

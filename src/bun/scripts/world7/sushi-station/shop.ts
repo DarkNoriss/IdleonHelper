@@ -9,29 +9,26 @@
 // pitch (row centres y 95..400), UPGRADE at x 659, `Lv N` centred near
 // (550, row y - 7). The scrollbar's mapping is the game's own (#244).
 
-import { upgLvReq, upgradeOwned } from "@/parsers/sushi-station-formulas";
-import type { UpgradeOverlay } from "@/shared/sushi/overlay";
+import { upgLvReq } from "@/parsers/sushi-station-formulas";
+import {
+  createUpgradeOverlay,
+  type UpgradeOverlay,
+} from "@/shared/sushi/overlay";
 import {
   applyPick,
-  candidateFor,
-  decideAmong,
   decideUpgrade,
   idAt,
   type ResearchGate,
   researchGateFromBanner,
   researchGateFromSave,
-  reserveOf,
   rowState,
   SHOP_ROWS,
   type Shop,
   type ShopDecision,
   shopFromSave,
-  type UpgradePick,
   type UpgradeTerm,
-  upgradeCandidates,
   upgradeName,
 } from "@/shared/sushi/upgrades";
-import type { SushiUpgradeBuy } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
 import type {
   Game,
@@ -47,6 +44,9 @@ import {
 import { TIER_LABEL } from "./board-reader";
 import { returnToSushi, type StationLog, switchTab } from "./station";
 import { SUSHI_PATH } from "./sushi-station-constants";
+
+/** The upgrades bought in this app session that the Save may not show yet. */
+export const upgradeOverlay = createUpgradeOverlay();
 
 export const SHOP_VISIBLE_ROWS = 6;
 export const SHOP_MAX_TOP_ROW = SHOP_ROWS - SHOP_VISIBLE_ROWS;
@@ -170,13 +170,11 @@ export type ShopRun = {
   receivedAt: number;
   overlay: UpgradeOverlay;
   reserveHours: number;
-  /** The `upgrade` mode's one-shot list; absent: Auto's own picks. */
-  list?: readonly SushiUpgradeBuy[];
   /** Doubler mode's Target, or null when there is no template for it. */
   doubler: Target | null;
-  /** Gains on top of bucks and Progress for Auto's picks: the Knowledge rate's term (#253). */
+  /** Gains on top of bucks and Progress for the picks: the Knowledge rate's term (#253). */
   extraTerms?: readonly UpgradeTerm[];
-  /** The best Combo Auto made since the Save, when higher (#264): bucks per hour carry its multi. */
+  /** The best Combo Cook made since the Save, when higher (#264): bucks per hour carry its multi. */
   bestCombo?: number;
   /** Waits between tries for the SUSHI tab; tests pass a no-op. */
   pause?: (ms: number) => Promise<void>;
@@ -193,62 +191,21 @@ export type ShopResult = {
   /**
    * Bucks the screen showed the count to be short by: a click the count could
    * pay for changed nothing, with no banner or max to explain it, so the bucks
-   * are below that cost (#244 live: the Save trailed and Auto clicked 16 rows
+   * are below that cost (#244 live: the Save trailed and the shop clicked 16 rows
    * a Cycle for five Cycles). 0 when every refusal had another reason.
    */
   readonly shortfall: number;
   /**
-   * The Research gate this visit read from a banner (#305): the first locked
-   * row, `SHOP_ROWS` when none is locked. Null when the gate came from the
-   * Save (no banner seen, the banners did not settle, the list was lost) or
-   * the visit stopped before the banners.
-   */
-  readonly gateRead: GateRead | null;
-  /**
    * The SUSHI tab showed when the visit ended, confirmed by its icon, also
-   * after an UPGRADE tab that did not open (#314). False: Auto stops the
-   * Cycle rather than act on a screen that is not the Board.
+   * after an UPGRADE tab that did not open (#314). False: the Run
+   * fails rather than act on a screen that is not the Board.
    */
   readonly backOnSushi: boolean;
 };
 
-/** The Research gate as a visit read it from the banners (#305). */
-export type GateRead = { readonly firstLocked: number };
-
-/**
- * How long a remembered Research gate is trusted (#305): the gate is the
- * active character's Research, and Auto reads that from the screen only, so a
- * character switch is only seen there. A visit costs seconds. An older
- * gate is read again only when a row it locks would be bought (#318).
- */
-export const SHOP_GATE_REFRESH_MS = 60 * 60_000;
-
-/** The Research gate Auto remembers from its last visit's banner (#305). */
-export type RememberedGate = {
-  readonly firstLocked: number;
-  /** The Save's Research level (max over characters) at that visit. */
-  readonly saveResearch: number;
-  readonly at: number;
-};
-
-/** What Auto remembers after a visit: the banner's gate, or nothing. */
-export const rememberGate = (
-  read: GateRead | null,
-  station: Pick<SushiStationData, "researchByCharacter">,
-  at: number
-): RememberedGate | null =>
-  read === null
-    ? null
-    : {
-        firstLocked: read.firstLocked,
-        saveResearch: researchGateFromSave(station).level,
-        at,
-      };
-
 /**
  * The Shop a visit scores its picks on (#305): the Save's levels with the
- * overlay laid over, the station's bucks less `spent`, and `gate`. The visit
- * and Auto's pre-check both build it here, so they cannot drift apart.
+ * overlay laid over, the station's bucks less `spent`, and `gate`.
  */
 export const shopAt = (
   run: Pick<
@@ -270,108 +227,17 @@ export const shopAt = (
   gate,
 });
 
-/** Auto's pick on `shop`, with the run's reserve and terms: the visit's and the pre-check's. */
-const autoDecision = (
+/** The pick on `shop`, with the run's reserve and terms. */
+const decisionOn = (
   run: Pick<ShopRun, "reserveHours" | "extraTerms">,
   shop: Shop,
-  exclude: ReadonlySet<number> = new Set()
+  exclude: ReadonlySet<number>
 ): ShopDecision =>
   decideUpgrade(shop, {
     reserveHours: run.reserveHours,
     exclude,
     ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
   });
-
-/** Whether a visit opens the UPGRADE tab, and why: one log line before it (#318). */
-export type ShopPreCheck = {
-  readonly visit: boolean;
-  readonly why: string;
-};
-
-/**
- * The first gate wider than the remembered one on which Auto's pick is a buy
- * (#318), or null. Each wider gate opens rows `firstLocked..k-1`; the rows
- * are scored once on the fully open shop, and a gate's candidates are the
- * ones above its first locked row (a candidate's score does not depend on
- * the gate).
- */
-const widerGateBuy = (
-  run: ShopRun,
-  firstLocked: number
-): { firstLocked: number; decision: ShopDecision } | null => {
-  const open = shopAt(run, researchGateFromBanner(SHOP_ROWS));
-  const options = {
-    reserveHours: run.reserveHours,
-    ...(run.extraTerms === undefined ? {} : { extraTerms: run.extraTerms }),
-  };
-  const all = upgradeCandidates(open, options);
-  for (let k = firstLocked + 1; k <= SHOP_ROWS; k++) {
-    const decision = decideAmong(
-      { ...open, gate: researchGateFromBanner(k) },
-      all.filter((c) => c.position < k),
-      options
-    );
-    if (decision.kind === "buy") {
-      return { firstLocked: k, decision };
-    }
-  }
-  return null;
-};
-
-/**
- * Before a visit (#305): the visit's own first decision, made on the gate the
- * last visit read, without opening the tab. A visit happens for a buy-list,
- * no gate remembered, a Save whose Research rose since, or a pick the bucks
- * can buy. A gate older than `SHOP_GATE_REFRESH_MS` is read again only when
- * a wider gate would make a buy (#318): a character switch can lock rows or
- * open them, and only opened rows can add a buy.
- */
-export const shopPreCheck = (
-  run: ShopRun,
-  gate: RememberedGate | null
-): ShopPreCheck => {
-  if (run.list !== undefined) {
-    return { visit: true, why: "a buy-list" };
-  }
-  if (gate === null) {
-    return { visit: true, why: "no Research gate remembered" };
-  }
-  const minutes = Math.round((run.now() - gate.at) / 60_000);
-  const saveResearch = researchGateFromSave(run.station).level;
-  if (saveResearch > gate.saveResearch) {
-    return {
-      visit: true,
-      why: `the Save's Research rose from ${gate.saveResearch} to ${saveResearch} since the gate was read ${minutes} min ago`,
-    };
-  }
-  const d = autoDecision(
-    run,
-    shopAt(run, researchGateFromBanner(gate.firstLocked))
-  );
-  if (d.kind === "buy") {
-    return {
-      visit: true,
-      why: `${d.reason}, on the Research gate read ${minutes} min ago (${amount(run.station.bucks)} bucks counted)`,
-    };
-  }
-  if (run.now() - gate.at < SHOP_GATE_REFRESH_MS) {
-    return {
-      visit: false,
-      why: `${d.reason}; Research gate read ${minutes} min ago, the UPGRADE tab stays shut`,
-    };
-  }
-  const wider = widerGateBuy(run, gate.firstLocked);
-  if (wider === null) {
-    return {
-      visit: false,
-      why: `${d.reason}; Research gate read ${minutes} min ago, and no row it locks would be bought either: the UPGRADE tab stays shut`,
-    };
-  }
-  return {
-    visit: true,
-    why: `Research gate read ${minutes} min ago, and Research ${upgLvReq(wider.firstLocked - 1)} would open a buy: ${wider.decision.reason}; the gate is read again`,
-  };
-};
 
 /**
  * After a refused click the count could pay for, the bucks counted as this
@@ -499,8 +365,8 @@ const turnDoublerOff = async (
 
 /**
  * One visit to the shop: UPGRADE tab, doubler mode off, the Research gate
- * from the banners, then purchases (the list, or Auto's picks re-planned
- * after each), each confirmed on screen; back to the SUSHI tab.
+ * from the banners, then purchases (the best pick, re-planned after
+ * each), each confirmed on screen; back to the SUSHI tab.
  */
 export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   const { game, token, log, station, overlay } = run;
@@ -510,7 +376,6 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   /** What the count is lowered by after refused clicks it could pay for. */
   let shortfall = 0;
   const bought: { id: number; level: number }[] = [];
-  let gateRead: GateRead | null = null;
   let backOnSushi = false;
   const result = (): ShopResult => ({
     purchases,
@@ -518,7 +383,6 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     spent,
     bought: [...bought],
     shortfall,
-    gateRead,
     backOnSushi,
   });
   const done = async (): Promise<ShopResult> => {
@@ -550,7 +414,6 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
   // weaker evidence than a banner seen, and a missed one let a locked row in.
   const unseen = read === SHOP_ROWS && saveFirstLocked < SHOP_ROWS;
   const firstLocked = unseen ? null : read;
-  gateRead = firstLocked === null ? null : { firstLocked };
   const gate =
     firstLocked === null ? saveGate : researchGateFromBanner(firstLocked);
   if (unseen) {
@@ -574,7 +437,6 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
 
   const exclude = new Set<number>();
   let clicks = 0;
-  const queue = [...(run.list ?? [])];
 
   /**
    * One click on one row, made only with the row's page verified on screen:
@@ -632,7 +494,7 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
         ? "the row is maxed"
         : !unexplained
           ? `bucks below cost (${amount(Math.max(0, shop.bucks))} of ${amount(b.cost)} by the Save)`
-          : `no banner or max seen, so the bucks are below its cost: Auto counts ${amount(b.cost * BELOW_COST)} until a newer Save (the Save trails the game)`;
+          : `no banner or max seen, so the bucks are below its cost: Upgrade counts ${amount(b.cost * BELOW_COST)} until a newer Save (the Save trails the game)`;
     log(
       "warn",
       `re-plan — ${upgradeName(b.id)} Lv ${level}: one click on row ${b.position}'s UPGRADE changed nothing in ${PURCHASE_CONFIRM_MS} ms; ${reason}; not clicked again this visit`
@@ -650,27 +512,13 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
       break;
     }
     const shop = shopNow(spent);
-    let pick: UpgradePick;
-    if (run.list !== undefined) {
-      const entry = queue.shift();
-      if (entry === undefined) {
-        break;
-      }
-      const skip = listSkip(shop, entry, exclude, run.reserveHours);
-      if (typeof skip === "string") {
-        log("info", `skip ${skip}`);
-        continue;
-      }
-      pick = skip;
-    } else {
-      const d = autoDecision(run, shop, exclude);
-      if (d.kind !== "buy") {
-        log("info", `shop — ${d.reason}`);
-        break;
-      }
-      log("info", `buy — ${d.reason}`);
-      pick = d.pick;
+    const d = decisionOn(run, shop, exclude);
+    if (d.kind !== "buy") {
+      log("info", `shop — ${d.reason}`);
+      break;
     }
+    log("info", `buy — ${d.reason}`);
+    const { pick } = d;
     // A refused row ends the pick; the next pass plans again without it.
     let now = shop;
     for (const b of pick.buys) {
@@ -695,41 +543,4 @@ export const shopVisit = async (run: ShopRun): Promise<ShopResult> => {
     log("warn", `stop shopping — ${MAX_SHOP_CLICKS} clicks this visit`);
   }
   return done();
-};
-
-/** Why a buy-list entry is skipped, or the pick to buy. */
-const listSkip = (
-  shop: Shop,
-  entry: SushiUpgradeBuy,
-  exclude: ReadonlySet<number>,
-  reserveHours: number
-): string | UpgradePick => {
-  const { position, id } = entry;
-  const name = upgradeName(id);
-  if (idAt(position) !== id) {
-    return `${name} — row ${position} holds ${upgradeName(idAt(position))} now; the list is stale`;
-  }
-  if (exclude.has(position)) {
-    return `${name} — row ${position} did not take a click this visit`;
-  }
-  const state = rowState(shop, position);
-  if (state.kind === "locked") {
-    return `${name} — row ${position} needs Research ${state.research}`;
-  }
-  if (state.kind !== "open") {
-    return `${name} — maxed`;
-  }
-  if (position > 0 && !upgradeOwned(shop.levels, idAt(position - 1))) {
-    return `${name} — the row above, ${upgradeName(idAt(position - 1))}, has no level yet`;
-  }
-  // Price and reserve by the Save; the screen has the last word on bucks.
-  const one = candidateFor(shop, position);
-  if (one === null) {
-    return `${name} — not open`;
-  }
-  const reserve = reserveOf(shop, reserveHours);
-  if (reserve > 0 && one.cost > shop.bucks - reserve) {
-    return `${name} — ${amount(one.cost)} bucks would go below the ${amount(reserve)} reserve`;
-  }
-  return one;
 };

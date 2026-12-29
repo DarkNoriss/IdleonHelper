@@ -1,6 +1,6 @@
 // A Merge's Wind chain carried out on a Recording (#265, #205): the chain
 // wait before the next drag, the reads a long chain takes, and the chain
-// check Auto logs for each Merge. A clock moves with the reads: a read that
+// check the Cook Script logs for each Merge. A clock moves with the reads: a read that
 // times out takes its whole timeout, any other read `READ_MS`.
 
 import { afterAll, describe, expect, test } from "bun:test";
@@ -31,7 +31,7 @@ import {
   settleTimeoutOf,
   VERIFY_TIMEOUT_MS,
   watchOf,
-} from "./sushi-modes";
+} from "./carry-out";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 import {
   boardLook,

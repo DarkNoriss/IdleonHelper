@@ -1,4 +1,4 @@
-// What the Advisor asks its worker for (ADR 0014): Auto's next steps (#205)
+// What the Advisor asks its worker for (ADR 0014): the next steps (#205)
 // and the Doubler ranking (#383). The worker runs a job, and so does the
 // page's thread when no worker can start.
 import { type DoublerInput, rankDoublers } from "@/shared/sushi/doublers";

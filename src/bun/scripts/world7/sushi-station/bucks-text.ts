@@ -1,5 +1,5 @@
 // The bucks number on screen, "2.16e35" in the side panel over the Shakers
-// (#349, ADR 0047). Auto counts the bucks from the Save, its purchases and the
+// (#349, ADR 0047). The Cook Script counts the bucks from the Save, its purchases and the
 // Saffron's formula; this reads what the game holds. Soaks 7 and 8 showed the
 // count short after a Saffron, and blind to income for a cloud-write interval.
 

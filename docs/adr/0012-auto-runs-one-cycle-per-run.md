@@ -1,5 +1,7 @@
 # Auto runs one Cycle per Run, and the Run tells the Queue when to come back
 
+_For the Sushi Station superseded by ADR 0119: it has no Auto, so no Cycle picks the time of the next, and the shop is a Script of its own. How a Run tells the Queue when to come back stands for the other Autos._
+
 **Auto** does not hold the **Game window** while it waits. Each **Run** of Auto is one **Cycle**: open the station, shop, Cook, Merge, park, then return the time of the next useful action. The **Queue** puts the same **Queue item** back at that time, and other Queue items run in between. Any Script may return a next-run time; a Script that returns none runs once, as today. This replaces the fixed `intervalFromArgs` interval for Auto, which keeps working for the Scripts that have one.
 
 The next-run time is the earliest of: fuel reaching the Cook tier's cost while a Slot is empty (fuel is the **Bottleneck**), bucks reaching the next pick's cost plus the reserve ("Let Auto buy upgrades" on), and a ceiling of 60 minutes, never sooner than 1 minute (named parameters). Rates come from the rules module and the Save formulas, amounts from the screen at the end of the Cycle. A Cycle that fails comes back after 5 minutes. A Cycle that finds **Frozen Frames** sends no input, ends, and comes back after 1 minute, doubling to 10 minutes while the Frames stay frozen.

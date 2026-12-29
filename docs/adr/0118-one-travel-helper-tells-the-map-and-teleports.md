@@ -1,5 +1,7 @@
 # One travel helper tells the map and teleports
 
+_Since ADR 0119 the Sushi Station goes to the town by `createTravel` too. Only Minehead still goes by `goAway` alone._
+
 _Closes the navigation part that #797 and the "Selected Map" point of #795 were parked for._
 
 Until now the table of maps, the rule for which of them are open and the teleport by the world map were Research's: built for the **Observation trip**, with the portals of only the maps a trip stops at. No **Script** could ask "which map is the character on", and the check "is it on this map" said "elsewhere" whenever the world map opened with another world's town selected.

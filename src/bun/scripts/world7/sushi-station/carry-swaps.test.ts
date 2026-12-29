@@ -20,7 +20,7 @@ import {
   carrySwaps,
   settleTimeoutOf,
   VERIFY_TIMEOUT_MS,
-} from "./sushi-modes";
+} from "./carry-out";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 import {
   boardLook,

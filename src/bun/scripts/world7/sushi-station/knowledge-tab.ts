@@ -1,6 +1,6 @@
 // The Knowledge tab (#251, ADR 0013): banked Knowledge EXP becomes levels
 // only while the station's BONUS tab is open, one level per Tier every 10
-// frames, with no click. Auto opens it after the park when a level is
+// frames, with no click. The Cook Script opens it after the park when a level is
 // pending, waits until no "LEVEL UP" badge is left and goes back to the
 // SUSHI tab. Never inside a Burst: Wind chains only advance on the SUSHI tab.
 
@@ -37,7 +37,7 @@ export const LEVEL_UP_BADGE: Target = {
   threshold: 0.85,
 };
 
-/** How long Auto waits for the badges to go (ADR 0013). */
+/** How long the Cook Script waits for the badges to go (ADR 0013). */
 export const KNOWLEDGE_WAIT_MS = 10_000;
 /** Between two looks for the badges. */
 export const KNOWLEDGE_POLL_MS = TAB_POLL_MS;
@@ -46,7 +46,7 @@ export type KnowledgeTabRun = {
   game: Game;
   token: CancellationToken;
   log: StationLog;
-  /** The levels pending, from the Save and Auto's own Creations since. */
+  /** The levels pending, from the Save and the Cook Script's own Creations since. */
   pending: readonly KnowledgeLevels[];
   /** Waits between looks; tests pass a no-op. */
   pause?: (ms: number) => Promise<void>;
@@ -114,16 +114,16 @@ export const takeKnowledgeLevels = async (
 };
 
 export type KnowledgeAfterPark = Omit<KnowledgeTabRun, "pending"> & {
-  /** The bank Auto counts from: the Save's, or the one it left when newer. */
+  /** The bank the Cook Script counts from: the Save's, or the one it left when newer. */
   bank: KnowledgeBank;
-  /** EXP of Auto's own Creations since `bank`, per 0-based Tier. */
+  /** EXP of the Cook Script's own Creations since `bank`, per 0-based Tier. */
   extraExp: readonly number[];
   /** The last Board read matched its Prediction: no Wind chain is moving. */
   settled: boolean;
 };
 
 /**
- * Auto's Knowledge step after the park (#251): the levels pending, taken on
+ * The Cook Script's Knowledge step after the park (#251): the levels pending, taken on
  * the Knowledge tab when the Board is settled; returns the bank after it.
  */
 export const knowledgeAfterPark = async (

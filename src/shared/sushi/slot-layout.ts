@@ -459,7 +459,7 @@ export type LayoutFires = {
 };
 
 /**
- * "Let Auto set Fires" with Movement Mittens (#218): the Hot columns are the
+ * "Let the script set Fires" with Movement Mittens (#218): the Hot columns are the
  * leftmost `k` lit columns, `k` the fewest for which the Fire rule, on the
  * Board those Slot moves make, needs no more than `k` green columns. The
  * Hot columns are then the leftmost lit columns, as many as are green, so

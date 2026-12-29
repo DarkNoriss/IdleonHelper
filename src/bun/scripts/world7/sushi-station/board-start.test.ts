@@ -1,15 +1,26 @@
+// Around the Merges of a Cook Run, on Recordings: the station is opened, MOVE
+// mode and Tier Vision are set right, the Board is read, the Slot layout and
+// the Fires are laid, and at the end the Board is organized (ADR 0010, 0119).
+
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseSushiStation } from "@/parsers/sushi-station";
+import { contextFromSave, defaultContext } from "@/shared/sushi/board";
+import { stationModelFromSave } from "@/shared/sushi/optimizer";
+import type { SushiSettings } from "@/types/scripts";
+import type { Game } from "../../../game/game";
 import type { RecordedInput, Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
+import type { RunSave } from "../../../save/run-save";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
-import type { ExitCleanup } from "../../define-script";
+import type { CancellationToken } from "../../../utils/cancellation-token";
+import { type ExitCleanup, noExit, type OnExit } from "../../define-script";
 import {
   STATION_LABEL,
   STEP_BACK_MS,
@@ -23,16 +34,21 @@ import {
   TELEPORT_BUTTON,
   WORLD_7_TAB,
 } from "../../game-nav/world-map";
+import { createBoardReader, sushiSaveOf } from "./board-reader";
+import { firstRead, parkLayout } from "./board-start";
+import { carryOut } from "./carry-out";
+import { VERIFY_TIMEOUT_MS } from "./carry-out";
 import { FIRE_SETTLE_READS } from "./fires";
-import type { SushiPlanning } from "./planning-thread";
+import { organizeBoard } from "./organize";
 import { SLOT_MOVE_WAIT_MS } from "./slot-layout";
-import { GLOVE, STATION_TABS } from "./station";
 import {
-  type ManualMode,
-  runSushiMode,
-  type SushiSettings,
-  VERIFY_TIMEOUT_MS,
-} from "./sushi-modes";
+  GLOVE,
+  openStation,
+  STATION_TABS,
+  type StationLog,
+  turnMoveOff,
+  turnTierVisionOn,
+} from "./station";
 import {
   boardLook,
   fireColumnLook,
@@ -62,21 +78,87 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const withSave = (steps: Recording["steps"], save: SaveSpec): Recording =>
   recording(steps, [saveRead(dir, save)]);
 
+type Steps = {
+  game: Game;
+  save: RunSave;
+  token: CancellationToken;
+  /** `open` ends once the Board is read; `park` lays and organizes it too. */
+  upTo: "open" | "park";
+  log: StationLog;
+  settings?: SushiSettings;
+  onExit?: OnExit;
+};
+
+/** The steps of a Cook Run around its Cooks and Merges, in its order; false
+ *  when one of them stops it. */
+const playSteps = async (run: Steps): Promise<boolean> => {
+  const { game, token, log } = run;
+  if (
+    !(await openStation(game, token, log)) ||
+    !(await turnMoveOff(game, log)) ||
+    !(await turnTierVisionOn(game, log))
+  ) {
+    return false;
+  }
+  const reader = createBoardReader({
+    game,
+    save: run.save,
+    log,
+    now: () => 5_000,
+  });
+  const first = await firstRead(game, reader, log);
+  if (first === null) {
+    return false;
+  }
+  if (run.upTo === "open") {
+    return true;
+  }
+  const snapshot = run.save.latest();
+  const save = sushiSaveOf(snapshot);
+  const station = snapshot === null ? null : parseSushiStation(snapshot.save);
+  const model = station === null ? null : stationModelFromSave(station);
+  const laid = await parkLayout(
+    game,
+    reader,
+    first,
+    save,
+    model,
+    run.settings ?? {},
+    log,
+    run.onExit ?? noExit
+  );
+  if (laid === null) {
+    return false;
+  }
+  let read = laid.read;
+  await organizeBoard({
+    token,
+    log,
+    board: () => ({ ...read.board, fires: laid.fires }),
+    contextOf: (board) =>
+      save === null ? defaultContext(64) : contextFromSave(save, board),
+    effects: model ?? { slotEffectBase: 1, fireEffectBase: 1 },
+    carry: async (steps) => {
+      read = (await carryOut(steps, read, game, reader, () => {})).read;
+    },
+  });
+  return true;
+};
+
 const run = async (
-  mode: ManualMode,
+  upTo: Steps["upTo"],
   rec: Recording,
   token = createCancellationToken(),
   settings?: SushiSettings
 ) => {
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
-  const result = runSushiMode({
+  const result = playSteps({
     game: replay.game,
     save: bindSave(replay.save, token),
     token,
-    mode,
+    upTo,
     log: (level, msg) => lines.push({ level, msg }),
-    now: () => 5_000,
     ...(settings === undefined ? {} : { settings }),
   });
   return { replay, lines, result };
@@ -93,161 +175,6 @@ const drag = (from: number, to: number): RecordedInput => ({
 
 /** Merge timing: a step without lifts waits 1 250 + 1 500 ms on its first verify read. */
 const VERIFY = VERIFY_TIMEOUT_MS;
-const SETTLE = 1250;
-
-describe("merge", () => {
-  test("a clean merge: each drag's read matches its Prediction, one plan, no re-read pass", async () => {
-    const b0 = ["5 5 3 3 ."];
-    const b1 = ["6 . 3 3 ."];
-    const b2 = ["6 . 4 . ."];
-    const { replay, lines, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
-          { looks: [verifyLook(b0, [1, 0], VERIFY, b1)], input: drag(3, 2) },
-          { looks: [verifyLook(b1, [3, 2], VERIFY, b2)] },
-        ],
-        { rows: b0, highestTierEver: 5 }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toEqual([
-      [slotPoint(1), slotPoint(0)],
-      [slotPoint(3), slotPoint(2)],
-    ]);
-    expect(lines).toEqual([
-      {
-        level: "info",
-        msg: "sushi-merge: plan — 2 Merges: pairs on the Board",
-      },
-      {
-        level: "info",
-        msg: "sushi-merge: done — 2 Merges and 0 Move/Swaps in 1 plan, 0 re-plans; no pair left to Merge",
-      },
-    ]);
-  });
-
-  test("a Cook-like +1 on the target: the read settles, differs from the Prediction, and the Board is planned again", async () => {
-    const b0 = ["5 5 3 3 ."];
-    const bumped = ["7 . 3 3 ."];
-    const b2 = ["7 . 4 . ."];
-    const { replay, lines, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
-          {
-            looks: [
-              verifyLook(b0, [1, 0], VERIFY, bumped),
-              verifyLook(bumped, [0], SETTLE, bumped, true),
-            ],
-            input: drag(3, 2),
-          },
-          { looks: [verifyLook(bumped, [3, 2], VERIFY, b2)] },
-        ],
-        { rows: b0, highestTierEver: 5 }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toHaveLength(2);
-    expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-merge: plan — 2 Merges: pairs on the Board",
-      "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): the read differs from the Prediction at r0c0 T7/T6 (read/predicted)",
-      "sushi-merge: plan — 1 Merge: pairs on the Board",
-      "sushi-merge: done — 2 Merges and 0 Move/Swaps in 2 plans, 1 re-plan; no pair left to Merge",
-    ]);
-  });
-
-  test("an Unreadable Slot after a drag: logged once, never dragged, listed in the summary", async () => {
-    // Two Slots from the drag: one next to it is waited for (#259, #244).
-    const b0 = ["5 5 . 3 3 ."];
-    const covered = ["6 . . ? 3 ."];
-    const { replay, lines, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
-          {
-            looks: [
-              verifyLook(b0, [1, 0], VERIFY, covered),
-              verifyLook(covered, [3], SETTLE, covered, true),
-            ],
-          },
-        ],
-        { rows: b0, highestTierEver: 5 }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toEqual([[slotPoint(1), slotPoint(0)]]);
-    expect(lines).toEqual([
-      {
-        level: "info",
-        msg: "sushi-merge: plan — 2 Merges: pairs on the Board",
-      },
-      {
-        level: "warn",
-        msg: "sushi-merge: sushi board: Unreadable Slots r0c3 (Save T3, not touched)",
-      },
-      {
-        level: "info",
-        msg: "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): the read differs from the Prediction at r0c3 ?/T3 (read/predicted)",
-      },
-      {
-        level: "warn",
-        msg: "sushi-merge: done — 1 Merge and 0 Move/Swaps in 1 plan, 1 re-plan; no pair left to Merge; Unreadable Slots r0c3",
-      },
-    ]);
-  });
-});
-
-describe("planning off the Bun main thread (#258, ADR 0014)", () => {
-  test("merge asks the Run's planning for each plan, and a Stop while one is pending ends the Run at once", async () => {
-    const b0 = ["5 5 3 3 ."];
-    const token = createCancellationToken();
-    const replay = createReplayGame(
-      withSave([{ looks: [...readyLooks(), boardLook(b0)] }], {
-        rows: b0,
-        highestTierEver: 5,
-      }),
-      { token }
-    );
-    const asked: string[] = [];
-    /** A plan that is never answered: only the cancel ends the wait. */
-    const stuck: SushiPlanning = {
-      answer: (request, t) => {
-        asked.push(request.kind);
-        return new Promise((_resolve, reject) => {
-          t.onCancel(() => reject(new OperationCancelledError()));
-        });
-      },
-      dispose: () => {},
-    };
-    const result = runSushiMode({
-      game: replay.game,
-      save: bindSave(replay.save, token),
-      token,
-      mode: "merge",
-      log: () => {},
-      now: () => 5_000,
-      planning: stuck,
-    });
-    await Bun.sleep(50);
-    // At once, without a clock (ADR 0043): the Run ends before any timer due
-    // at the cancel gets to run.
-    const order: string[] = [];
-    setTimeout(() => order.push("a timer"), 0);
-    token.cancel();
-    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
-    order.push("the end");
-    expect(order[0]).toBe("the end");
-    expect(asked).toEqual(["plan"]);
-    expect(replay.input.filter((i) => i.op === "drag")).toEqual([]);
-  });
-});
 
 const gloveClick: RecordedInput = {
   op: "click",
@@ -259,7 +186,7 @@ describe("MOVE mode", () => {
   test("found on: turned off with one click on the glove before any drag", async () => {
     const b0 = ["4 3 ."];
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           {
@@ -281,12 +208,12 @@ describe("MOVE mode", () => {
     expect(replay.input[0]).toMatchObject({ op: "click", point: GLOVE });
     expect(lines[0]).toEqual({
       level: "info",
-      msg: "sushi-merge: MOVE off — the glove showed MOVE mode on",
+      msg: "MOVE off — the glove showed MOVE mode on",
     });
   });
 
-  test("cancel mid-plan leaves MOVE off: the glove is not clicked again", async () => {
-    const b0 = ["5 5 3 3 ."];
+  test("a cancel while the Board is organized leaves MOVE off: the glove is not clicked again", async () => {
+    const b0 = ["3 . 5 3"];
     const token = createCancellationToken();
     const rec = withSave(
       [
@@ -295,14 +222,19 @@ describe("MOVE mode", () => {
           input: gloveClick,
         },
         {
-          looks: [gloveLook("off"), tiersLook(true), boardLook(b0)],
-          input: drag(1, 0),
+          looks: [
+            gloveLook("off"),
+            tiersLook(true),
+            boardLook(b0),
+            firesLook(),
+          ],
+          input: drag(3, 1),
         },
-        { looks: [verifyLook(b0, [1, 0], VERIFY, ["6 . 3 3 ."])] },
+        { looks: [verifyLook(b0, [3, 1], VERIFY, ["3 3 5 ."])] },
       ],
       { rows: b0, highestTierEver: 5 }
     );
-    const { replay, result } = await run("merge", rec, token);
+    const { replay, result } = await run("park", rec, token);
     const sent = replay.game.drag;
     replay.game.drag = async (...args) => {
       await sent(...args);
@@ -314,55 +246,13 @@ describe("MOVE mode", () => {
   });
 });
 
-describe("wind", () => {
-  test("refused with a message without Heat of the East Wind: no input, no look", async () => {
-    const { replay, lines, result } = await run(
-      "wind",
-      withSave([{ looks: [] }], { rows: ["5 5"], highestTierEver: 20 })
-    );
-    await result;
-
-    expect(replay.input).toEqual([]);
-    expect(lines).toEqual([
-      {
-        level: "warn",
-        msg: "sushi-wind: refused — Heat of the East Wind is not owned (Save), so a Merge lifts nothing; use merge",
-      },
-    ]);
-  });
-
-  test("plans the Merge whose Wind chain lifts the sushi to its right, and watches the chain plus one", async () => {
-    const b0 = ["5 5 4 . ."];
-    const b1 = [". 6 5 . ."];
-    const { replay, lines, result } = await run(
-      "wind",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(0, 1) },
-          // The first-change read waits a fixed time, whatever the chain (ADR 0037).
-          { looks: [verifyLook(b0, [0, 1, 2, 3], VERIFY, b1)] },
-        ],
-        { rows: b0, highestTierEver: 20, upgrades: { 29: 1 } }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toEqual([[slotPoint(0), slotPoint(1)]]);
-    expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-wind: plan — 1 Merge: +8 Progress from Wind lifts",
-      "sushi-wind: done — 1 Merge and 0 Move/Swaps in 1 plan, 0 re-plans; no Merge gains Progress or frees a Slot",
-    ]);
-  });
-});
-
-/** A click on column `column`'s Fire. */
 const fireClick = (column: number): RecordedInput => ({
   op: "click",
   point: firePointOf(column),
   options: { interval: 27, holdTime: 27 },
 });
 
-describe("park", () => {
+describe("the Fires, and the Board organized", () => {
   test("with no Save: Fires left as they are, the sushi sorted over equal Slots with Moves and Swaps, never a Merge", async () => {
     const b0 = ["3 . 5 3"];
     const b1 = ["3 3 5 ."];
@@ -384,9 +274,8 @@ describe("park", () => {
       [slotPoint(0), slotPoint(2)],
     ]);
     expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-park: Fires left as they are — no Save, so no fuel and no Bottleneck to set them by",
-      "sushi-park: park — 2 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
-      "sushi-park: done — 0 Merges and 2 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
+      "Fires left as they are — no Save, so no fuel and no Bottleneck to set them by",
+      "organize — 2 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
     ]);
   });
 
@@ -475,10 +364,9 @@ describe("park", () => {
     ).toEqual(clicked.map(firePointOf));
     expect(drags(replay.input)).toHaveLength(5);
     expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
-      "sushi-park: Slot layout left as it is — 8 Slot moves would fix it, but Movement Mittens is not owned (Save)",
-      "sushi-park: park — 5 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
-      "sushi-park: done — 0 Merges and 5 Move/Swaps in 1 plan, 0 re-plans; the Board is in the Parked layout",
+      "Fires — green under column 3 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
+      "Slot layout left as it is — 8 Slot moves would fix it, but Movement Mittens is not owned (Save)",
+      "organize — 5 Move/Swaps put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
     ]);
   });
 
@@ -495,11 +383,11 @@ describe("park", () => {
 
     expect(replay.input.filter((i) => i.op === "click")).toEqual([]);
     expect(lines[0]!.msg).toBe(
-      "sushi-park: Fires — green under column 3 (100.0% of sushi bucks), green under the rest: Slots are the Bottleneck: no empty Slot, fuel reaches the cap in 3.0 h; already set"
+      "Fires — green under column 3 (100.0% of sushi bucks), green under the rest: Slots are the Bottleneck: no empty Slot, fuel reaches the cap in 3.0 h; already set"
     );
   });
 
-  test("Let Auto set Fires off: the Fires are left as they are", async () => {
+  test("Let the script set Fires off: the Fires are left as they are", async () => {
     const { replay, lines, result } = await run(
       "park",
       withSave(
@@ -513,7 +401,7 @@ describe("park", () => {
 
     expect(replay.input.filter((i) => i.op === "click")).toEqual([]);
     expect(lines[0]!.msg).toBe(
-      "sushi-park: Fires left as they are — Let Auto set Fires is off"
+      "Fires left as they are — Let the script set Fires is off"
     );
   });
 
@@ -545,7 +433,7 @@ describe("park", () => {
     });
     expect(lines[2]).toEqual({
       level: "warn",
-      msg: "sushi-park: Fire under column 1 showed green after a click, expected orange — left as it is",
+      msg: "Fire under column 1 showed green after a click, expected orange — left as it is",
     });
   });
 
@@ -575,7 +463,7 @@ describe("park", () => {
     ).toEqual(clicked.map(firePointOf));
     expect(lines).toContainEqual({
       level: "warn",
-      msg: "sushi-park: Fires under columns 4, 5 left as they are — the daily gift banner's CLAIM button covers them: a click there opens the gift panel; claim the gift to free them",
+      msg: "Fires under columns 4, 5 left as they are — the daily gift banner's CLAIM button covers them: a click there opens the gift panel; claim the gift to free them",
     });
   });
 
@@ -607,11 +495,11 @@ describe("park", () => {
     expect(replay.input).toEqual([fireClick(0), fireClick(1)]);
     expect(lines).toContainEqual({
       level: "warn",
-      msg: "sushi-park: Fire under column 2 showed no Fire after a click, expected orange — something covers the station: no more Fire clicks",
+      msg: "Fire under column 2 showed no Fire after a click, expected orange — something covers the station: no more Fire clicks",
     });
     expect(lines).toContainEqual({
       level: "error",
-      msg: "sushi-park: stop — the station is not in view after a Fire click: a click opened something over it",
+      msg: "stop — the station is not in view after a Fire click: a click opened something over it",
     });
   });
 
@@ -686,13 +574,12 @@ describe("Slot layout", () => {
     const replay = createReplayGame(rec, { token });
     const lines: { level: string; msg: string }[] = [];
     const cleanups = new Set<ExitCleanup>();
-    const result = runSushiMode({
+    const result = playSteps({
       game: replay.game,
       save: bindSave(replay.save, token),
       token,
-      mode: "park",
+      upTo: "park",
       log: (level, msg) => lines.push({ level, msg }),
-      now: () => 5_000,
       settings: fixed,
       onExit: (cleanup) => {
         cleanups.add(cleanup);
@@ -747,17 +634,16 @@ describe("Slot layout", () => {
     expect(replay.input.filter((i) => i.op === "click")).toHaveLength(2);
     expect(cleanups.size).toBe(0);
     expect(lines.map((l) => l.msg)).toEqual([
-      "sushi-park: Fires left as they are — Let Auto set Fires is off",
-      "sushi-park: Slot r1c0 -> r0c2: owned Slots must be one row-major block, r0c2 is a gap in the first 4 (the regular band)",
-      "sushi-park: Hot Plate r0c3 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c3, in the regular band",
-      "sushi-park: MOVE on — 2 Slot moves, 1 sushi cleared off them first",
-      "sushi-park: MOVE off — the Slot moves are done",
-      "sushi-park: park — 1 Move/Swap put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
-      "sushi-park: done — 0 Merges and 1 Move/Swap in 1 plan, 0 re-plans; the Board is in the Parked layout",
+      "Fires left as they are — Let the script set Fires is off",
+      "Slot r1c0 -> r0c2: owned Slots must be one row-major block, r0c2 is a gap in the first 4 (the regular band)",
+      "Hot Plate r0c3 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c3, in the regular band",
+      "MOVE on — 2 Slot moves, 1 sushi cleared off them first",
+      "MOVE off — the Slot moves are done",
+      "organize — 1 Move/Swap put the highest sushi on the best Plate x Fire Slots, the rest in the orange columns first",
     ]);
   });
 
-  test("Let Auto set Fires on: k and the Fires picked on the Board the Slot moves make; the Slot moves come before the Fires are set", async () => {
+  test("Let the script set Fires on: k and the Fires picked on the Board the Slot moves make; the Slot moves come before the Fires are set", async () => {
     const rest = Array.from({ length: 12 }, () => ".").join(" ");
     const b0 = [`40 . .h ${rest}`, "40h 3"];
     const b1 = [`. 40 .h ${rest}`, "40h 3"];
@@ -799,8 +685,8 @@ describe("Slot layout", () => {
       firePointOf(1),
     ]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
-      "sushi-park: Fires — green under column 1 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
-      "sushi-park: Hot Plate r0c2 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c2, in the regular band",
+      "Fires — green under column 1 (100.0% of sushi bucks), orange under the rest: fuel is the Bottleneck: 4 of 10 for the next Cook, 7 min at 50/h; 14 Fires to change",
+      "Hot Plate r0c2 -> r0c0: r0c0 is in the Hot band, under the Hot columns (1); its regular Plate goes to r0c2, in the regular band",
     ]);
   });
 
@@ -816,10 +702,10 @@ describe("Slot layout", () => {
 
     expect(replay.input).toEqual([]);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-park: Slot r1c0 -> r0c2 deferred: its sushi has no empty Slot to go to",
-      "sushi-park: Slot r1c1 -> r0c3 deferred: its sushi has no empty Slot to go to",
+      "Slot r1c0 -> r0c2 deferred: its sushi has no empty Slot to go to",
+      "Slot r1c1 -> r0c3 deferred: its sushi has no empty Slot to go to",
     ]);
-    expect(lines.at(-1)!.msg).toStartWith("sushi-park: done — 0 Merges");
+    expect(await result).toBe(true);
   });
 
   test("a stuck Slot move: changed nothing twice, rearranging stops with a log line, MOVE off, parking goes on", async () => {
@@ -847,9 +733,9 @@ describe("Slot layout", () => {
       [slotPoint(15), slotPoint(2)],
     ]);
     expect(lines.map((l) => l.msg)).toContain(
-      "sushi-park: Slot moves stopped — Slot r1c0 -> r0c2 changed nothing twice; parking goes on"
+      "Slot moves stopped — Slot r1c0 -> r0c2 changed nothing twice; parking goes on"
     );
-    expect(lines.at(-1)!.msg).toStartWith("sushi-park: done");
+    expect(await result).toBe(true);
   });
 
   test("the glove turns on late (#244 live): the read after the click waits for it, and the Slot moves are made with MOVE on", async () => {
@@ -878,7 +764,7 @@ describe("Slot layout", () => {
     expect(drags(replay.input)).toHaveLength(2);
     expect(cleanups.size).toBe(0);
     expect(lines.map((l) => l.msg)).not.toContain(
-      "sushi-park: Slot moves skipped — MOVE mode did not turn on after a click on the glove"
+      "Slot moves skipped — MOVE mode did not turn on after a click on the glove"
     );
   });
 
@@ -909,7 +795,7 @@ describe("Slot layout", () => {
 
     expect(drags(replay.input)).toEqual([]);
     expect(lines.map((l) => l.msg)).toContain(
-      "sushi-park: Slot moves skipped — MOVE mode did not turn on after a click on the glove"
+      "Slot moves skipped — MOVE mode did not turn on after a click on the glove"
     );
     expect(cleanups.size).toBe(1);
     await exit();
@@ -928,7 +814,7 @@ describe("Slot layout", () => {
 
     expect(replay.input).toEqual([]);
     expect(lines[1]!.msg).toBe(
-      "sushi-park: Slot layout left as it is — 1 Slot move would fix it, but Movement Mittens is not owned (Save)"
+      "Slot layout left as it is — 1 Slot move would fix it, but Movement Mittens is not owned (Save)"
     );
   });
 
@@ -949,9 +835,7 @@ describe("Slot layout", () => {
 
     expect(replay.input.map((i) => i.op)).toEqual(["click", "drag", "click"]);
     expect(replay.input.at(-1)).toMatchObject({ op: "click", point: GLOVE });
-    expect(lines.at(-1)!.msg).toBe(
-      "sushi-park: MOVE off — the Run ended with MOVE on"
-    );
+    expect(lines.at(-1)!.msg).toBe("MOVE off — the Run ended with MOVE on");
   });
 
   test("a locked session when the Run ends: the cleanup still turns MOVE off (ADR 0016)", async () => {
@@ -987,9 +871,7 @@ describe("Slot layout", () => {
 
     expect(replay.input.map((i) => i.op)).toEqual(["click", "drag", "click"]);
     expect(replay.input.at(-1)).toMatchObject({ op: "click", point: GLOVE });
-    expect(lines.at(-1)!.msg).toBe(
-      "sushi-park: MOVE off — the Run ended with MOVE on"
-    );
+    expect(lines.at(-1)!.msg).toBe("MOVE off — the Run ended with MOVE on");
   });
 
   test("MOVE off after an error: the same cleanup runs", async () => {
@@ -1012,7 +894,7 @@ describe("Tier Vision", () => {
   test("most labels missing though its button looked on: clicked on, the Board read again", async () => {
     const b0 = ["4 3 ."];
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           {
@@ -1028,14 +910,14 @@ describe("Tier Vision", () => {
 
     expect(replay.input).toEqual([{ op: "click", point: TIER_BUTTON }]);
     expect(lines[0]!.msg).toBe(
-      "sushi-merge: Tier Vision on — most sushi on the Board showed no Tier label"
+      "Tier Vision on — most sushi on the Board showed no Tier label"
     );
-    expect(lines.at(-1)!.msg).toStartWith("sushi-merge: done — 0 Merges");
+    expect(await result).toBe(true);
   });
 
   test("labels still missing with Tier Vision on: the Run stops with a message, no drag", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave([{ looks: [...readyLooks(), boardLook(["? ? ."])] }], {
         rows: ["4 3 ."],
         highestTierEver: 4,
@@ -1047,7 +929,7 @@ describe("Tier Vision", () => {
     expect(lines).toEqual([
       {
         level: "error",
-        msg: "sushi-merge: stop — most sushi still show no readable Tier label with Tier Vision on",
+        msg: "stop — most sushi still show no readable Tier label with Tier Vision on",
       },
     ]);
   });
@@ -1115,13 +997,13 @@ describe("opening the station", () => {
     boardLook(b0),
   ];
   const STEP_LEFT_LINE =
-    "sushi-merge: step left — the Sushi Station label is not in view; the character may stand on the paper stack";
+    "step left — the Sushi Station label is not in view; the character may stand on the paper stack";
   const STEP_RIGHT_LINE =
-    "sushi-merge: step right — the step left did not show the Sushi Station label; the character may stand far left of the paper stack";
+    "step right — the step left did not show the Sushi Station label; the character may stand far left of the paper stack";
 
   test("open on the UPGRADE tab (#244 live: an earlier upgrade Run left it there): the SUSHI tab is clicked and confirmed by its icon before the Board is read", async () => {
     const { replay, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           {
@@ -1148,7 +1030,7 @@ describe("opening the station", () => {
   // #294 live: the label over the paper stack opens the station when clicked.
   test("in the World 7 town: a click on the Sushi Station label", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           {
@@ -1166,13 +1048,13 @@ describe("opening the station", () => {
     await result;
 
     expect(replay.input).toEqual([click(LABEL)]);
-    expect(lines[0]!.msg).toBe("sushi-merge: station opened — attempt 1");
+    expect(lines[0]!.msg).toBe("station opened — attempt 1");
   });
 
   // #393: the Lava message sits over the label and stays until its X is clicked.
   test("the Lava message over the label: its X is clicked first, then the label", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [lavaMessageLook(true)], input: click(MESSAGE_X) },
@@ -1192,14 +1074,14 @@ describe("opening the station", () => {
 
     expect(replay.input).toEqual([click(MESSAGE_X), click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
-      "sushi-merge: close the message from Lava — it covers what is under it, and stays until its X is clicked",
-      "sushi-merge: station opened — attempt 1",
+      "close the message from Lava — it covers what is under it, and stays until its X is clicked",
+      "station opened — attempt 1",
     ]);
   });
 
   test("the Lava message under the open world map: Escape closes the map, then its X is clicked, then the label", async () => {
     const { replay, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1223,7 +1105,7 @@ describe("opening the station", () => {
   test("a Lava message that does not close: 3 clicks and a warning, then the open goes on", async () => {
     const stuck = { looks: [lavaMessageLook(true)], input: click(MESSAGE_X) };
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           stuck,
@@ -1251,7 +1133,7 @@ describe("opening the station", () => {
       click(LABEL),
     ]);
     expect(lines.find((l) => l.level === "warn")?.msg).toBe(
-      "sushi-merge: the message from Lava is still there after 3 clicks on its X"
+      "the message from Lava is still there after 3 clicks on its X"
     );
   });
 
@@ -1259,7 +1141,7 @@ describe("opening the station", () => {
   // draws a chat bubble instead of the label once the station closes.
   test("in the town with the character on the paper stack: Escape, a step left off it, then the label", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1275,7 +1157,7 @@ describe("opening the station", () => {
     expect(replay.input).toEqual([ESCAPE, STEP_OFF, click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
       STEP_LEFT_LINE,
-      "sushi-merge: station opened — attempt 1",
+      "station opened — attempt 1",
     ]);
   });
 
@@ -1284,7 +1166,7 @@ describe("opening the station", () => {
   test("the label hidden by the stack's bubble: a click on the paper stack, then the label", async () => {
     const STACK = { x: 623, y: 268 };
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1314,8 +1196,8 @@ describe("opening the station", () => {
 
     expect(replay.input).toEqual([ESCAPE, click(STACK), click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 2)).toEqual([
-      "sushi-merge: click the paper stack — the Sushi Station label is hidden; a click on the stack shows it",
-      "sushi-merge: station opened — attempt 1",
+      "click the paper stack — the Sushi Station label is hidden; a click on the stack shows it",
+      "station opened — attempt 1",
     ]);
   });
 
@@ -1324,7 +1206,7 @@ describe("opening the station", () => {
   test("on the paper stack with the label hidden: a step left, a click on the stack, then the label", async () => {
     const STACK = { x: 635, y: 265 };
     const { replay, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1377,7 +1259,7 @@ describe("opening the station", () => {
       options: { holdTime: STACK_TAP_MS },
     };
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1411,8 +1293,8 @@ describe("opening the station", () => {
     ]);
     expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
       STEP_LEFT_LINE,
-      "sushi-merge: walk right — the paper stack is at x 916, too far right for its label to be in view",
-      "sushi-merge: station opened — attempt 1",
+      "walk right — the paper stack is at x 916, too far right for its label to be in view",
+      "station opened — attempt 1",
     ]);
   });
 
@@ -1420,7 +1302,7 @@ describe("opening the station", () => {
   // the menu took the step left, so the character stayed on the stack.
   test("on the paper stack with no panel open: the Escape opens the game menu, a second Escape closes it, then the step left", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1445,9 +1327,9 @@ describe("opening the station", () => {
 
     expect(replay.input).toEqual([ESCAPE, ESCAPE, STEP_OFF, click(LABEL)]);
     expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
-      "sushi-merge: close the game menu — the Escape opened it: no panel was open",
+      "close the game menu — the Escape opened it: no panel was open",
       STEP_LEFT_LINE,
-      "sushi-merge: station opened — attempt 1",
+      "station opened — attempt 1",
     ]);
   });
 
@@ -1455,7 +1337,7 @@ describe("opening the station", () => {
   // the step left cuts more of it; a step right, past where it stood, shows it.
   test("far left of the paper stack: the step left does not show the label, a step right does", async () => {
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1473,14 +1355,14 @@ describe("opening the station", () => {
     expect(lines.map((l) => l.msg).slice(0, 3)).toEqual([
       STEP_LEFT_LINE,
       STEP_RIGHT_LINE,
-      "sushi-merge: station opened — attempt 1",
+      "station opened — attempt 1",
     ]);
   });
 
   test("elsewhere: Escape and the walk to either side and back, then MAP, WORLD 7 and TELEPORT before the label", async () => {
     const MAP = { x: 778, y: 540 };
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1516,9 +1398,9 @@ describe("opening the station", () => {
     expect(lines.map((l) => l.msg).slice(0, 5)).toEqual([
       STEP_LEFT_LINE,
       STEP_RIGHT_LINE,
-      "sushi-merge: walk back left — the Sushi Station label was on neither side; the character goes back where it stood",
-      "sushi-merge: teleport to the World 7 town — the Sushi Station label is not in view",
-      "sushi-merge: station opened — attempt 1",
+      "walk back left — the Sushi Station label was on neither side; the character goes back where it stood",
+      "teleport to the World 7 town — the Sushi Station label is not in view",
+      "station opened — attempt 1",
     ]);
   });
 
@@ -1530,7 +1412,7 @@ describe("opening the station", () => {
       menuShut,
     ];
     const { replay, lines, result } = await run(
-      "merge",
+      "open",
       withSave(
         [
           { looks: [stationLook("closed"), noLabel, menuShut], input: ESCAPE },
@@ -1564,81 +1446,8 @@ describe("opening the station", () => {
     ).toEqual([
       {
         level: "error",
-        msg: "sushi-merge: stop — the Sushi Station did not open in 3 attempts (attempt 1: no MAP button; attempt 2: no MAP button; attempt 3: no MAP button)",
+        msg: "stop — the Sushi Station did not open in 3 attempts (attempt 1: no MAP button; attempt 2: no MAP button; attempt 3: no MAP button)",
       },
     ]);
-  });
-});
-
-describe("stops", () => {
-  test("no Save: merge stops with a message before any input", async () => {
-    const { replay, lines, result } = await run(
-      "merge",
-      recording([{ looks: [] }])
-    );
-    await result;
-
-    expect(replay.input).toEqual([]);
-    expect(lines[0]!.level).toBe("error");
-    expect(lines[0]!.msg).toStartWith("sushi-merge: stop — no Save yet");
-  });
-
-  test("the game takes no drag three times in a row: the Run stops", async () => {
-    // Each dropped step is sent once more at once (#244 soak 5): two plans,
-    // four drags the game took no notice of.
-    const b0 = ["5 5 3 3 ."];
-    const untaken = verifyLook(b0, [1, 0], VERIFY, b0, true);
-    const { replay, lines, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
-          { looks: [untaken], input: drag(1, 0) },
-          { looks: [untaken], input: drag(1, 0) },
-          { looks: [untaken], input: drag(1, 0) },
-          { looks: [untaken] },
-        ],
-        { rows: b0, highestTierEver: 5 }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toHaveLength(4);
-    expect(lines.map((l) => l.msg).slice(-3)).toEqual([
-      "sushi-merge: re-plan — step 1 of 2 (merge r0c1 onto r0c0): nothing on the Board changed, the drag was not taken, sent twice",
-      "sushi-merge: stop — the game took none of the last 4 drags",
-      "sushi-merge: ended — 0 Merges and 0 Move/Swaps in 2 plans, 2 re-plans",
-    ]);
-  });
-
-  test("a plan whose first drag the game took starts the count of drops again: two drops, a taken drag, two drops, and the Run goes on (#244 live)", async () => {
-    const b0 = ["5 5 3 3 ."];
-    const b1 = ["6 . 3 3 ."];
-    const b2 = ["6 . 4 . ."];
-    const untaken = verifyLook(b0, [1, 0], VERIFY, b0, true);
-    const untakenB1 = verifyLook(b1, [3, 2], VERIFY, b1, true);
-    const { replay, lines, result } = await run(
-      "merge",
-      withSave(
-        [
-          { looks: [...readyLooks(), boardLook(b0)], input: drag(1, 0) },
-          { looks: [untaken], input: drag(1, 0) },
-          { looks: [untaken], input: drag(1, 0) },
-          { looks: [verifyLook(b0, [1, 0], VERIFY, b1)], input: drag(3, 2) },
-          { looks: [untakenB1], input: drag(3, 2) },
-          { looks: [untakenB1], input: drag(3, 2) },
-          { looks: [verifyLook(b1, [3, 2], VERIFY, b2)] },
-        ],
-        { rows: b0, highestTierEver: 5 }
-      )
-    );
-    await result;
-
-    expect(drags(replay.input)).toHaveLength(6);
-    const msgs = lines.map((l) => l.msg);
-    expect(msgs).not.toContain(
-      "sushi-merge: stop — the game took none of the last 3 drags"
-    );
-    expect(msgs.at(-1)).toStartWith("sushi-merge: done — 2 Merges");
   });
 });

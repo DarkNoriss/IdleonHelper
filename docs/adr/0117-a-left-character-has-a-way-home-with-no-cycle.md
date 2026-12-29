@@ -1,5 +1,7 @@
 # A left character has a way home with no Cycle, and Auto can stop at home
 
+_"Stop after this Cycle" and the one-use modes went with the Sushi Station's Auto (ADR 0119)._
+
 Status: the way home is superseded by ADR 0111. "Stop at home" stands as "stop after this Cycle": how the **Queue** ends the **Auto** is as written here, but its last **Run** sends nothing.
 
 _#753. Extends ADR 0115 (a Sushi **Cycle** brings the character back to its map) and uses its record (ADR 0110)._

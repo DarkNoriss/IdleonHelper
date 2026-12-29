@@ -1,6 +1,6 @@
 /**
  * Holding a Cycle's Bursts for a full Board (#252, #261): the Combo record's
- * worth in the objective, the full-Board Burst Auto forecasts, and the hold,
+ * worth in the objective, the full-Board Burst the Cook Script forecasts, and the hold,
  * one decision with two reasons: the Fill hold with Heat of the East Wind
  * (ADR 0015), the Record hold without it (ADR 0013).
  *
@@ -82,7 +82,7 @@ export type BurstForecast = {
 };
 
 /**
- * One whole Burst as Auto plays it: plans chained the way the Script
+ * One whole Burst as the Cook Script plays it: plans chained the way the Script
  * re-plans inside a Burst (each with the time since its last Merge, its
  * chain wait included), until a plan makes no Merge or the Burst ends. Plan
  * time is not counted, as live.
@@ -141,14 +141,14 @@ export type HoldInputs = {
   readonly board: Board;
   readonly context: SushiContext;
   readonly cookTier: number;
-  /** The best Combo: the Save's `Sushi[4][8]` with Auto's overlay. */
+  /** The best Combo: the Save's `Sushi[4][8]` with the Cook Script's overlay. */
   readonly record: number;
   readonly priority: SushiPriority;
   readonly budget?: Budget;
 };
 
 /**
- * Why Auto holds its Bursts while it Cooks the Board full: `fill` with Heat
+ * Why Cook holds its Bursts while it Cooks the Board full: `fill` with Heat
  * of the East Wind owned (ADR 0015, every Cycle), `record` without it when a
  * full-Board Burst is planned to beat the best Combo (ADR 0013).
  */
@@ -160,7 +160,8 @@ export const holdName = (kind: HoldKind): string =>
 
 export type Hold = {
   readonly kind: HoldKind;
-  /** Auto Cooks and holds its Bursts until the Board is full. */
+  /** Cook Cooks and holds its Bursts until the Board is full or the fuel is
+   *  used up. */
   readonly holding: boolean;
   /** Slots holding a sushi, of the Slots owned, on the Board given. */
   readonly filled: number;
@@ -191,7 +192,7 @@ export const isHeld = (hold: Pick<Hold, "kind"> | null): boolean =>
   hold?.kind === "fill";
 
 /**
- * Whether every Burst of Auto's is under the Fill hold with no Cook rate
+ * Whether every Burst of the Cook Script's is under the Fill hold with no Cook rate
  * budget (#267, ADR 0052): the Cycle stays in the station for fuel, holds one
  * Burst, and fuel stays the Bottleneck. Known before the hold is forecast.
  */
@@ -228,7 +229,7 @@ export const cookBandLeft = (board: Board, cookTier: number): number =>
 
 /** Why the Fill hold holds, in a player's words. */
 export const FILL_HOLD_REASON =
-  "with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain, so the chains reach the high Tiers: Auto Cooks the Board full before every Burst";
+  "with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain, so the chains reach the high Tiers: the Board is Cooked as full as the fuel allows before the Burst";
 
 /**
  * The hold of a Cycle's Bursts: one decision, two reasons.
@@ -237,11 +238,11 @@ export const FILL_HOLD_REASON =
  *   always Cooks and holds its Bursts while a Slot is empty, then plays its
  *   Bursts on the full Board. With Combo Meter the full-Board Burst is still
  *   forecast, for its planned Combo against the record (information only).
- * - **Record hold** (ADR 0013): without the Wind and with Combo Meter, Auto
+ * - **Record hold** (ADR 0013): without the Wind and with Combo Meter, the Cook Script
  *   forecasts a Burst on the Board with every empty Slot cooked full at the
  *   Cook tier. When it beats the record (or the Priority is Combo record,
  *   which always holds), the Cycle holds and plays one Burst for the record
- *   once the Board is full; else Auto Bursts every Cycle.
+ *   once the Board is full; else the Cook Script Bursts every Cycle.
  *
  * Null under Push tier (the highest Tier first: holding would delay new
  * Tiers) and, without the Wind, without Combo Meter.

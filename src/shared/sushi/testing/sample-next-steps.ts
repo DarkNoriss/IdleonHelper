@@ -1,4 +1,4 @@
-// The Sample Save's Station and Auto's next steps on it, shared by the
+// The Sample Save's Station and the Cook Script's next steps on it, shared by the
 // next-steps test files (split so the gate's parallel workers share the
 // planning, ADR 0043). Each run plans a Burst, so a run is planned once per
 // file for every test that asks it with the same edit and settings.
@@ -23,7 +23,7 @@ const unedited: (sushi: Sushi) => void = () => {};
 const runs = new Map<(sushi: Sushi) => void, Map<string, NextSteps>>();
 
 /**
- * Auto's next steps on the Sample Save, `edit` made to its `Sushi`, shared by
+ * The Cook Script's next steps on the Sample Save, `edit` made to its `Sushi`, shared by
  * every test that asks it with the same edit (the same function) and settings.
  */
 export const run = (

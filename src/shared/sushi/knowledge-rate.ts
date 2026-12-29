@@ -44,7 +44,7 @@ export const KNOWLEDGE_RATE_WINDOW_HOURS = 24;
 
 const HOUR_MS = 3_600_000;
 
-/** The Cycle summaries Auto kept (any session) and the time they are read at. */
+/** The Cycle summaries the Cook Script kept (any session) and the time they are read at. */
 export type CycleHistory = {
   readonly summaries: readonly CycleSummary[];
   readonly now: number;
@@ -74,7 +74,7 @@ export type KnowledgeRate = {
 
 /**
  * Creations per hour from the Cycle summaries that ended in the last
- * `windowHours`, or null when the summaries do not reach back that far (Auto
+ * `windowHours`, or null when the summaries do not reach back that far (the Cook Script
  * has not run that long) and the rate falls back to Cooks.
  */
 export const creationsFromSummaries = (
@@ -115,7 +115,7 @@ export const creationsFromCooks = (
     upgradeLevels: [...levels],
   });
   const board = saveBoard(station);
-  // With the Wind, the Cook tier Auto cooks and the Cooks the cap lets it
+  // With the Wind, the Cook tier the Cook Script cooks and the Cooks the cap lets it
   // make an hour (ADR 0015, #262).
   const pick = autoCookTier(model, board);
   const cookTier = pick.tier;

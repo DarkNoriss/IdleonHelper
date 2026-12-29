@@ -1,5 +1,7 @@
 # Auto counts Knowledge and the Combo record at a Bonus horizon, and holds its Burst for a reachable record
 
+_Amended by ADR 0119: what is said here of Auto holds for the Cook Script, but the buying, the Shakers and the wait for a later Cycle are gone._
+
 _Amends ADR 0010. Amended by ADR 0015: with Heat of the East Wind owned, Auto holds for a full Board every Cycle (the Fill hold), and Cooks below the highest affordable Tier; the Record hold below stays for an account without the Wind._
 
 _Amended by ADR 0038: a measurement (a bench, the worth of an Unreached sushi) turns the permanent bonuses into Progress at the station's realized Progress per hour, from the last 24 h of Cycle summaries. The planner keeps `progressPerHour` (fuel x Cook tier worth): at the realized scale its Bursts measured 0.62x by geo-mean._

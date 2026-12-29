@@ -1,5 +1,5 @@
 /**
- * When Auto uses the stacked Shakers (#242, #222): after the Bursts, Salt on
+ * When the Cook Script uses the stacked Shakers (#242, #222): after the Bursts, Salt on
  * a full Board (never inside a Burst: it is one Combo of its own), Pepper on
  * any full Board, then the park, then Saffron (it pays hours of bucks at the
  * parked Board's rate). At most one use of each per Cycle; uses never expire,
@@ -9,7 +9,7 @@
  * much or a week of uses has stacked up.
  *
  * The Record hold (#252) and the Fill hold move Salt and Pepper right before
- * a held full Board's Burst: Auto runs `shakersAfterBursts` there, and not
+ * a held full Board's Burst: the Cook Script runs `shakersAfterBursts` there, and not
  * again after the Bursts. A held Burst leaves Slots empty, so a Fill-hold
  * Cycle never ends on a full Board (#244: Pepper never went). Pepper leaves
  * the Board's Tiers and labels as they are (seen live).
@@ -64,7 +64,7 @@ export type ShakerFuel = {
 export type ShakerInputs = {
   /** The Board after the Bursts (Salt, Pepper) or after the park (Saffron). */
   readonly board: Board;
-  /** Uses left: the panel's counts for Auto, the Save's for the Advisor. */
+  /** Uses left: the panel's counts for the Cook Script, the Save's for the Advisor. */
   readonly uses: Readonly<Record<ShakerKind, number>>;
   readonly owned: Readonly<Record<ShakerKind, boolean>>;
   /** `Sushi[5]`: per Tier, -1 never made, 0 made, 1 Perfecto. */

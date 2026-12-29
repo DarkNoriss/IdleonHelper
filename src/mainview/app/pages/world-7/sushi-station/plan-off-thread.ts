@@ -1,4 +1,4 @@
-// Auto's next steps and the Doubler ranking (#383) for the Advisor, worked
+// the Cook Script's next steps and the Doubler ranking (#383) for the Advisor, worked
 // out off the page's thread (#205): the planner's beam search takes over a
 // second on a full Board. How the worker is started, asked and replaced is
 // `lib/off-thread.ts`; this gives it the Advisor's jobs.
@@ -13,7 +13,7 @@ import {
 } from "./plan-jobs";
 
 export type Planner = {
-  /** Auto's next steps for `input`, each request answered with its own plan. */
+  /** The next steps for `input`, each request answered with its own plan. */
   readonly plan: (input: NextStepsInput) => Promise<NextSteps>;
   /** The Doubler ranking for `input` (ADR 0053). */
   readonly rankDoublers: (input: DoublerInput) => Promise<DoublerRanking>;

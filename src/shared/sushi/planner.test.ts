@@ -128,7 +128,7 @@ describe("plan: a hole in the Wind's path (#244 live pass 4)", () => {
   // The Board of run 5f34bf94's Burst (Frame wind-chain-001): the chains
   // onto r5c1 lift r5c2 to r5c13 and stop at the empty r5c14, short of the
   // ten Tier 36 sushi in row 6. A neighbour Move into the hole only moves it
-  // to r6c0 (what Auto did live); a Move from a run's tail closes it.
+  // to r6c0 (what the Cook Script did live); a Move from a run's tail closes it.
   const live = parseBoard([
     ". 62 61 64 59 . . . . . . . . . .",
     ". . . . . . . . . 38 37 36 35 . .",

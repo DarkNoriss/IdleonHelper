@@ -1,8 +1,8 @@
-// Auto's next steps on the Sample Save: the Record hold and the Fill hold.
+// the Cook Script's next steps on the Sample Save: the Record hold and the Fill hold.
 // Split from next-steps.test.ts (ADR 0043).
 import { describe, expect, it } from "bun:test";
 import type { SushiSettings } from "@/types/scripts";
-import { nextSteps, stepLine } from "./next-steps";
+import { nextSteps } from "./next-steps";
 import { fuelCost } from "./optimizer";
 import {
   kinds,
@@ -41,18 +41,16 @@ const nearlyFull = (sushi: Sushi) => {
 };
 
 describe("nextSteps: the Record hold (#252)", () => {
-  it("holds the Burst while fuel leaves Slots empty: 6 Cooks fill 45 of 100 Slots", () => {
+  it("no record Burst while fuel leaves Slots empty (6 Cooks fill 45 of 100): the Merges are made on the Board as it is", () => {
     const steps = run({}, comboMeter(692)).steps;
     const burst = step(steps, "burst")!;
-    expect(burst.decision).toMatch(
-      /^Record hold: 45 of 100 Slots, planned \d+ vs best 692$/
-    );
+    expect(burst.decision).toMatch(/^Burst of \d+ Merges$/);
     expect(step(steps, "cook")!.decision).toBe(
       "Cook Tier 36 into 6 empty Slots"
     );
   });
 
-  it("takes Auto's own record over the Save's", () => {
+  it("takes Cook's own record over the Save's", () => {
     const burst = step(
       nextSteps({
         station: station(comboMeter(692)),
@@ -102,7 +100,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
     expect(tier.reason).toContain("Heat of the East Wind");
     expect(tier.reason).toContain(
-      "Auto Cooks 4 Tiers lower, as low as stays within the Cook rate budget of 120 Cooks an hour (106 at Tier 32)"
+      "the Cook tier is 4 Tiers lower, as low as stays within the Cook rate budget of 120 Cooks an hour (106 at Tier 32)"
     );
     expect(tier.reason).toEndWith("; the fuel bar shows Tier 4");
     expect(step(steps, "cook")!.decision).toBe(
@@ -110,7 +108,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
   });
 
-  it("says the fuel bar Auto last saw, not the Save's, when it is given (#264)", () => {
+  it("says the fuel bar Cook last saw, not the Save's, when it is given (#264)", () => {
     const { steps } = nextSteps({
       station: station(),
       cookTierOnBar: 32,
@@ -151,23 +149,19 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
   });
 
-  it("names the Arrangement Auto Swaps the full Board into before the held Burst (#272, ADR 0018)", () => {
-    // Which Arrangement wins is the pick's own test (arrange.test.ts); the
-    // Advisor names it, with its forecast against as it is and its Swaps.
+  it("says that the Board is sorted by Tier going down before the held Burst (#272, ADR 0119)", () => {
     const burst = step(run().steps, "burst")!;
     expect(burst.reason).toMatch(
-      /; arranged first — (descending|sawtooth): forecast Burst \+\S+ Progress, \d+ Merges, against \+\S+ Progress, \d+ Merges as it is; \d+ Swaps$/
+      /; sorted first — descending: forecast Burst \+\S+ Progress, \d+ Merges, against \+\S+ Progress, \d+ Merges as it is; \d+ Swaps$/
     );
   });
 
-  it("fuel for 10 Cooks: the Fill hold holds the Burst, and the next Cycle comes at 90% of the cap", () => {
+  it("fuel for 10 Cooks: the Burst is played on the Board as it is (ADR 0119)", () => {
     // Fires left green and no Shake N' Bake fuel: the Save's fuel generation alone.
-    const { steps, nextCycleMinutes } = run(
+    const { steps } = run(
       {
         ...LIMITED,
-        letAutoBuyUpgrades: false,
         letAutoSetFires: false,
-        letAutoUseShakers: false,
       },
       (sushi) => {
         sushi[4]![0] = 10.5 * fuelCost(32);
@@ -177,31 +171,10 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
       "Cook Tier 32 into 10 empty Slots"
     );
     const burst = step(steps, "burst")!;
-    expect(burst.decision).toBe("Fill hold: 49 of 100 Slots");
-    expect(burst.reason).toContain("Heat of the East Wind");
-    expect(burst.reason).toEndWith(
-      "; the fuel fills 10 Slots this Cycle, so no Burst until the Board is full"
-    );
-    // 51 Slots left take more fuel than the cap holds: the cap's share wakes it.
-    // 0.9 x 4.11e10 less the half Cook left, at the Save's 1.45e11 an hour.
-    expect(stepLine(step(steps, "sleep")!)).toBe(
-      "sleep 16 min — the next useful action: fuel at 90% of the cap in 15 min, before it covers the 51 empty Slots: the Fill hold Cooks as the fuel comes, so none of it is wasted at the cap"
-    );
-    expect(nextCycleMinutes).toBe(16);
-  });
-
-  it("with Combo Meter the Fill hold still holds, the planned Combo against the record as information", () => {
-    const burst = step(
-      run({ ...LIMITED, letAutoBuyUpgrades: false }, (sushi) => {
-        sushi[2]![39] = 1;
-        sushi[4]![8] = 1_000_000_000;
-        sushi[4]![0] = 10.5 * fuelCost(32);
-      }).steps,
-      "burst"
-    )!;
     expect(burst.decision).toMatch(
-      /^Fill hold: 49 of 100 Slots, planned \d+ vs best 1000000000$/
+      /^Burst on the Board with 51 empty Slots: \d+ Merges$/
     );
+    expect(burst.reason).toContain("Heat of the East Wind");
   });
 
   it("Push tier Bursts every Cycle as before, at the Wind's Cook tier", () => {

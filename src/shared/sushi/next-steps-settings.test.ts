@@ -1,4 +1,4 @@
-// Auto's next steps on the Sample Save under each setting, the next upgrade
+// the Cook Script's next steps on the Sample Save under each setting, the next upgrade
 // and the Must-have list. Split from next-steps.test.ts (ADR 0043).
 import { describe, expect, it } from "bun:test";
 import type { CycleSummary } from "./cycle-summary";
@@ -27,19 +27,13 @@ describe("nextSteps on the Sample Save: the settings", () => {
     );
   });
 
-  it("with 'Let Auto buy upgrades' off, greys the buy step as 'you do this'", () => {
-    expect(
-      step(run({ letAutoBuyUpgrades: false }).steps, "buy")!.youDoThis
-    ).toBe(true);
-  });
-
   it("refuses Combo record without Combo Meter", () => {
     const burst = step(run({ priority: "combo-record" }).steps, "burst")!;
     expect(burst.decision).toBe("no Burst: Combo record refused");
     expect(burst.reason).toContain("Combo Meter is not owned");
   });
 
-  it("sets the Fires by the Fire rule (orange outside the green set while fuel is next) and greys it with 'Let Auto set Fires' off", () => {
+  it("sets the Fires by the Fire rule (orange outside the green set while fuel is next) and greys it with 'Let the script set Fires' off", () => {
     const on = run();
     const fires = step(on.steps, "fires")!;
     expect(fires.decision).toMatch(/^set \d+ Fires?$/);
@@ -50,10 +44,11 @@ describe("nextSteps on the Sample Save: the settings", () => {
     ).toBe(true);
   });
 
-  it("greys the Shakers with 'Let Auto use Shakers' off", () => {
-    const off = run({ letAutoUseShakers: false }).steps;
-    expect(step(off, "shakers")!.youDoThis).toBe(true);
-    expect(step(off, "saffron")!.youDoThis).toBe(true);
+  it("greys the Shakers: no Script uses one (ADR 0119)", () => {
+    const { steps } = run();
+    for (const kind of ["shakers", "saffron"] as const) {
+      expect(step(steps, kind)!.youDoThis).toBe(true);
+    }
   });
 });
 
@@ -167,12 +162,10 @@ describe("nextUpgrade and the Must-have list", () => {
 });
 
 describe("nextSteps: no Cook rate budget (#267)", () => {
-  it("fuel for 10 Cooks, the next Cook's fuel every few seconds: the Cycle stays for the fuel and Cooks all 61 Slots, then Bursts on the full Board", () => {
+  it("fuel for 10 Cooks, the next Cook's fuel every few seconds: Cook stays for the fuel and Cooks all 61 Slots, then Bursts on the full Board", () => {
     const { steps } = run(
       {
-        letAutoBuyUpgrades: false,
         letAutoSetFires: false,
-        letAutoUseShakers: false,
       },
       (sushi) => {
         sushi[4]![0] = 10.5 * fuelCost(30);
@@ -185,7 +178,7 @@ describe("nextSteps: no Cook rate budget (#267)", () => {
     expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
     // Tier 30 costs 4.08e8 and the Save makes 1.45e11 an hour: 10 s a Cook.
     expect(step(steps, "cook")!.reason).toContain(
-      "the fuel for each more Cook comes in 10 s, so the Cycle stays in the station and Cooks as it comes"
+      "the fuel for each more Cook comes in 10 s, so Cook stays in the station and Cooks as it comes"
     );
   });
 });

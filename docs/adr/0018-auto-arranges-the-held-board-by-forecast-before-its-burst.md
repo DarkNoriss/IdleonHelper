@@ -1,5 +1,7 @@
 # Auto arranges the held full Board by forecast before its Burst
 
+_The pick by forecast is superseded by ADR 0119: the Board is always sorted descending. How the Swaps are made stands._
+
 _Amends ADR 0015 (the Fill hold's Burst). ADR 0010's Parked layout is unchanged: it is still where the sushi sit between Bursts._
 
 Under a **Fill hold**, once the **Board** is full and right before its first **Burst** (after Salt, when Salt is used), **Auto** chooses an **Arrangement** by forecast:

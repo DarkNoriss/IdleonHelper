@@ -1,10 +1,10 @@
-// The fuel Auto counts through a Cycle (#257). Counted from the Cycle's start
+// The fuel the Cook Script counts through a Cycle (#257). Counted from the Cycle's start
 // alone, with only the Fill hold's waits credited, it missed the time each
 // Cook's click and read, the Bursts and the park took: the count trailed the
 // fuel on screen more every Cycle, and the Cooks came slower than the fuel.
 // The clock counts the generation over all the time since its anchor.
 //
-// The game's generation trails the Save formulas' while Auto works the
+// The game's generation trails the Save formulas' while the Cook Script works the
 // window (#293: about 1 % in a fill, likely the frames a capture stalls past
 // the game's 200 ms clamp). Carried from Cook to Cook, that drift passed any
 // fixed margin in a long fill. So the clock runs at a pace, the share of the

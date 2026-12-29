@@ -82,7 +82,7 @@ const Grid = ({
 
 type SushiBoardProps = {
   now: Board;
-  /** Null while Auto's next steps are still being planned. */
+  /** Null while the next steps are still being planned. */
   parked: Board | null;
   changed: readonly number[];
 };
@@ -112,7 +112,7 @@ export const SushiBoard = ({ now, parked, changed }: SushiBoardProps) => {
         <span className="text-text-muted">
           {show === "now"
             ? "from the Save"
-            : "after Auto's next steps: Slot moves, Fires, Burst and park"}
+            : "after the next steps: Slot moves, Fires, Burst and park"}
         </span>
       </div>
       <Grid

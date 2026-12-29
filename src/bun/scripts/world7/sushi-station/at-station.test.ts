@@ -1,4 +1,4 @@
-// A Cycle's way to the World 7 town (#740, ADR 0111): the world map and AUTO are the Research sim's, the station is a Recording.
+// The way of a Sushi Run to the World 7 town (ADR 0111, 0118): the world map and AUTO are the Research sim's, the station is a Recording.
 
 import {
   afterAll,
@@ -33,21 +33,15 @@ import { UnfinishedGameStands } from "../../_shared/unfinished-game";
 import type { ExitCleanup } from "../../define-script";
 import { GAME_MENU } from "../../game-nav/world-map";
 import { createSim, type SimOptions } from "../research/testing/game-sim";
+import { type AtStationDeps, atStation } from "./at-station";
 import {
-  type AutoRun,
   COOK_BUTTON,
   COOK_WAIT_MS,
-  createAutoMemory,
-  runAutoCycle,
-} from "./auto";
-import { createFrozenState } from "./frozen";
+  type CookRun,
+  createCookMemory,
+  runCookRound,
+} from "./cook";
 import { CLOSE_TRIES, closeStation, GLOVE } from "./station";
-import {
-  type ManualMode,
-  type ModeRun,
-  runSushiMode,
-  VERIFY_TIMEOUT_MS,
-} from "./sushi-modes";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
   boardLook,
@@ -65,7 +59,6 @@ import {
   tabLook,
   verifyLook,
 } from "./testing/sushi-recording";
-import { createCycleTrip, type CycleTripDeps } from "./trip";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-trip-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -74,25 +67,25 @@ const START = 251;
 const TOWN = 300;
 const CHARACTER = 2;
 
-const cook = {
+const cookClick = {
   op: "click",
   point: COOK_BUTTON,
   options: SUSHI_CLICK_OPTIONS,
 } as const;
-const gloveClick = { ...cook, point: GLOVE };
+const gloveClick = { ...cookClick, point: GLOVE };
 
 const B0 = ["5 . ."];
-/** A Cycle with one Cook that shows nothing, which runs to its sleep. */
+/** A Cook Run with one Cook that shows nothing. */
 const DONE: RecordingStep[] = [
   {
     looks: [...readyLooks(), boardLook(B0), fuelBarLook(4), firesLook()],
-    input: cook,
+    input: cookClick,
   },
   {
     looks: [verifyLook(B0, [1], COOK_WAIT_MS, B0, true), gloveLook("off")],
   },
 ];
-/** MOVE mode does not go off: a stop that the Cycle names "MOVE". */
+/** MOVE mode does not go off. */
 const MOVE_STAYS_ON: RecordingStep[] = [
   {
     looks: [
@@ -118,7 +111,7 @@ const SPEC: SaveSpec = {
 const setUp = (
   given: Partial<SimOptions> & {
     whereabouts?: Partial<Whereabouts>;
-    trip?: Partial<CycleTripDeps>;
+    trip?: Partial<AtStationDeps>;
   } = {}
 ) => {
   const sim = createSim(
@@ -126,13 +119,19 @@ const setUp = (
     ({ map }) => ({ data: { map } }) as unknown as RawJson
   );
   const { deps, state, logs } = sim;
-  const tripDeps: CycleTripDeps = {
+  const cleanups = new Set<ExitCleanup>();
+  const tripDeps: AtStationDeps = {
     game: deps.game,
     save: deps.save,
     log: deps.log,
     wait: deps.wait,
     now: deps.now,
     clearScreen: deps.clearScreen,
+    onExit: (cleanup) => {
+      cleanups.add(cleanup);
+      return () => cleanups.delete(cleanup);
+    },
+    noGameStands: async () => {},
     savedOf: ({ save }) => ({
       character: CHARACTER,
       whereabouts: {
@@ -153,63 +152,41 @@ const setUp = (
     hasNewSave: async () => true,
     ...given.trip,
   };
-  const trip = createCycleTrip(tripDeps);
-  const frozen = createFrozenState();
-  const cleanups = new Set<ExitCleanup>();
-  /** One Cycle; what the station shows, and what else is given to Auto. */
-  const cycle = async (
+  /** One Cook Run; what the station shows, and what else the way is given. */
+  const cook = (
     steps: RecordingStep[],
-    extra: Partial<AutoRun> = {},
-    spec: SaveSpec = SPEC
-  ) => {
-    const token = createCancellationToken();
-    const replay = createReplayGame(recording(steps, [saveRead(dir, spec)]), {
-      token,
-    });
-    const result = runAutoCycle({
-      game: replay.game,
-      save: bindSave(replay.save, token),
-      token,
-      settings: { letAutoBuyUpgrades: false, letAutoSetFires: false },
-      overlay: createUpgradeOverlay(),
-      memory: createAutoMemory(),
-      frozen,
-      log: deps.log,
-      now: () => 5_000,
-      trip,
-      onExit: (cleanup) => {
-        cleanups.add(cleanup);
-        return () => cleanups.delete(cleanup);
-      },
-      ...extra,
-    });
-    return { replay, result };
-  };
-  /** One Run of a one-use mode; with no `spec` there is no Save. */
-  const mode = (
-    name: ManualMode,
-    steps: RecordingStep[],
-    spec: SaveSpec | null,
-    extra: Partial<ModeRun> = {},
+    trip: Partial<AtStationDeps> = {},
+    spec: SaveSpec = SPEC,
     /** What it plays on, instead of the Replay. */
     gameOf: (replay: { game: Game; input: RecordedInput[] }) => Game = ({
       game,
     }) => game
   ) => {
     const token = createCancellationToken();
-    const replay = createReplayGame(
-      recording(steps, spec === null ? [] : [saveRead(dir, spec)]),
-      { token }
-    );
-    const result = runSushiMode({
-      game: gameOf(replay),
-      save: bindSave(spec === null ? noSave : replay.save, token),
+    const replay = createReplayGame(recording(steps, [saveRead(dir, spec)]), {
       token,
-      mode: name,
-      log: deps.log,
-      now: () => 5_000,
-      trip,
-      ...extra,
+    });
+    // One game for the way and the station, as in the app: the exit cleanups
+    // are given the way's.
+    let isAtStation = false;
+    const game = new Proxy(deps.game, {
+      get: (way, key) =>
+        Reflect.get(isAtStation ? replay.game : way, key) as unknown,
+    });
+    const result = atStation({ ...tripDeps, game, ...trip }, async (onExit) => {
+      isAtStation = true;
+      const run: CookRun = {
+        game: gameOf(replay),
+        save: bindSave(replay.save, token),
+        token,
+        settings: { letAutoSetFires: false },
+        overlay: createUpgradeOverlay(),
+        memory: createCookMemory(),
+        log: deps.log,
+        now: () => 5_000,
+        onExit,
+      };
+      await runCookRound(run);
     });
     return { replay, result };
   };
@@ -217,19 +194,13 @@ const setUp = (
     ...sim,
     state,
     logs,
-    trip,
-    cycle,
-    mode,
-    frozen,
+    cook,
     cleanups,
   };
 };
 
-const summaries = (logs: readonly string[]): string[] =>
-  logs.filter((line) => /sushi-auto: Cycle (done|failed|frozen) in/.test(line));
-
 /** Fails in the town: the first ask is before the trip. */
-const failingWith = (error: Error): Partial<AutoRun> => {
+const failingWith = (error: Error): Partial<AtStationDeps> => {
   let asked = 0;
   return {
     noGameStands: () =>
@@ -237,58 +208,58 @@ const failingWith = (error: Error): Partial<AutoRun> => {
   };
 };
 
-describe("a Cycle that runs to its sleep", () => {
+describe("a Run that plays to its end", () => {
   test.each(["on", "off"] as const)(
     "is played in the town with AUTO off, whatever it was (%s), and the character stays there",
     async (auto) => {
       const run = setUp({ auto });
       const seen: unknown[] = [];
-      const { result, replay } = await run.cycle(DONE, {
+      const { result, replay } = run.cook(DONE, {
         noGameStands: async () => {
           seen.push({ map: run.state.map, auto: run.state.auto });
         },
       });
-      const { summary, work } = await result;
+      await result;
       expect(seen).toEqual([
         { map: START, auto },
         { map: TOWN, auto: "off" },
       ]);
-      expect(replay.input).toEqual([cook]);
-      expect(summary.result).toBe("done");
-      expect(work).toEqual({ kind: "done" });
+      expect(replay.input).toEqual([cookClick]);
       expect(run.state).toMatchObject({
         map: TOWN,
         auto: "off",
         teleportedTo: [TOWN],
       });
-      expect(summaries(run.logs)).toHaveLength(1);
-      expect(run.logs.at(-1)).toBe(summaries(run.logs)[0]!);
+      expect(
+        run.logs.filter((line) => line.includes("sushi-cook: done in"))
+      ).toHaveLength(1);
     }
   );
 
   test("sends no TELEPORT when the character is in the town already", async () => {
     const run = setUp({ map: TOWN });
-    const { result } = await run.cycle(DONE);
-    expect((await result).summary.result).toBe("done");
+    await run.cook(DONE).result;
     expect(run.state).toMatchObject({
       map: TOWN,
       auto: "off",
       teleportedTo: [],
     });
   });
+
+  test("an old Save does not stop it: the world map tells", async () => {
+    const run = setUp();
+    run.saveSays({ map: 253 });
+    await run.cook(DONE).result;
+    expect(run.state.map).toBe(TOWN);
+  });
 });
 
-describe("a Cycle that fails", () => {
+describe("a Run that fails", () => {
   test("in the station says why in the step's own words, and the character stays", async () => {
     const run = setUp();
-    const { result } = await run.cycle(MOVE_STAYS_ON);
-    const { summary, work } = await result;
-    expect(summary.result).toBe("failed");
-    expect(work).toEqual({ kind: "failed", why: MOVE_WHY, mayTryAgain: true });
+    await expect(run.cook(MOVE_STAYS_ON).result).rejects.toThrow(MOVE_WHY);
     expect(run.state).toMatchObject({ map: TOWN, auto: "off" });
-    expect(run.logs).toContain(`error: ${MOVE_WHY}`);
-    expect(run.logs).not.toContain("error: MOVE");
-    expect(summaries(run.logs)).toHaveLength(1);
+    expect(run.logs.join("\n")).toContain(MOVE_WHY);
   });
 
   test("turns MOVE mode off in the station, before it is closed", async () => {
@@ -306,12 +277,13 @@ describe("a Cycle that fails", () => {
       { looks: [gloveLook("on")], input: gloveClick },
       { looks: [gloveLook("off")] },
     ];
-    const { result, replay } = await run.cycle(
+    const { result, replay } = run.cook(
       steps,
       {},
       { ...SPEC, rows: board, upgrades: { 43: 1, 42: 1 } }
     );
-    expect((await result).summary.result).toBe("failed");
+    // The Recording ends after the drag: the Run fails there.
+    await expect(result).rejects.toThrow();
     expect(replay.input.map(({ op }) => op)).toEqual([
       "click",
       "drag",
@@ -327,7 +299,7 @@ describe("a Cycle that fails", () => {
   });
 });
 
-describe("a Cycle that ends where it is", () => {
+describe("a Run that ends where it is", () => {
   const isLeftInTown = (run: ReturnType<typeof setUp>): void => {
     expect(run.state).toMatchObject({
       map: TOWN,
@@ -339,20 +311,14 @@ describe("a Cycle that ends where it is", () => {
     );
   };
 
-  test("Frozen Frames send no input, and the next Cycle plays on from there", async () => {
+  test("Frozen Frames send no input, and the next Run plays on from there", async () => {
     const run = setUp();
-    const { result } = await run.cycle(
-      [],
-      failingWith(new FrozenFrames("nothing moves"))
-    );
-    const { summary } = await result;
-    expect(summary.result).toBe("frozen");
-    expect(summaries(run.logs)).toHaveLength(1);
-    expect(run.frozen.waitMinutes).toBe(1);
+    const frozen = run.cook([], failingWith(new FrozenFrames("nothing moves")));
+    await expect(frozen.result).rejects.toBeInstanceOf(FrozenFrames);
+    expect(frozen.replay.input).toEqual([]);
     isLeftInTown(run);
 
-    const next = await run.cycle(DONE);
-    expect((await next.result).summary.result).toBe("done");
+    await run.cook(DONE).result;
     expect(run.state).toMatchObject({
       map: TOWN,
       auto: "off",
@@ -362,64 +328,40 @@ describe("a Cycle that ends where it is", () => {
 
   test("an unfinished Minehead game that came during the trip", async () => {
     const run = setUp();
-    const { result } = await run.cycle(
+    const { result, replay } = run.cook(
       [],
       failingWith(new UnfinishedGameStands(true))
     );
-    expect((await result).summary.result).toBe("failed");
+    await expect(result).rejects.toBeInstanceOf(UnfinishedGameStands);
+    expect(replay.input).toEqual([]);
     isLeftInTown(run);
   });
 
-  test.each([
-    new OperationCancelledError(),
-    new GameError("cancelled", "the Run was cancelled"),
-  ])("a stop: %s", async (error) => {
+  test("a stop in the middle of the work: no more input", async () => {
     const run = setUp();
-    const { result } = await run.cycle([], failingWith(error));
+    const { result, replay } = run.cook(DONE, {}, SPEC, ({ game, input }) => ({
+      ...game,
+      readSlots: async (...request) => {
+        if (input.length > 0) {
+          throw new GameError("cancelled", "the Run was cancelled");
+        }
+        return game.readSlots(...request);
+      },
+    }));
     await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
-    expect(summaries(run.logs)).toEqual([]);
+    expect(replay.input).toEqual([cookClick]);
     isLeftInTown(run);
   });
 });
 
 describe("no trip", () => {
-  test("while an unfinished Minehead game stands: no input at all", async () => {
-    const run = setUp();
-    const { result, replay } = await run.cycle([], {
-      noGameStands: () => Promise.reject(new UnfinishedGameStands(true)),
-    });
-    const { summary, work } = await result;
-    expect(summary.result).toBe("failed");
-    expect(work).toMatchObject({
-      why: expect.stringContaining("an unfinished Minehead game stands"),
-    });
-    expect(run.input()).toEqual([]);
-    expect(replay.input).toEqual([]);
-    expect(run.state).toMatchObject({
-      map: START,
-      auto: "on",
-      teleportedTo: [],
-    });
-  });
-
   const nothingDone = async (
     run: ReturnType<typeof setUp>,
-    why: string
+    why: string,
+    trip: Partial<AtStationDeps> = {}
   ): Promise<void> => {
-    let asked = 0;
-    const { result, replay } = await run.cycle([], {
-      noGameStands: async () => {
-        asked++;
-      },
-    });
-    const { summary, work } = await result;
-    expect(summary.result).toBe("failed");
-    expect(work).toMatchObject({
-      kind: "failed",
-      why: expect.stringContaining(why),
-    });
-    // Only before the trip, not in the station.
-    expect(asked).toBe(1);
+    const { result, replay } = run.cook([], trip);
+    await expect(result).rejects.toThrow(why);
     expect(replay.input).toEqual([]);
     expect(run.state).toMatchObject({
       map: START,
@@ -428,42 +370,42 @@ describe("no trip", () => {
     });
   };
 
+  test("while an unfinished Minehead game stands: no input at all", async () => {
+    const run = setUp();
+    await nothingDone(run, "an unfinished Minehead game stands", {
+      noGameStands: () => Promise.reject(new UnfinishedGameStands(true)),
+    });
+    expect(run.input()).toEqual([]);
+  });
+
   test("while a teleport would kill the character", () =>
     nothingDone(
       setUp({ whereabouts: { carriesTeleportBane: true } }),
       NO_TRIP_TEXT["teleport-bane"]
     ));
 
-  test("an old Save does not stop it: the world map tells", async () => {
-    const run = setUp();
-    run.saveSays({ map: 253 });
-    const { result } = await run.cycle(DONE);
-    expect((await result).summary.result).toBe("done");
-    expect(run.state.map).toBe(TOWN);
-  });
-
   test("while the game menu does not close: no TELEPORT", async () => {
-    const run = setUp({ trip: { clearScreen: async () => false } });
+    const run = setUp();
     await nothingDone(
       run,
-      "the character does not leave its map: the game menu is still open"
+      "the character does not leave its map: the game menu is still open",
+      { clearScreen: async () => false }
     );
     expect(run.input()).toEqual([]);
   });
 
   test("before a Save of the restarted game", async () => {
-    const run = setUp({ trip: { hasNewSave: async () => false } });
-    await nothingDone(run, "no Save came since the game is back");
+    const run = setUp();
+    await nothingDone(run, "no Save came since the game is back", {
+      hasNewSave: async () => false,
+    });
     expect(run.input()).toEqual([]);
   });
 
-  test("without a Save of the station", async () => {
+  test("with no Save at all, as nothing says whether a TELEPORT is safe", async () => {
     const run = setUp();
-    const { result } = await run.cycle([], {
-      save: { latest: () => null, waitForNewer: async () => null },
-    });
-    expect((await result).work).toMatchObject({
-      why: expect.stringContaining("no Save yet"),
+    await nothingDone(run, "there is no Save yet", {
+      save: bindSave(noSave, createCancellationToken()),
     });
     expect(run.input()).toEqual([]);
   });
@@ -537,78 +479,5 @@ describe("closeStation", () => {
     };
     expect(await closeStation(game, token, () => {})).toBe(false);
     expect(replay.input.map(({ op }) => op)).toEqual(["key", "key", "key"]);
-  });
-});
-
-describe("a one-use mode", () => {
-  const PAIR = ["5 5 ."];
-  const drag = {
-    op: "drag",
-    start: slotPoint(1),
-    end: slotPoint(0),
-  } as const;
-  const MERGE: RecordingStep[] = [
-    { looks: [...readyLooks(), boardLook(PAIR)], input: drag },
-    { looks: [verifyLook(PAIR, [1, 0], VERIFY_TIMEOUT_MS, ["6 . ."])] },
-  ];
-  const PAIR_SPEC: SaveSpec = { rows: PAIR, highestTierEver: 5 };
-
-  test("plays in the town, and the character stays there", async () => {
-    const run = setUp();
-    const seen: unknown[] = [];
-    const { result, replay } = run.mode("merge", MERGE, PAIR_SPEC, {
-      log: () => {
-        const { map, auto } = run.state;
-        seen.push({ map, auto });
-      },
-    });
-    await result;
-    expect(replay.input).toEqual([expect.objectContaining(drag)]);
-    expect(seen[0]).toMatchObject({
-      map: TOWN,
-      auto: "off",
-    });
-    expect(run.state).toMatchObject({
-      map: TOWN,
-      auto: "off",
-      teleportedTo: [TOWN],
-    });
-  });
-
-  test("sends no more after a stop in the middle of its work", async () => {
-    const run = setUp();
-    const { result, replay } = run.mode(
-      "merge",
-      MERGE,
-      PAIR_SPEC,
-      {},
-      ({ game, input }) => ({
-        ...game,
-        readSlots: async (...request) => {
-          if (input.length > 0) {
-            throw new GameError("cancelled", "the Run was cancelled");
-          }
-          return game.readSlots(...request);
-        },
-      })
-    );
-    await expect(result).rejects.toBeInstanceOf(OperationCancelledError);
-    expect(replay.input).toEqual([expect.objectContaining(drag)]);
-    expect(run.state).toMatchObject({
-      map: TOWN,
-      auto: "off",
-      teleportedTo: [TOWN],
-    });
-    expect(run.logs.at(-1)).toContain("stopped with the character on");
-  });
-
-  test("park with no Save makes no trip, as nothing says whether a TELEPORT is safe", async () => {
-    const run = setUp({
-      trip: { save: bindSave(noSave, createCancellationToken()) },
-    });
-    const { result, replay } = run.mode("park", [], null);
-    await expect(result).rejects.toThrow("there is no Save yet");
-    expect(run.input()).toEqual([]);
-    expect(replay.input).toEqual([]);
   });
 });

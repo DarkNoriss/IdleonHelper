@@ -1,5 +1,5 @@
 /**
- * The Consolidation (#275, ADR 0019): right after a held Burst, Auto Merges
+ * The Consolidation (#275, ADR 0019): right after a held Burst, the Cook Script Merges
  * every pair of Stranded sushi (above the Tier limit, below the Top Tier),
  * lowest Tier first, its two leftmost sushi (the right one onto the left
  * one), searching again after each Merge: a new highest Tier raises the

@@ -1,19 +1,18 @@
 /**
- * Auto's next steps (#240): one pure function turns a Board (from the Save or
- * a read), the Save's station, the settings and the formulas into the steps
- * of a Cycle in order (buy, Slot layout, Fires, Cook tier, Cook or wait for
- * fuel, Burst, Shakers, park, sleep), each with its reason. Auto logs these
- * strings (`stepLine`); the Advisor renders them. A step a setting turns off
- * carries `youDoThis`.
+ * What to do next in the Sushi Station (#240): one pure function turns the
+ * Save's Board and station, the settings and the formulas into steps in order,
+ * each with its reason, for the Advisor to show. The Upgrade Script does the
+ * buy step, the Cook Script the ones from the Slot layout to the Knowledge tab
+ * (ADR 0119). The Shaker steps, and a step a setting turns off, carry
+ * `youDoThis`. Neither Script goes by this: each plans by what it reads.
  *
  * The Knowledge tab (#251) comes after the park when a level is pending.
- * The hold shows in the Burst step: the Fill hold with Heat of the East Wind
- * (#261, ADR 0015: "Fill hold: N of M Slots", then "Burst on the full
- * Board"), the Record hold without it (#252: "Record hold: N of M Slots",
- * "Burst for a Combo record"); the Shakers step goes before a held Burst.
- * A Fill hold's held Burst is followed by the Consolidation (#275, ADR 0019).
- * The Cook tier with the Wind is `c* - k` within the Cook rate budget.
- * #241 reads `nextCycleMinutes` for the Queue.
+ * With Heat of the East Wind the Burst step is the held Burst (#261, ADR
+ * 0015), on the Board as full as the fuel makes it, followed by the
+ * Consolidation (#275, ADR 0019); without it, a Record hold (#252) shows as
+ * "Burst for a Combo record" when the fuel fills the Board. The Shakers step
+ * goes before a held Burst. The Cook tier with the Wind is `c* - k` within the
+ * Cook rate budget.
  *
  * @see docs/game-data/sushi-station.md
  */
@@ -24,7 +23,6 @@ import {
 } from "@/parsers/sushi-station-formulas";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
-import { CLOUD_WRITE_INTERVAL_MS } from "../save-lag";
 import { arrangementText, pickArrangement } from "./arrange";
 import {
   type Board,
@@ -35,7 +33,6 @@ import {
   TOP_TIER,
 } from "./board";
 import { consolidation } from "./consolidation";
-import type { CycleSummary } from "./cycle-summary";
 import {
   burstHold,
   fillHoldOnly,
@@ -44,7 +41,6 @@ import {
   COMBO_RECORD_STAT,
   comboRecordTerm,
   cookedFull,
-  holdName,
   isHeld,
 } from "./hold";
 import {
@@ -72,8 +68,6 @@ import {
   fireRule,
   fuelCost,
   fuelGen,
-  HOLD_WAKE_CAP_SHARE,
-  NEXT_CYCLE_MAX_MINUTES,
   NEXT_CYCLE_MIN_MINUTES,
   objectiveFor,
   parkedLayout,
@@ -87,7 +81,6 @@ import {
   type ShakerInputs,
   type ShakerUse,
   saffronAfterPark,
-  shakerFuel,
   shakerFuelOf,
   shakerName,
   shakersAfterBursts,
@@ -110,7 +103,6 @@ import {
   type ShopDecision,
   type ShopOptions,
   metricsOf,
-  savedBestCombo,
   shopFromSave,
   type UpgradePick,
   upgradeNameOn,
@@ -128,33 +120,29 @@ export type NextStepKind =
   | "shakers"
   | "park"
   | "saffron"
-  | "knowledge"
-  | "sleep";
+  | "knowledge";
 
 /**
  * Where an answer comes from: `save` from the Save alone; `board read` means
- * Auto refreshes it from the screen at run time (the Advisor shows it as of
+ * a Script refreshes it from the screen at run time (the Advisor shows it as of
  * the Save's age).
  */
 export type AnswerSource = "save" | "board read";
 
 export type NextStep = {
   readonly kind: NextStepKind;
-  /** What Auto does, e.g. "Cook Tier 36 into 6 empty Slots". */
+  /** What to do, e.g. "Cook Tier 36 into 6 empty Slots". */
   readonly decision: string;
-  /** Why, in the words of Auto's log (the Advisor puts "because" before it). */
+  /** Why (the Advisor puts "because" before it). */
   readonly reason: string;
-  /** A setting turns this step off: the player does it. */
+  /** No Script does it, or a setting turns it off: the player does. */
   readonly youDoThis: boolean;
   readonly sources: readonly AnswerSource[];
 };
 
-/** A step as Auto's one log line per decision says it (after `sushi-auto: `). */
+/** A step as one log line. */
 export const stepLine = (step: NextStep): string =>
   `${step.decision} — ${step.reason}`;
-
-// The Cycle timing lives with the Cook tier pick, which counts held Cycles (#262).
-export { HOLD_WAKE_CAP_SHARE, NEXT_CYCLE_MAX_MINUTES, NEXT_CYCLE_MIN_MINUTES };
 
 export type NextStepsInput = {
   readonly station: SushiStationData;
@@ -162,29 +150,27 @@ export type NextStepsInput = {
   readonly board?: Board;
   /** Fuel: from the screen, else the Save's. */
   readonly fuel?: number;
-  /** Upgrade levels by id with Auto's confirmed purchases laid over; else the Save's. */
+  /** Upgrade levels by id; else the Save's. */
   readonly levels?: readonly number[];
   readonly settings?: SushiSettings;
   readonly budget?: Budget;
-  /** Auto's recent Cycle summaries: the Knowledge rate's Creations (#253); else from Cooks. */
+  /** What recent Cook Runs did: the Knowledge rate's Creations (#253); else from Cooks. */
   readonly cycles?: CycleHistory;
-  /** Knowledge EXP per 0-based Tier earned since the Save (Auto's own Creations). */
+  /** Knowledge EXP per 0-based Tier earned since the Save. */
   readonly knowledgeExp?: readonly number[];
-  /** The best Combo with Auto's overlay (#252); else the Save's `Sushi[4][8]`. */
+  /** The best Combo (#252); else the Save's `Sushi[4][8]`. */
   readonly bestCombo?: number;
   /**
-   * The Cook tier the fuel bar shows, when Auto saw or set it on screen more
-   * recently than the Save (#264); else the Save's `Sushi[4][4]`.
+   * The Cook tier the fuel bar shows, when that is known better than by the
+   * Save (#264); else the Save's `Sushi[4][4]`.
    */
   readonly cookTierOnBar?: number;
 };
 
 export type NextSteps = {
   readonly steps: readonly NextStep[];
-  /** The levels the buy step buys, in order (the `upgrade` mode's buy list). */
+  /** The levels the buy step buys, in order. */
   readonly picks: readonly UpgradePick[];
-  /** When the next Cycle is worth running (the sleep step). */
-  readonly nextCycleMinutes: number;
   /** The Board the steps start from. */
   readonly now: Board;
   /** The Board after the steps: Slot layout, Fires, Burst and park. */
@@ -203,9 +189,9 @@ const docOf = (station: SushiStationData): SushiDoc =>
 
 /**
  * The budget of the Advisor's Arrangement pick (#272): narrower than the
- * one Auto picks with (`HOLD_BUDGET`), so the next steps stay quick. The
- * Cooks' Tiers are read, never predicted, so Auto picks again on the full
- * Board as read; the Advisor's pick is a preview.
+ * one Cook forecasts with (`HOLD_BUDGET`), so the next steps stay quick. The
+ * Cooks' Tiers are read, never predicted, so Cook plans again on the Board as
+ * read; the Advisor's is a preview.
  */
 export const ADVISOR_ARRANGE_BUDGET: Budget = { depth: 8, width: 2 };
 
@@ -222,47 +208,6 @@ export const saveBoard = (station: SushiStationData): Board => {
 /** The Cook tier on the fuel bar (`Sushi[4][4]`, 1-based). */
 export const savedCookTier = (station: SushiStationData): number =>
   cookTierOnBar(Number(docOf(station)[4]?.[4] ?? 0));
-
-/** What the last Auto Cycles saw on screen that the Save may not show yet. */
-export type SeenByRun = {
-  /** The best Combo: the Save's, or a higher one Auto made. */
-  readonly bestCombo: number;
-  /** The Cook tier the fuel bar shows: the last Cycle's, or the Save's. */
-  readonly cookTierOnBar: number;
-};
-
-/**
- * The best Combo and the fuel bar's Cook tier as the view should show them
- * (#264), the way Auto's own memory keeps them: the record only rises, so the
- * highest a Cycle summary holds counts at once; the last Cycle's fuel bar
- * wins until a Save shows it, or until a Save received more than a
- * cloud-write interval after that Cycle ended still disagrees (the player
- * may have changed it since). `receivedAt`: when the Save reached the view,
- * null when unknown (the Save then wins for the bar).
- */
-export const seenByRun = (
-  station: SushiStationData,
-  history: CycleHistory | undefined,
-  receivedAt: number | null
-): SeenByRun => {
-  const summaries = history?.summaries ?? [];
-  const saved = savedCookTier(station);
-  let bestCombo = savedBestCombo(station);
-  let last: CycleSummary | null = null;
-  for (const s of summaries) {
-    bestCombo = Math.max(bestCombo, s.bestComboAfter);
-    if (s.cookTier != null && (last === null || s.end > last.end)) {
-      last = s;
-    }
-  }
-  const bar = last?.cookTier ?? null;
-  const runWins =
-    bar !== null &&
-    last !== null &&
-    receivedAt !== null &&
-    receivedAt <= last.end + CLOUD_WRITE_INTERVAL_MS;
-  return { bestCombo, cookTierOnBar: runWins ? bar : saved };
-};
 
 // ---------------------------------------------------------------------------
 // Words
@@ -306,13 +251,12 @@ const hoursFor = (short: number, bucksPerHour: number): number =>
 
 /**
  * The upgrade a shopping decision leaves next, with its affordable-in time
- * after the reserve. `spent` is what the picks before it cost.
+ * after the reserve.
  */
 const upgradeAfter = (
   shop: Shop,
   d: ShopDecision,
-  reserve: number,
-  spent = 0
+  reserve: number
 ): NextUpgrade | null => {
   const bph = metricsOf(shop).bucksPerHour(shop.levels);
   switch (d.kind) {
@@ -330,7 +274,7 @@ const upgradeAfter = (
         : {
             pick: d.next,
             affordableInHours: hoursFor(
-              d.next.cost - (shop.bucks - spent - reserve),
+              d.next.cost - (shop.bucks - reserve),
               bph
             ),
             reason: d.reason,
@@ -404,15 +348,10 @@ export const mustHaveRows = (
 
 const buyStep = (
   shop: Shop,
-  options: ShopOptions & { reserveHours: number },
-  buying: boolean
-): { step: NextStep; next: NextUpgrade | null; picks: UpgradePick[] } => {
+  options: ShopOptions & { reserveHours: number }
+): { step: NextStep; picks: UpgradePick[] } => {
   const { reserveHours } = options;
   const { picks, end } = planShopping(shop, options);
-  const reserve = reserveOf(shop, reserveHours);
-  const spent = picks.reduce((sum, p) => sum + p.cost, 0);
-  const next = upgradeAfter(shop, end, reserve, spent);
-  const youDoThis = !buying;
   const sources: AnswerSource[] = ["save"];
   const first = picks[0];
   if (first !== undefined) {
@@ -424,13 +363,13 @@ const buyStep = (
             ? `buy ${first.name} Lv ${first.level}`
             : `buy ${picks.length} levels, first ${first.name} Lv ${first.level}`,
         reason: decideUpgrade(shop, options).reason,
-        youDoThis,
+        youDoThis: false,
         sources,
       },
-      next,
       picks,
     };
   }
+  const next = upgradeAfter(shop, end, reserveOf(shop, reserveHours));
   const when =
     next === null ? "" : `; affordable in ${hoursText(next.affordableInHours)}`;
   return {
@@ -441,10 +380,9 @@ const buyStep = (
           ? `save for ${end.pick.name} Lv ${end.pick.level}`
           : "buy nothing yet",
       reason: `${end.reason}${when}`,
-      youDoThis,
+      youDoThis: false,
       sources,
     },
-    next,
     picks,
   };
 };
@@ -514,42 +452,7 @@ const PRIORITY_TEXT = {
 const HELD_AUTO_TEXT =
   "Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted";
 
-/**
- * When a Fill hold's next Cycle comes (ADR 0015): the earlier of the fuel
- * covering every empty Slot at the Cook tier and the fuel at
- * `HOLD_WAKE_CAP_SHARE` of the cap. Minutes, before the 1-60 min clamp.
- */
-export const fillHoldWait = (state: {
-  readonly emptySlots: number;
-  readonly cookTier: number;
-  /** Fuel per Cook at the Cook tier. */
-  readonly cost: number;
-  readonly fuel: number;
-  /** Fuel per hour. */
-  readonly gen: number;
-  readonly cap: number;
-}): { minutes: number; why: string } => {
-  const hoursTo = (target: number): number =>
-    target > state.cap
-      ? Infinity
-      : state.gen > 0
-        ? Math.max(0, target - state.fuel) / state.gen
-        : Infinity;
-  const all = hoursTo(state.emptySlots * state.cost);
-  const share = hoursTo(HOLD_WAKE_CAP_SHARE * state.cap);
-  const slots = plural(state.emptySlots, "empty Slot");
-  return all <= share
-    ? {
-        minutes: all * 60,
-        why: `fuel for the ${slots} (${plural(state.emptySlots, "Cook")} of Tier ${state.cookTier}) in ${hoursText(all)}: the Fill hold Bursts on the full Board`,
-      }
-    : {
-        minutes: share * 60,
-        why: `fuel at ${Math.round(HOLD_WAKE_CAP_SHARE * 100)}% of the cap in ${hoursText(share)}, before it covers the ${slots}: the Fill hold Cooks as the fuel comes, so none of it is wasted at the cap`,
-      };
-};
-
-/** Auto's next steps over `input.board` (else the Save's Board). */
+/** What to do next over `input.board` (else the Save's Board). */
 export const nextSteps = (input: NextStepsInput): NextSteps => {
   const settings = input.settings ?? {};
   // The Cook rate budget is the settings' (#267): every forecast below
@@ -561,81 +464,21 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const now = input.board ?? saveBoard(station);
   const fuel = input.fuel ?? station.fuelCurrent;
   const reserveHours = settings.reserveHours ?? 0;
-  const buying = settingOn(settings.letAutoBuyUpgrades);
 
   const knowledgeRate = knowledgeRateFromSave(station, input.cycles);
-  // Bucks per hour carry the best Combo Auto made, before a Save shows it (#264).
+  // Bucks per hour carry the best Combo (#264).
   const shop = shopFromSave(station, levels, input.bestCombo);
-  const buy = buyStep(
-    shop,
-    {
-      reserveHours,
-      extraTerms: upgradeTerms(station, input.cycles, knowledgeRate),
-    },
-    buying
-  );
+  const buy = buyStep(shop, {
+    reserveHours,
+    extraTerms: upgradeTerms(station, input.cycles, knowledgeRate),
+  });
   const steps: NextStep[] = [buy.step];
 
-  // When the next pick's bucks are there, if Auto buys.
-  const bucksWait =
-    buying && buy.next !== null
-      ? {
-          minutes: buy.next.affordableInHours * 60,
-          why: `bucks for ${buy.next.pick.name} Lv ${buy.next.pick.level} ${
-            buy.next.affordableInHours === 0
-              ? "already there"
-              : `in ${hoursText(buy.next.affordableInHours)}`
-          }`,
-        }
-      : null;
-  const sleep = (
-    waits: readonly ({ minutes: number; why: string } | null)[],
-    note = "",
-    floor: number = NEXT_CYCLE_MIN_MINUTES
-  ): NextSteps["nextCycleMinutes"] => {
-    let best = {
-      minutes: NEXT_CYCLE_MAX_MINUTES,
-      why: `${NEXT_CYCLE_MAX_MINUTES} min at most`,
-    };
-    for (const w of waits) {
-      if (w !== null && w.minutes < best.minutes) {
-        best = w;
-      }
-    }
-    // Under a minute with no floor (#267): to the second.
-    const seconds =
-      best.minutes < floor || best.minutes >= 1
-        ? null
-        : Math.max(0, Math.ceil(best.minutes * 60));
-    const minutes =
-      seconds !== null
-        ? seconds / 60
-        : Math.max(
-            floor,
-            Math.min(NEXT_CYCLE_MAX_MINUTES, Math.ceil(best.minutes))
-          );
-    steps.push({
-      kind: "sleep",
-      decision:
-        seconds !== null ? `sleep ${seconds} s` : `sleep ${minutes} min`,
-      reason: `the next useful action: ${best.why}${
-        best.minutes < floor ? `, never under ${floor} min` : ""
-      }${note}`,
-      youDoThis: false,
-      sources: ["save", "board read"],
-    });
-    return minutes;
-  };
-
   if (!upgradeOwned(levels, SUSHI_UPGRADE.tierVision)) {
-    const nextCycleMinutes = sleep(
-      [bucksWait],
-      "; Sushi Tier Vision is not owned, so Auto only shops until it is"
-    );
+    // Cook cannot read the Board without it.
     return {
       steps,
       picks: buy.picks,
-      nextCycleMinutes,
       now,
       parked: now,
       changed: [],
@@ -656,7 +499,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   const cookTier = picking ? pick.tier : onBar;
   const cost = fuelCost(cookTier);
   const priority = settings.priority ?? "auto";
-  /** Every Burst is held with no Cook rate budget: one a Cycle, fuel the Bottleneck (ADR 0052). */
+  /** Every Burst is held with no Cook rate budget: one a Run, fuel the Bottleneck (ADR 0052). */
   const fillHold = fillHoldOnly({
     windOwned: model.windOwned === true,
     comboMeterOwned: upgradeOwned(levels, SUSHI_UPGRADE.comboMeter),
@@ -673,7 +516,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   };
   const b = bottleneck(state);
 
-  // Slot layout and Fires (#218, ADR 0010), as the park mode decides them.
+  // Slot layout and Fires (#218, ADR 0010), as Cook lays them.
   const settingFires = settingOn(settings.letAutoSetFires);
   const mittens = upgradeOwned(levels, SUSHI_UPGRADE.movementMittens);
   let firePlan: FirePlan | null = null;
@@ -754,9 +597,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     { upgrades: levels, discovery: numbers(sushi[5]) },
     before
   );
-  // With no Cook rate budget (#267) a Fill hold's Cycle stays in the station
-  // while each more Cook's fuel comes within the 1-minute floor: it Cooks
-  // every empty Slot this Cycle, whatever the fuel on hand.
+  // With no Cook rate budget (#267) a Fill hold's Cook stays in the station
+  // while each more Cook's fuel comes within the 1-minute floor: it fills
+  // every empty Slot this Run, whatever the fuel on hand.
   const refillHours = state.gen > 0 ? cost / state.gen : Infinity;
   const staysForFuel = fillHold && refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
   const onHand = cost > 0 ? Math.floor(fuel / cost) : 0;
@@ -776,7 +619,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       noSlot
         ? ""
         : staysForFuel && onHand < empty
-          ? `; the fuel for each more Cook comes in ${hoursText(refillHours)}, so the Cycle stays in the station and Cooks as it comes`
+          ? `; the fuel for each more Cook comes in ${hoursText(refillHours)}, so Cook stays in the station and Cooks as it comes`
           : b.kind === "none"
             ? "; each Cook's Tier is read, never predicted"
             : ""
@@ -788,10 +631,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Burst with the Priority's objective (ADR 0010, 0013).
   let after = before;
   let merges = 0;
-  /** Slots the Consolidation frees after the held Burst; no Cook fills them this Cycle. */
-  let consolidated = 0;
   // The hold (#252, #261): the Fill hold with the Wind, else the Record
-  // hold; the best Combo is Auto's own when it has one.
+  // hold.
   const record = input.bestCombo ?? stats[COMBO_RECORD_STAT] ?? 0;
   const refused = priority === "combo-record" && !context.comboMeterOwned;
   const hold = refused
@@ -799,11 +640,16 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     : burstHold({ board: before, context, cookTier, record, priority });
   const holdCooks = short ? 0 : Math.min(empty, affordable);
   const holding = hold?.holding === true;
-  /** The Board fills this Cycle, so the held Burst plays on it. */
-  const heldBurst = holding && holdCooks === empty;
+  /** The fuel fills the Board this Run. */
+  const isFilled = holdCooks === empty;
+  /** A held Burst: the Fill hold's on the Board as full as it gets, the Record
+   *  hold's on a full one only (ADR 0119). */
+  const heldBurst = holding && (hold?.kind === "fill" || isFilled);
+  /** The Board the Burst starts on under a hold. */
+  const cooked = cookedInto(before, cookTier, holdCooks);
   const burstSteps: NextStep[] = [];
   /**
-   * The objective of a Burst played as `mode` on a Board, as Auto plans it:
+   * The objective of a Burst played as `mode` on a Board, as Cook plans it:
    * the Fill hold's Burst is held, played Combo first (ADR 0039), and no
    * Merge is charged for the Charcoal it frees (ADR 0035).
    */
@@ -853,18 +699,6 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       youDoThis: false,
       sources: ["save"],
     });
-  } else if (hold !== null && holding && !heldBurst) {
-    const versus =
-      hold.plannedCombo === null
-        ? ""
-        : `, planned ${hold.plannedCombo} vs best ${hold.record}`;
-    burstSteps.push({
-      kind: "burst",
-      decision: `${holdName(hold.kind)}: ${hold.filled + holdCooks} of ${hold.owned} Slots${versus}`,
-      reason: `${hold.reason}; the fuel fills ${plural(holdCooks, "Slot")} this Cycle, so no Burst until the Board is full`,
-      youDoThis: false,
-      sources: ["save", "board read"],
-    });
   } else if (hold !== null && heldBurst && hold.kind === "record") {
     merges = hold.forecast?.merges ?? 0;
     after = hold.forecast?.board ?? cookedFull(before, cookTier);
@@ -876,26 +710,25 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       sources: ["board read"],
     });
   } else if (hold !== null && heldBurst) {
-    // Fill hold (ADR 0015): the Bursts play on the Board cooked full, Swapped
-    // first into the Arrangement whose Burst forecasts best (#272, ADR 0018).
-    // Every held Burst is played Combo first (ADR 0039).
+    // Fill hold (ADR 0015): the Bursts play on the Board as cooked, sorted
+    // first by Tier going down (ADR 0018, 0119). Every held Burst is played Combo first (ADR 0039).
     const arrangement = pickArrangement(
-      cookedFull(before, cookTier),
+      cooked,
       context,
       burstObjective("held"),
-      ADVISOR_ARRANGE_BUDGET
+      ADVISOR_ARRANGE_BUDGET,
+      "descending"
     );
     const full = priorityPlan(
-      arrangement.picked.steps.at(-1)?.prediction ??
-        cookedFull(before, cookTier),
+      arrangement.picked.steps.at(-1)?.prediction ?? cooked,
       "held"
     );
     merges = full.merges;
     after = full.after;
     burstSteps.push({
       kind: "burst",
-      decision: `Burst on the full Board: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
-      reason: `Fill hold — ${hold.reason}; ${plural(empty, "Cook")} fill the Board, then ${priority === "auto" ? HELD_AUTO_TEXT : PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; arranged first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
+      decision: `Burst on the ${isFilled ? "full Board" : `Board with ${plural(empty - holdCooks, "empty Slot")}`}: ${plural(merges, "Merge")}${full.moves > 0 ? ` and ${plural(full.moves, "Move/Swap")}` : ""}`,
+      reason: `Fill hold — ${hold.reason}; ${isFilled ? `${plural(empty, "Cook")} fill the Board` : `the fuel is there for ${plural(holdCooks, "Cook")}`}, then ${priority === "auto" ? HELD_AUTO_TEXT : PRIORITY_TEXT[priority]}${full.gained === null ? "; no Merge gains Progress or frees a Slot" : `: ${full.gained}`}; sorted first — ${arrangementText(arrangement, context.comboMeterOwned)}`,
       youDoThis: false,
       sources: ["board read"],
     });
@@ -904,7 +737,6 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       after,
       contextFromSave({ upgrades: levels, discovery: numbers(sushi[5]) }, after)
     );
-    consolidated = c.freed;
     after = c.steps.at(-1)?.prediction ?? after;
     burstSteps.push({
       kind: "consolidation",
@@ -921,7 +753,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       sources: ["board read"],
     });
   } else {
-    const result = priorityPlan(before);
+    const result = priorityPlan(holding ? cooked : before);
     merges = result.merges;
     after = result.after;
     burstSteps.push({
@@ -942,9 +774,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // Cooks and Merges repeat while fuel and Slots allow: the Board ends full
   // when the fuel covers every Slot the Merges free.
   const cooks = short ? 0 : Math.min(empty + merges, affordable);
-  const emptyAtEnd = empty + merges - cooks + consolidated;
 
-  // Shakers (#242): Salt, then Pepper, on the Board after the Bursts and
+  // Shakers (#242), which no Script uses yet: Salt, then Pepper, on the Board after the Bursts and
   // Cooks when it is full; Saffron after the park.
   const shakerInputs = (board: Board, fuelNow: number): ShakerInputs => ({
     board,
@@ -957,21 +788,21 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     discovery: numbers(sushi[5]),
     fuel: shakerFuelOf(levels, station.doubledUpgrades, model, board, fuelNow),
   });
-  const usingShakers = settingOn(settings.letAutoUseShakers);
   const owned = shakersOwned(levels);
-  // A held Burst's Board was cooked full before it: the Cooks after it fill what it frees.
-  const cooksAfter = heldBurst ? cooks - empty : cooks;
+  // The Cooks before a held Burst are on its Board: those after it fill what it frees.
+  const cooksAfter = heldBurst ? cooks - holdCooks : cooks;
   const filled = cookedInto(after, cookTier, cooksAfter);
   // Salt and Pepper go right before a held Burst, on its full Board (#252,
   // #261, #244): the held Burst leaves Slots empty, so not again after it.
-  const saltFirst = heldBurst
-    ? shakersAfterBursts({
-        ...shakerInputs(
-          cookedFull(before, cookTier),
-          Math.max(0, fuel - empty * cost)
-        ),
-      })
-    : null;
+  const saltFirst =
+    heldBurst && isFilled
+      ? shakersAfterBursts({
+          ...shakerInputs(
+            cookedFull(before, cookTier),
+            Math.max(0, fuel - empty * cost)
+          ),
+        })
+      : null;
   const rest = shakersAfterBursts({
     ...shakerInputs(
       filled,
@@ -1007,7 +838,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
       kind: "shakers",
       decision:
         names.length === 0
-          ? "no Salt or Pepper this Cycle"
+          ? "no Salt or Pepper now"
           : `use ${names.join(", then ")}`,
       reason: [...afterBursts.uses, ...afterBursts.held]
         .sort(
@@ -1015,7 +846,7 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
         )
         .map((x) => x.reason)
         .join("; "),
-      youDoThis: !usingShakers,
+      youDoThis: true,
       sources: ["save", "board read"],
     });
   }
@@ -1030,8 +861,8 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     kind: "park",
     decision:
       parkChanges === 0
-        ? "stay parked"
-        : `park: ${plural(parkChanges, "Slot")} change`,
+        ? "stay organized"
+        : `organize: ${plural(parkChanges, "Slot")} change`,
     reason:
       "the highest sushi go on the best Plate x Fire Slots (Hot Plates, green Fires), the leftovers in the orange columns first",
     youDoThis: false,
@@ -1045,9 +876,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     steps.push({
       kind: "saffron",
       decision:
-        saffron.kind === "use" ? saffron.use.decision : "no Saffron this Cycle",
+        saffron.kind === "use" ? saffron.use.decision : "no Saffron now",
       reason: saffron.kind === "use" ? saffron.use.reason : saffron.hold.reason,
-      youDoThis: !usingShakers,
+      youDoThis: true,
       sources: ["save", "board read"],
     });
   }
@@ -1060,65 +891,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     steps.push(knowledge);
   }
 
-  // Sleep (ADR 0012): the earliest of the next Cook's fuel while a Slot is
-  // empty, the next pick's bucks (buying on), and 60 min. A Fill hold waits
-  // instead for the fuel of every empty Slot or the cap's share (ADR 0015).
-  // Shake N' Bake's fuel from the uses Auto makes counts toward the next Cook.
-  // Shake N' Bake's fuel stops at the cap (#244 live).
-  const fuelLeft = usingShakers
-    ? Math.min(
-        model.fuelCap,
-        afterBursts.fuel +
-          (saffron?.kind === "use"
-            ? shakerFuel(shakerInputs(after, 0).fuel)
-            : 0)
-      )
-    : Math.max(0, fuel - cooks * cost);
-  const gen = fuelGen(model, parked);
-  // With no Cook rate budget (#267) a Fill hold's Cycle stays for the fuel
-  // and the next one comes with the next Cook's fuel, with no 1-minute
-  // floor; the limited mode wakes for every empty Slot or the cap's share.
-  // On a full Board that action is the held Burst, at once (ADR 0052).
-  const staying = hold?.kind === "fill" && fillHold;
-  const fillWait = hold?.kind === "fill" && !staying && emptyAtEnd > 0;
-  const nextCookWait = (from: number) => {
-    const hours = gen > 0 ? Math.max(0, cost - from) / gen : Infinity;
-    return {
-      minutes: hours * 60,
-      why: `fuel for the next Cook of Tier ${cookTier} in ${hoursText(hours)}`,
-    };
-  };
-  const fuelWait = fillWait
-    ? fillHoldWait({
-        emptySlots: emptyAtEnd,
-        cookTier,
-        cost,
-        fuel: fuelLeft,
-        gen,
-        cap: model.fuelCap,
-      })
-    : // A staying Cycle's first action is its first Cook: from the fuel on
-      // hand while a Slot is empty now, else after the Bursts (#267).
-      staying && empty > 0
-      ? nextCookWait(fuel)
-      : staying && merges > 0
-        ? {
-            minutes: 0,
-            why: "the Board is full, so the held Burst goes at once: arranged, and with its stop",
-          }
-        : emptyAtEnd > 0
-          ? nextCookWait(fuelLeft)
-          : null;
-  const nextCycleMinutes = sleep(
-    [fuelWait, bucksWait],
-    "",
-    staying ? 0 : NEXT_CYCLE_MIN_MINUTES
-  );
-
   return {
     steps,
     picks: buy.picks,
-    nextCycleMinutes,
     now,
     parked,
     changed: changedBetween(now, parked),

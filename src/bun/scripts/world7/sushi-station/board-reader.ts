@@ -464,14 +464,14 @@ export type BoardReaderOptions = {
    */
   onTimedOut?: (wait: TimedOutWait) => Promise<SlotsRead>;
   /**
-   * Hears each Board this reader reads, as it is read (#293): Auto's fuel
+   * Hears each Board this reader reads, as it is read (#293): the Cook Script's fuel
    * clock takes the generation of the Board on screen from then on.
    */
   onBoard?: (board: Board) => void;
   /**
    * Asked before a read that may not be of the Board is used (#314): most
    * sushi unlabelled, or more owned Slots on screen than the Save gives.
-   * Throws to end the Run when the screen is not the Board (Auto reads the
+   * Throws to end the Run when the screen is not the Board (the Cook Script reads the
    * station's tabs); returns to go on with the read.
    */
   checkScreen?: (reading: BoardReading) => Promise<void>;

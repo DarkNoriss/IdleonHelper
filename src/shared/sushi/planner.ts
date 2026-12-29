@@ -274,7 +274,7 @@ type Node = PlanNode & {
  * fill comes from a neighbour and only moves the hole along the path. The
  * fill wins when the plan with it beats as many other steps of the plan
  * without it: the step the fill takes from this plan is played in the next
- * one, as Auto re-plans.
+ * one, as the Cook Script re-plans.
  */
 export const plan = (
   board: Board,

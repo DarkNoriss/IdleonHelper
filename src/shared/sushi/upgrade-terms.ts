@@ -223,7 +223,7 @@ const platesTerm = (
 ): UpgradeTerm => {
   const model = stationModelFromSave(station);
   const board = saveBoard(station);
-  // A new Slot holds what Auto cooks: with the Wind, `c* - k` (ADR 0015).
+  // A new Slot holds what the Cook Script cooks: with the Wind, `c* - k` (ADR 0015).
   const sushi = bottleneck ? autoCookTier(model, board).tier : null;
   const plain = withSlot(board, PLATE.regular, sushi, model);
   const value = new Map<number, number>();
@@ -300,7 +300,7 @@ const shakersTerm = (
         : sum,
     0
   );
-  // Progress an hour from the Cooks Auto really makes (#263).
+  // Progress an hour from the Cooks the Cook Script really makes (#263).
   const progress = cookProgressPerHour(model, board);
   // An hour of Shake N' Bake fuel is worth an hour of Cooks only while the
   // fuel becomes Cooks: none while the cap sets the Cooks an hour (the cap

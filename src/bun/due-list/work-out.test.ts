@@ -1,50 +1,14 @@
 // What the rows say by a Save (#674). That they agree with the pages is held in
 // src/mainview/app/pages/due-list-agrees.test.ts.
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { DueRow } from "./entry";
 import { DUE_TABLE } from "./table";
-import {
-  autoOn,
-  CONSTRUCTION,
-  listRequest,
-  RECEIVED,
-  saveText,
-  SUSHI,
-  TO_RESET,
-} from "./testing/facts";
+import { autoOn, CONSTRUCTION, listRequest } from "./testing/facts";
 import { makePlan, workOutDueList } from "./work-out";
-
-const HOUR = 3_600_000;
-const RESET = RECEIVED + TO_RESET * 1000;
 
 const rowOf = (id: string): DueRow => DUE_TABLE.find((row) => row.id === id)!;
 const tell = (id: string, given: Parameters<typeof listRequest>[0] = {}) =>
   workOutDueList(listRequest(given), [rowOf(id)])[0]!;
-const states = (...args: Parameters<typeof tell>) =>
-  tell(...args).told!.parts.map(({ state }) => state);
-
-describe("the Sushi Station's step", () => {
-  test("is due once after each daily reset", () => {
-    expect(states("sushi")).toEqual(["due"]);
-    const done = (at: number) => ({ lastDoneAt: { [SUSHI]: at } });
-    expect(states("sushi", done(RECEIVED - HOUR))).toEqual(["not due"]);
-    // The last reset was 19 hours before the Save.
-    expect(states("sushi", done(RECEIVED - 20 * HOUR))).toEqual(["due"]);
-    expect(tell("sushi", done(RECEIVED)).told!.next[0]!.at).toBe(RESET);
-  });
-
-  test("is not known after the reset without a newer Save", () => {
-    expect(
-      states("sushi", { now: RESET, lastDoneAt: { [SUSHI]: RECEIVED } })
-    ).toEqual(["not known"]);
-  });
-
-  test("is not told of a Save without a Sushi Station", () => {
-    expect(
-      tell("sushi", { text: saveText({ Sushi: undefined }) }).told
-    ).toBeNull();
-  });
-});
 
 test("an Auto's switches count, also while it is off", () => {
   const settings = { switches: { flags: false } };
@@ -55,7 +19,7 @@ test("an Auto's switches count, also while it is off", () => {
 });
 
 const planned = (key: string | null): DueRow => ({
-  ...rowOf("sushi"),
+  ...rowOf("minehead"),
   plan: { key: () => key, make: () => "made" },
   due: ({ plan }) => ({
     parts: [{ label: "x", does: ["x"], state: "due", why: `${plan}` }],
@@ -69,12 +33,12 @@ const why = (key: string | null, plans = {}) => {
 
 test("a row gets its own plan, and says which one it lacks", () => {
   expect(why("a")).toEqual(["pending", "a"]);
-  expect(why("a", { sushi: { key: "a", answer: "made" } })).toEqual([
+  expect(why("a", { minehead: { key: "a", answer: "made" } })).toEqual([
     "made",
     null,
   ]);
   // One made for other settings is none.
-  expect(why("b", { sushi: { key: "a", answer: "made" } })).toEqual([
+  expect(why("b", { minehead: { key: "a", answer: "made" } })).toEqual([
     "pending",
     "b",
   ]);
@@ -83,7 +47,7 @@ test("a row gets its own plan, and says which one it lacks", () => {
 
 test("a plan comes with what it was made for, also when it cannot be made", () => {
   const { plans: _, ...facts } = listRequest();
-  const ask = { ...facts, ask: "plan", entryId: "sushi" } as const;
+  const ask = { ...facts, ask: "plan", entryId: "minehead" } as const;
   expect(makePlan(ask, [planned("a")])).toEqual({ key: "a", answer: "made" });
   const make = () => {
     throw new Error("no plan");
@@ -101,7 +65,10 @@ test("a row that fails leaves the others", () => {
       throw new Error("no such field");
     },
   };
-  const [bad, good] = workOutDueList(listRequest(), [broken, rowOf("sushi")]);
+  const [bad, good] = workOutDueList(listRequest(), [
+    broken,
+    rowOf("minehead"),
+  ]);
   expect(bad).toMatchObject({ told: null, error: "no such field" });
   expect(good!.told).not.toBeNull();
 });

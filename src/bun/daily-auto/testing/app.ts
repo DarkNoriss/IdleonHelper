@@ -15,8 +15,7 @@ import type { RawJson } from "../../../types/raw-json";
 import type { AppState, ScriptMap } from "../../../types/scripts";
 import { createDueList } from "../../due-list/due-list";
 import type { DueListThread } from "../../due-list/due-list-thread";
-import type { DueFacts, DueRow } from "../../due-list/entry";
-import { sushiDue } from "../../due-list/sushi";
+import type { DueFacts, DueRow, Told } from "../../due-list/entry";
 import type { DueRequest } from "../../due-list/work-out";
 import type { Game } from "../../game/game";
 import { openGameRun } from "../../game/game-run";
@@ -116,6 +115,35 @@ export const SHORTS = [
 ] as const;
 type ShortId = (typeof SHORTS)[number]["id"];
 
+/** A step that is due once after each daily reset: its Auto has work at all
+ *  times, and a Run counts for the Game day in which it started (#675). */
+const onceADay = ({ save, receivedAt, now, lastDoneAt }: DueFacts): Told => {
+  const { TimeAway } = save.data as unknown as { TimeAway: string };
+  const { ShopRestock } = JSON.parse(TimeAway) as { ShopRestock: number };
+  const resetAt = receivedAt + ShopRestock * 1000;
+  const state =
+    now >= resetAt
+      ? "not known"
+      : lastDoneAt !== null && lastDoneAt >= resetAt - DAY_S * 1000
+        ? "not due"
+        : "due";
+  return {
+    parts: [
+      {
+        label: "Cycle",
+        does: ["cycle"],
+        state,
+        why: `once a day: ${state}`,
+        fromMemory: true,
+        until: resetAt,
+      },
+    ],
+    next: [
+      { at: resetAt, what: "the daily reset", atMost: false, byRate: false },
+    ],
+  };
+};
+
 /**
  * One start of the app on the test's data folder: the Queue engine, the kept
  * Autos and the Daily Auto, wired as the app does it. Each Script works for a
@@ -128,7 +156,7 @@ export const startApp = ({
   knowsArgs = true,
   mark = takeOwnerMark(dir),
   hasRealList = false,
-  bakeIsSushi = false,
+  bakeIsOnceADay = false,
   startsOver = true,
   worksFor = {},
   checkTakes = 0,
@@ -143,8 +171,9 @@ export const startApp = ({
   mark?: OwnerMark;
   /** The app's own Due list, with a made-up worker. */
   hasRealList?: boolean;
-  /** With the app's list: `bake` is due by the Sushi Station's rule. */
-  bakeIsSushi?: boolean;
+  /** With the app's list: `bake` is due once after each daily reset, by
+   *  when it was last done. */
+  bakeIsOnceADay?: boolean;
   /** Whether a Script starts over after a freeze. */
   startsOver?: boolean;
   /** How long the Runs of a Script take; a second by default. */
@@ -388,8 +417,8 @@ export const startApp = ({
             return IDS.map((id) => ({
               id,
               told:
-                bakeIsSushi && id === "bake"
-                  ? sushiDue({
+                bakeIsOnceADay && id === "bake"
+                  ? onceADay({
                       save: JSON.parse(request.text) as RawJson,
                       receivedAt: request.receivedAt,
                       now: request.now,

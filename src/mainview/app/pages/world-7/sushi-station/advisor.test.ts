@@ -7,7 +7,7 @@ import * as doublersModule from "@/shared/sushi/doublers";
 import * as nextStepsModule from "@/shared/sushi/next-steps";
 import { type NextSteps, nextSteps } from "@/shared/sushi/next-steps";
 import * as plannerModule from "@/shared/sushi/planner";
-import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
+import { SUSHI_DEFAULTS } from "@/store/ui-prefs";
 import type { SushiSettings } from "@/types/scripts";
 import sampleSave from "../../../../../../docs/game-data/sample-save.json";
 import { Advisor } from "./advisor";
@@ -20,7 +20,7 @@ const samplePlans = new Map<string, NextSteps>();
 
 const planOf = (
   station: NonNullable<typeof sampleStation>,
-  settings: typeof SUSHI_AUTO_DEFAULTS
+  settings: typeof SUSHI_DEFAULTS
 ) => {
   if (station !== sampleStation) {
     return nextSteps({ station, settings });
@@ -36,7 +36,7 @@ const render = (
   station = sampleStation,
   planned = true
 ) => {
-  const all = { ...SUSHI_AUTO_DEFAULTS, ...settings };
+  const all = { ...SUSHI_DEFAULTS, ...settings };
   return renderToStaticMarkup(
     createElement(Advisor, {
       station,
@@ -60,9 +60,9 @@ const text = (html: string) =>
     .replace(/\s+/g, " ");
 
 describe("the Advisor page on the Sample Save", () => {
-  it("lists Auto's next steps, each with 'because ...'", () => {
+  it("lists the next steps, each with 'because ...'", () => {
     const page = text(render());
-    expect(page).toContain("what Auto would do next");
+    expect(page).toContain("what to do next");
     expect(page).toContain("buy 200 levels, first Combo Meter Lv 1");
     expect(page).toContain("because Must-have Combo Meter");
     // Heat of the East Wind owned and no Cook rate budget (the default, #267):
@@ -74,14 +74,16 @@ describe("the Advisor page on the Sample Save", () => {
     expect(page).toContain(
       "because Fill hold — with Heat of the East Wind owned"
     );
-    expect(page).toMatch(/sleep \d+ (s|min)/);
-    expect(page).not.toContain("you do this");
   });
 
-  it("greys a step a setting turns off as 'you do this'", () => {
-    const html = render({ letAutoBuyUpgrades: false });
+  it("greys the steps no Script does as 'you do this': the Shakers, and what a setting turns off", () => {
+    const html = render();
+    const count = (page: string) =>
+      page.match(/data-you-do-this="true"/g)?.length ?? 0;
     expect(text(html)).toContain("you do this");
-    expect(html).toContain('data-you-do-this="true"');
+    expect(count(render({ letScriptPickCookTier: false }))).toBe(
+      count(html) + 1
+    );
   });
 
   it("marks each answer save or board read, as of the Save's age", () => {
@@ -112,9 +114,7 @@ describe("the Advisor page on the Sample Save", () => {
     const page = text(render());
     for (const label of [
       "Let the script pick the Cook tier",
-      "Let Auto buy upgrades",
-      "Let Auto set Fires",
-      "Let Auto use Shakers",
+      "Let the script set Fires",
       "priority",
       "bucks reserve",
     ]) {
@@ -163,7 +163,7 @@ describe("the Advisor page on the Sample Save", () => {
       }
     }
     const page = text(html);
-    expect(page).toContain("planning Auto's next steps");
+    expect(page).toContain("planning the next steps");
     expect(page).toContain("0 doublers available");
     expect(page).toContain("ranking…");
     expect(page).toContain("board now");
@@ -171,7 +171,7 @@ describe("the Advisor page on the Sample Save", () => {
     expect(page).not.toContain("Slots change");
     expect(html.match(/data-position="/g)).toHaveLength(120);
     expect(page).toContain("next upgrade");
-    expect(page).toContain("Let Auto buy upgrades");
+    expect(page).toContain("Let the script set Fires");
   });
 
   it("asks for a Save when there is none", () => {

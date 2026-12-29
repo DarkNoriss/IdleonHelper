@@ -2,7 +2,7 @@
  * The Sushi Station optimizer's model (ADR 0010, #216, #237): the Cook tier,
  * the Bottleneck, Progress per hour with fuel valued at the Cook tier, the
  * Parked layout by `Plate x Fire`, the Fire rule and the planner objectives
- * for each Priority. Pure; the Scripts, the Advisor and Auto share it.
+ * for each Priority. Pure; the Scripts, the Advisor and the Cook Script share it.
  *
  * ADR 0013: `objectiveFor` takes extra `ObjectiveTerm`s in Progress units
  * (Knowledge from `./knowledge`, the Combo record), and the Fire rule puts
@@ -191,7 +191,7 @@ export const fuelCost = (tier: number): number => fuelCostPerTier(tier - 1);
 
 /**
  * The highest affordable Tier `c*` (ADR 0010): the highest at or below the
- * max Cook tier whose cost is at most the fuel cap. Below that cost Auto
+ * max Cook tier whose cost is at most the fuel cap. Below that cost the Cook Script
  * waits for fuel. The Cook bonus is the same at every Tier, so it does not
  * enter the pick.
  */
@@ -343,7 +343,7 @@ export const fillFuelGen = (g0: number, g1: number): number => {
 
 /**
  * The Wind pace of a model on a Board: null without the Wind. With no Cook
- * rate budget Auto is always under the Fill hold, so the pace is the fill's
+ * rate budget the Cook Script is always under the Fill hold, so the pace is the fill's
  * (ADR 0040): the Board as read and the same Board cooked full at the Tier on
  * the fuel bar, or without one at the pick from the Board's own generation.
  * The limited mode is paced by the Board as read (ADR 0015).
@@ -380,7 +380,7 @@ export const windPaceOf = (
 };
 
 export type CookTierPick = {
-  /** The Cook tier Auto cooks: `c* - k`. */
+  /** The Cook tier the Cook Script cooks: `c* - k`. */
   readonly tier: number;
   /** `c*`, the highest affordable Tier (ADR 0010). */
   readonly highest: number;
@@ -427,7 +427,7 @@ export const COOK_TIER_KEEP_MARGIN = 1.1;
  * rate budget; 0 when `c*` alone is over it (or nothing generates fuel);
  * never below Tier 1.
  *
- * With no budget (the default, #267) Auto is always under the Fill hold, and
+ * With no budget (the default, #267) the Cook Script is always under the Fill hold, and
  * the Cycle's time, not its fuel, is what is short: the fuel stops at the cap
  * while the Burst plays (ADR 0045). So the pick is the highest Tier, at most
  * `MAX_COOK_OFFSET` below `c*`, whose Cooks per hour at the fill's fuel
@@ -524,7 +524,7 @@ export const pickCookTier = (
   wind: WindPace | null = null
 ): number => cookTierPick(model, wind).tier;
 
-/** The Cook tier Auto picks for a model on a Board: the Wind's pace when owned. */
+/** The Cook tier the Cook Script picks for a model on a Board: the Wind's pace when owned. */
 export const autoCookTier = (
   model: StationModel,
   board: Board,
@@ -532,7 +532,7 @@ export const autoCookTier = (
 ): CookTierPick => cookTierPick(model, windPaceOf(model, board, onBar), onBar);
 
 /**
- * Cooks an hour at the Cook tier Auto picks on a Board: the pick's (cap-aware)
+ * Cooks an hour at the Cook tier the Cook Script picks on a Board: the pick's (cap-aware)
  * with the Wind, else the fuel generation over the cost of `c*` (without the
  * Wind a Cycle wakes for the next Cook's fuel, so none goes over the cap).
  */
@@ -543,7 +543,7 @@ export const cooksPerHourOf = (
 ): number => pick.cooksPerHour ?? fuelGen(model, board) / fuelCost(pick.tier);
 
 /**
- * Progress per hour from Cooks (ADR 0015, #263): the Cooks an hour Auto
+ * Progress per hour from Cooks (ADR 0015, #263): the Cooks an hour the Cook Script
  * really makes at the Tier it really cooks (`cooksPerHourOf`), each worth
  * `2^c`. Whatever sets that Tier (the max Cook tier, the cap or the Cook
  * rate budget) and whatever bounds the Cooks (the fuel generation or the
@@ -609,7 +609,7 @@ const unbudgetedReason = (
   if (pick.kept === true && pick.picked !== undefined) {
     // The fuel bar only counts up and wraps at the max Cook tier.
     const back = maxCookTier - (pick.tier - pick.picked);
-    return `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower; the fuel bar shows Tier ${pick.tier} and it stays: ${atFill}its fuel comes every ${every(pick.tier)}, within ${COOK_TIER_KEEP_MARGIN}x of ${pace}, so the pick of Tier ${pick.picked} does not clearly beat it, and the way down would be ${plural(back, "click")} on the fuel bar`;
+    return `${cap}; ${wind}, so the Cook tier is ${plural(pick.offset, "Tier")} lower; the fuel bar shows Tier ${pick.tier} and it stays: ${atFill}its fuel comes every ${every(pick.tier)}, within ${COOK_TIER_KEEP_MARGIN}x of ${pace}, so the pick of Tier ${pick.picked} does not clearly beat it, and the way down would be ${plural(back, "click")} on the fuel bar`;
   }
   const paced = gen / fuelCost(pick.tier) >= COOK_TIER_COOKS_PER_HOUR;
   if (pick.offset === 0 && paced) {
@@ -621,7 +621,7 @@ const unbudgetedReason = (
     : `as high as the fuel pays for ${pace}: ${atFill}Tier ${pick.tier}'s fuel comes every ${every(pick.tier)}, within ${pace}; Tier ${higher}'s every ${every(higher)}, so its fill would wait on fuel`;
   return pick.offset === 0
     ? `${cap}; ${wind}, but ${why}`
-    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, ${why}`;
+    : `${cap}; ${wind}, so the Cook tier is ${plural(pick.offset, "Tier")} lower, ${why}`;
 };
 
 /**
@@ -653,7 +653,7 @@ export const cookTierReason = (
       : "";
   return pick.offset === 0
     ? `${cap}; ${wind}, but Tier ${pick.highest} alone makes ${Math.round(pick.cooksPerHour)} Cooks an hour, over the Cook rate budget of ${pick.budget}, so no lower${held}`
-    : `${cap}; ${wind}, so Auto Cooks ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})${held}`;
+    : `${cap}; ${wind}, so the Cook tier is ${plural(pick.offset, "Tier")} lower, as low as stays within the Cook rate budget of ${pick.budget} Cooks an hour (${Math.round(pick.cooksPerHour)} at Tier ${pick.tier})${held}`;
 };
 
 /**
@@ -730,7 +730,7 @@ export type FuelState = {
   readonly cap: number;
   /** Empty Slots after the planned Merges. */
   readonly emptySlots: number;
-  /** Auto is under the Fill hold with no Cook rate budget (`fillHoldOnly`; unset: not). */
+  /** The Cook Script is under the Fill hold with no Cook rate budget (`fillHoldOnly`; unset: not). */
   readonly fillHold?: boolean;
 };
 
@@ -767,7 +767,7 @@ const hours = (h: number): string =>
 const amount = (n: number): string =>
   n >= 1e6 ? n.toExponential(2) : `${Math.round(n)}`;
 
-/** The Bottleneck in the words of Auto's log. */
+/** The Bottleneck in the words of the Cook Script's log. */
 export const describeBottleneck = (b: Bottleneck, state: FuelState): string =>
   b.kind === "fuel" && state.fuel >= state.cost
     ? "fuel is the Bottleneck: the Board is full, the Fill hold's next Burst frees its Slots and the fill after it waits on fuel"
@@ -892,7 +892,7 @@ export const autoProgress = (
 };
 
 /**
- * The planner objective for a Priority: Auto ranks Progress alone; Push tier
+ * The planner objective for a Priority: the Cook Script ranks Progress alone; Push tier
  * the highest Tier first, then Progress; Combo record the Combo score first,
  * then Progress.
  */
@@ -1090,7 +1090,7 @@ export type FirePlan = {
 };
 
 /**
- * The Fire rule ("Let Auto set Fires"): green under the fewest columns
+ * The Fire rule ("Let the script set Fires"): green under the fewest columns
  * holding 99 % of the sushi bucks, `otherFire` elsewhere, then purple where
  * its Sparks pay more (ADR 0022, `purpleFires`). Without Barium Firelighter
  * no Fire can be green, so the Fires stay as they are; a type not owned is

@@ -3,8 +3,8 @@
  * next. Greedy on `(Δln bucksPerHr + Δln ProgressPerHr + Bonus horizon x
  * Δ Knowledge rate + the Slot, Plate, Shaker and cheaper-upgrade terms) /
  * cost` (ADR 0013, #256), the Must-have upgrades first, gated as the game
- * gates the shop, never spending below a reserve of hours of bucks income. Pure; Auto, the `upgrade` mode and
- * the Advisor share it.
+ * gates the shop, never spending below a reserve of hours of bucks income.
+ * Pure; the Upgrade Script and the Advisor share it.
  *
  * The other parts come in as `extraTerms` (gains in the same ln units, each
  * with a label for the reason text): callers pass `upgradeTerms(...)`
@@ -128,13 +128,13 @@ export type GainPart = { readonly label: string; readonly gain: number };
 
 /** What the optimizer needs: the Save's station with upgrade levels by id. */
 export type Shop = {
-  /** Upgrade levels by id (`Sushi[2]`), with Auto's confirmed purchases laid over. */
+  /** Upgrade levels by id (`Sushi[2]`), with the Cook Script's confirmed purchases laid over. */
   readonly levels: readonly number[];
   readonly bucks: number;
   readonly gate: ResearchGate;
   readonly station: SushiStationData;
   /**
-   * The best Combo when Auto knows a higher one than the Save's
+   * The best Combo when the Cook Script knows a higher one than the Save's
    * `Sushi[4][8]`: a record it made on screen (#264). Unset: the Save's.
    */
   readonly bestCombo?: number;
@@ -194,7 +194,7 @@ export const withSparks = (
 
 /**
  * Bucks and Progress per hour of the Save at some levels. `bestCombo`: a
- * best Combo Auto made on screen since the Save (#264); the higher of it and
+ * best Combo the Cook Script made on screen since the Save (#264); the higher of it and
  * the Save's sets the Combo multi. `sparks`: the Sparks to count the Fire
  * effects at (ADR 0022; unset: the Save's).
  */
@@ -214,7 +214,7 @@ export const shopMetrics = (
     fires: sushi[3] ?? [],
   });
   // The best Combo's bucks multi (#244 live: the game showed 1.33e34/hr,
-  // the Board alone 1.83e33, best Combo 692 = 8.11x). A record Auto just
+  // the Board alone 1.83e33, best Combo 692 = 8.11x). A record the Cook Script just
   // made counts at once, before a Save shows it (#264: 1.54e34/h was shown
   // where the game showed 8.37e34/h).
   const best = Math.max(savedBestCombo(station), bestCombo ?? 0);
@@ -229,7 +229,7 @@ export const shopMetrics = (
         station.externalSources
       ) *
       (upgradeOwned(levels, SUSHI_UPGRADE.comboMeter) ? comboMulti(best) : 1),
-    // The Cooks Auto really makes an hour at the Tier it really cooks
+    // The Cooks the Cook Script really makes an hour at the Tier it really cooks
     // (ADR 0015, #263): fuel over the cap is worth nothing, and `c*` counts
     // only when it changes the Tier cooked.
     progressPerHour: (levels) =>
@@ -384,7 +384,7 @@ export const candidateFor = (
   };
 };
 
-/** A shop's bucks and Progress per hour, with Auto's best Combo when it has one. */
+/** A shop's bucks and Progress per hour, with the Cook Script's best Combo when it has one. */
 export const metricsOf = (shop: Shop): ShopMetrics =>
   shopMetrics(shop.station, shop.bestCombo);
 
@@ -559,8 +559,7 @@ export const applyPick = (shop: Shop, pick: UpgradePick): Shop => {
 export const MAX_SHOPPING_PICKS = 200;
 
 /**
- * Every purchase in order until the bucks run out (the Advisor's list and
- * the `upgrade` mode's buy list), and what stops it.
+ * Every purchase in order until the bucks run out (the Advisor's list), and what stops it.
  */
 export const planShopping = (
   shop: Shop,

@@ -1,5 +1,5 @@
 /**
- * Auto's overlay of its own on-screen-confirmed upgrade purchases (#239,
+ * The Cook Script's overlay of its own on-screen-confirmed upgrade purchases (#239,
  * spec #227): the Save lags the game, and its `lastUpdated` is not the game's
  * write time (#224), so a purchase seen on screen is laid over the Save's
  * levels until a Save shows it, or until a Save received more than one

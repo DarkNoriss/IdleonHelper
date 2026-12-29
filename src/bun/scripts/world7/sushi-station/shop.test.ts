@@ -1,5 +1,5 @@
-// The `upgrade` mode on Recordings (#239): a confirmed purchase, a click
-// that changes nothing, and doubler mode on.
+// The Upgrade Script's Run on Recordings (#239, ADR 0119): a confirmed
+// purchase, a click that changes nothing, and doubler mode on.
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -8,25 +8,22 @@ import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import { idAt, researchGateFromBanner } from "@/shared/sushi/upgrades";
-import type { SushiUpgradeBuy } from "@/types/scripts";
 import type { Target } from "../../../game/game";
 import type { Recording } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
+import { createCookMemory } from "./cook";
 import {
-  SHOP_GATE_REFRESH_MS,
   SHOP_MAX_TOP_ROW,
   SHOP_VISIT_MS,
   type ShopRun,
   scrollPoint,
   shopAt,
-  shopPreCheck,
   shopVisit,
   topRowAtHandle,
   upgradeButton,
 } from "./shop";
-import { runSushiMode } from "./sushi-modes";
 import {
   bannerLook,
   DOUBLER_POINT,
@@ -44,6 +41,7 @@ import {
   tabWaitLook,
   UPGRADE_TAB_POINT,
 } from "./testing/sushi-recording";
+import { runUpgrade } from "./upgrade";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-shop-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -59,31 +57,42 @@ const SAVE: SaveSpec = {
     )
   ),
   research: 40,
-  bucks: 1e6,
+  // Combo Meter, a Must-have, is the pick at 45 189 bucks: 11 stay.
+  bucks: 45_200,
 };
+
+/** Too few bucks for the pick: the visit reads the gate and buys nothing. */
+const POOR: SaveSpec = { ...SAVE, bucks: 100 };
+/** The row picked after Combo Meter with bucks to spare. */
+const NEXT = 13;
+const SAVING =
+  "sushi-upgrade: shop — saving for Must-have Combo Meter: 45189 bucks, 100 spendable; nothing else is bought until then";
+const FROM_SAVE =
+  "sushi-upgrade: bucks — the line on screen does not read: counted from the Save";
+const BUY =
+  "sushi-upgrade: buy — Must-have Combo Meter for 45189 of 45200 bucks";
 
 const DOUBLER: Target = { image: "test/doubler_mode_on" };
 
 const run = async (
   rec: Recording,
-  buys: SushiUpgradeBuy[],
   doubler: Target | null = null,
-  now: () => number = () => 5_000
+  /** The time, by how many inputs were sent. */
+  now: (sent: number) => number = () => 5_000
 ) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
   const overlay = createUpgradeOverlay();
-  await runSushiMode({
+  await runUpgrade({
     game: replay.game,
     save: bindSave(replay.save, token),
     token,
-    mode: "upgrade",
-    buys,
+    memory: createCookMemory(),
     overlay,
     doubler,
     log: (level, msg) => lines.push({ level, msg }),
-    now,
+    now: () => now(replay.input.length),
   });
   return { replay, lines, overlay };
 };
@@ -157,7 +166,7 @@ describe("topRowAtHandle", () => {
   });
 });
 
-describe("the Shop a visit and Auto's pre-check build (#305)", () => {
+describe("the Shop a visit builds", () => {
   const station = parseSushiStation(
     JSON.parse(
       readFileSync(saveRead(dir, { ...SAVE, bucks: 100 }).answer!.file, "utf8")
@@ -178,8 +187,6 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
     doubler: null,
     ...extra,
   });
-  const fresh = { firstLocked: 18, saveResearch: 40, at: 5_000 };
-
   test("shopAt lays the overlay over the Save's levels, takes the spent bucks off and holds the gate given", () => {
     const run = shopRun(createReplayGame(recording([]), {}).game);
     run.overlay.record(COMBO_METER.id, 1, 2_000);
@@ -191,7 +198,7 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
     expect(shopAt(run, gate)).toEqual({ ...shop, bucks: 100 });
   });
 
-  test("a visit returns the gate its banner showed", async () => {
+  test("a visit with too few bucks reads the gate, buys nothing and goes back", async () => {
     const replay = createReplayGame(
       recording([
         {
@@ -207,86 +214,11 @@ describe("the Shop a visit and Auto's pre-check build (#305)", () => {
       {}
     );
     const result = await shopVisit(shopRun(replay.game));
-    expect(result.gateRead).toEqual({ firstLocked: 18 });
     expect(result.purchases).toBe(0);
-  });
-
-  test("the pre-check skips on a fresh gate with nothing to buy, with the visit's own reason", () => {
-    const run = shopRun(createReplayGame(recording([]), {}).game);
-    expect(shopPreCheck(run, fresh)).toEqual({
-      visit: false,
-      why: expect.stringMatching(
-        /; Research gate read 0 min ago, the UPGRADE tab stays shut$/
-      ),
-    });
-  });
-
-  test("the pre-check visits for a buy-list, an unknown gate, a Save whose Research rose, or a pick the bucks can buy", () => {
-    const game = createReplayGame(recording([]), {}).game;
-    const run = shopRun(game);
-    const visits = (r: ShopRun, gate: typeof fresh | null) =>
-      shopPreCheck(r, gate).visit;
-    expect(visits(shopRun(game, { list: [COMBO_METER] }), fresh)).toBe(true);
-    expect(visits(run, null)).toBe(true);
-    expect(shopPreCheck(run, { ...fresh, saveResearch: 39 }).why).toBe(
-      "the Save's Research rose from 39 to 40 since the gate was read 0 min ago"
-    );
-    expect(
-      shopPreCheck(
-        shopRun(game, { station: { ...station, bucks: 1e9 } }),
-        fresh
-      )
-    ).toEqual({
-      visit: true,
-      why: expect.stringMatching(
-        /, on the Research gate read 0 min ago \(1\.00e\+9 bucks counted\)$/
-      ),
-    });
-  });
-
-  test("a stale gate whose locked rows the bucks cannot buy stays shut (#318 live: 4.32e+36 for the best pick, 1.49e+34 bucks)", () => {
-    const run = shopRun(createReplayGame(recording([]), {}).game);
-    const stale = { ...fresh, at: 5_000 - SHOP_GATE_REFRESH_MS };
-    expect(shopPreCheck(run, stale)).toEqual({
-      visit: false,
-      why: expect.stringMatching(
-        /; Research gate read 60 min ago, and no row it locks would be bought either: the UPGRADE tab stays shut$/
-      ),
-    });
-  });
-
-  test("a stale gate is read again when a row it locks would be bought, and only then", () => {
-    // Fastburn Fuel I (row 1) is dear; Fastburn Fuel II (row 5) Lv 2 costs
-    // 47 bucks. The remembered gate locks rows from 5.
-    const dear = parseSushiStation(
-      JSON.parse(
-        readFileSync(
-          saveRead(dir, {
-            ...SAVE,
-            upgrades: { ...SAVE.upgrades, [idAt(1)]: 60 },
-            bucks: 100,
-          }).answer!.file,
-          "utf8"
-        )
-      )
-    )!;
-    const run = shopRun(createReplayGame(recording([]), {}).game, {
-      station: dear,
-    });
-    const low = { firstLocked: 5, saveResearch: 40 };
-    expect(shopPreCheck(run, { ...low, at: 5_000 }).visit).toBe(false);
-    expect(
-      shopPreCheck(run, { ...low, at: 5_000 - SHOP_GATE_REFRESH_MS })
-    ).toEqual({
-      visit: true,
-      why: expect.stringMatching(
-        /^Research gate read 60 min ago, and Research \d+ would open a buy: Fastburn Fuel II Lv 2: .*; the gate is read again$/
-      ),
-    });
   });
 });
 
-describe("upgrade mode", () => {
+describe("an Upgrade Run", () => {
   test("a confirmed purchase: one click on UPGRADE, the row's Lv changes, the overlay holds the new level", async () => {
     const { replay, lines, overlay } = await run(
       recording(
@@ -303,8 +235,7 @@ describe("upgrade mode", () => {
           ...backToSushi([lvConfirmLook(0, 11, 12)]),
         ],
         [saveRead(dir, SAVE)]
-      ),
-      [COMBO_METER]
+      )
     );
 
     expect(clicks(replay)).toEqual([
@@ -315,11 +246,14 @@ describe("upgrade mode", () => {
       SUSHI_TAB_POINT,
     ]);
     expect(lines.map((l) => l.msg)).toEqual([
+      FROM_SAVE,
       "sushi-upgrade: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
+      BUY,
       expect.stringMatching(
         /^sushi-upgrade: bought Combo Meter Lv 1 — row 12's Lv changed on screen; \d+ bucks by the Save's prices$/
       ),
-      "sushi-upgrade: done — 1 purchase of 1 listed level",
+      expect.stringMatching(/^sushi-upgrade: shop — /),
+      "sushi-upgrade: done — 1 purchase",
     ]);
     expect(
       overlay.levels({
@@ -344,9 +278,8 @@ describe("upgrade mode", () => {
           },
           ...backToSushi([lvConfirmLook(0, 11, 11), bannerLook([1])]),
         ],
-        [saveRead(dir, { ...SAVE, bucks: 100 })]
-      ),
-      [COMBO_METER, COMBO_METER]
+        [saveRead(dir, SAVE)]
+      )
     );
 
     expect(
@@ -354,26 +287,16 @@ describe("upgrade mode", () => {
         (p) => JSON.stringify(p) === JSON.stringify(upgradeButton(0))
       )
     ).toHaveLength(1);
-    expect(lines.map((l) => [l.level, l.msg])).toEqual([
-      [
-        "info",
-        "sushi-upgrade: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
-      ],
-      [
-        "warn",
-        expect.stringMatching(
-          /^sushi-upgrade: re-plan — Combo Meter Lv 1: one click on row 12's UPGRADE changed nothing in 1000 ms; bucks below cost \(100 of \d+ by the Save\); not clicked again this visit$/
-        ),
-      ],
-      [
-        "info",
-        "sushi-upgrade: skip Combo Meter — row 12 did not take a click this visit",
-      ],
-      [
-        "warn",
-        "sushi-upgrade: done — 0 purchases of 2 listed levels, 1 row took no click",
-      ],
+    expect(lines.map((l) => [l.level, l.msg])).toContainEqual([
+      "warn",
+      expect.stringMatching(
+        /^sushi-upgrade: re-plan — Combo Meter Lv 1: one click on row 12's UPGRADE changed nothing in 1000 ms; no banner or max seen, so the bucks are below its cost: .*; not clicked again this visit$/
+      ),
     ]);
+    expect(lines.at(-1)).toEqual({
+      level: "warn",
+      msg: "sushi-upgrade: bought nothing, 1 row took no click",
+    });
     expect(overlay.size()).toBe(0);
   });
 
@@ -393,9 +316,8 @@ describe("upgrade mode", () => {
           },
           ...backToSushi([lvConfirmLook(0, 11, 12)]),
         ],
-        [saveRead(dir, SAVE)]
+        [saveRead(dir, { ...SAVE, bucks: 1e6 })]
       ),
-      [COMBO_METER, { position: 13, id: idAt(13) }],
       null,
       () => (t += SHOP_VISIT_MS / 2)
     );
@@ -433,8 +355,7 @@ describe("upgrade mode", () => {
           ...backToSushi([handleLook(0)]),
         ],
         [saveRead(dir, SAVE)]
-      ),
-      [COMBO_METER]
+      )
     );
 
     expect(clicks(replay)).toEqual([
@@ -470,8 +391,7 @@ describe("upgrade mode", () => {
           ...backToSushi([handleLook(null)]),
         ],
         [saveRead(dir, SAVE)]
-      ),
-      [COMBO_METER]
+      )
     );
 
     expect(clicks(replay)).toEqual([
@@ -508,8 +428,7 @@ describe("upgrade mode", () => {
           ...backToSushi([lvConfirmLook(0, 11, 12)]),
         ],
         [saveRead(dir, SAVE)]
-      ),
-      [COMBO_METER]
+      )
     );
 
     expect(clicks(replay)).toContainEqual(upgradeButton(0));
@@ -519,47 +438,58 @@ describe("upgrade mode", () => {
     ]);
   });
 
-  test("the row on top is read from the handle before every click on UPGRADE, never remembered: a list that moved is scrolled back first", async () => {
-    const SURCHARGE = { position: 11, id: idAt(11) };
+  test("the row on top is read from the handle before every click on UPGRADE, never remembered: a list that moved is scrolled to the next row first", async () => {
+    // The visit's time is up after the second pick.
     const { replay, lines } = await run(
       recording(
         [
           ...toShop(),
           {
             looks: [handleLook(17), bannerLook([1])],
-            input: { op: "click", point: scrollPoint(11) },
+            input: { op: "click", point: scrollPoint(12) },
           },
           {
-            looks: [handleLook(11), lvLook(0, 11)],
+            looks: [handleLook(12), lvLook(0, 11)],
             input: { op: "click", point: upgradeButton(0) },
           },
+          // The list shows row 0 on top now, where it stood on row 12.
           {
             looks: [lvConfirmLook(0, 11, 12), handleLook(0)],
-            input: { op: "click", point: scrollPoint(11) },
+            input: { op: "click", point: scrollPoint(NEXT) },
           },
           {
-            looks: [handleLook(11), lvLook(0, 12)],
+            looks: [handleLook(NEXT), lvLook(0, 12)],
             input: { op: "click", point: upgradeButton(0) },
           },
-          ...backToSushi([lvConfirmLook(0, 12, 13)]),
+          // The same pick's next row.
+          {
+            looks: [lvConfirmLook(0, 12, 13), handleLook(NEXT)],
+            input: { op: "click", point: scrollPoint(NEXT + 1) },
+          },
+          {
+            looks: [handleLook(NEXT + 1), lvLook(0, 11)],
+            input: { op: "click", point: upgradeButton(0) },
+          },
+          ...backToSushi([lvConfirmLook(0, 11, 12)]),
         ],
-        [saveRead(dir, { ...SAVE, bucks: 1e12 })]
+        [saveRead(dir, { ...SAVE, bucks: 1e6 })]
       ),
-      [SURCHARGE, SURCHARGE]
+      null,
+      (sent) => (sent < 6 ? 0 : SHOP_VISIT_MS)
     );
 
     expect(clicks(replay)).toEqual([
       UPGRADE_TAB_POINT,
       scrollPoint(17),
-      scrollPoint(11),
+      scrollPoint(12),
       upgradeButton(0),
-      scrollPoint(11),
+      scrollPoint(NEXT),
+      upgradeButton(0),
+      scrollPoint(NEXT + 1),
       upgradeButton(0),
       SUSHI_TAB_POINT,
     ]);
-    expect(lines.at(-1)!.msg).toBe(
-      "sushi-upgrade: done — 2 purchases of 2 listed levels"
-    );
+    expect(lines.at(-1)!.msg).toBe("sushi-upgrade: done — 3 purchases");
   });
 
   test("no RESEARCH banner on the last page opens no row the Save keeps locked (#276 live: it opened every row, and No Tax on Tips was planned at Research 68)", async () => {
@@ -573,9 +503,8 @@ describe("upgrade mode", () => {
           },
           ...backToSushi([handleLook(SHOP_MAX_TOP_ROW), bannerLook([])]),
         ],
-        [saveRead(dir, SAVE)]
-      ),
-      [{ position: 20, id: idAt(20) }]
+        [saveRead(dir, POOR)]
+      )
     );
 
     expect(clicks(replay)).toEqual([
@@ -585,12 +514,13 @@ describe("upgrade mode", () => {
       SUSHI_TAB_POINT,
     ]);
     expect(lines.map((l) => [l.level, l.msg])).toEqual([
+      ["info", FROM_SAVE],
       [
         "warn",
         "sushi-upgrade: Research gate from the Save (40) — no RESEARCH banner on the last page, and the Save keeps rows from 18 locked",
       ],
-      ["info", "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43"],
-      ["info", "sushi-upgrade: done — 0 purchases of 1 listed level"],
+      ["info", SAVING],
+      ["info", "sushi-upgrade: bought nothing"],
     ]);
   });
 
@@ -615,10 +545,8 @@ describe("upgrade mode", () => {
           },
           ...backToSushi([handleLook(17), bannerLook([1])]),
         ],
-        [saveRead(dir, SAVE)]
+        [saveRead(dir, POOR)]
       ),
-      // Row 20 needs Research 43: skipped without a click.
-      [{ position: 20, id: idAt(20) }],
       DOUBLER
     );
 
@@ -629,19 +557,18 @@ describe("upgrade mode", () => {
       SUSHI_TAB_POINT,
     ]);
     expect(lines.map((l) => l.msg)).toEqual([
+      FROM_SAVE,
       "sushi-upgrade: doubler mode off — it was on, and a click would place a doubler",
       "sushi-upgrade: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
-      "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43",
-      "sushi-upgrade: done — 0 purchases of 1 listed level",
+      SAVING,
+      "sushi-upgrade: bought nothing",
     ]);
   });
 });
 
 // #314 live: a game slowed by CPU load opened the UPGRADE tab after the
-// visit gave up on it, and Auto played the Cycle on that tab.
+// visit gave up on it, and the Cook Script played the Cycle on that tab.
 describe("an UPGRADE tab slow to open (#314)", () => {
-  /** Row 20 needs Research 43: the visit reads the gate and clicks no row. */
-  const LOCKED_ROW = [{ position: 20, id: idAt(20) }];
   const clickUpgrade: Recording["steps"][number] = {
     looks: [...readyLooks(), tabLook("sushi")],
     input: { op: "click", point: UPGRADE_TAB_POINT },
@@ -662,9 +589,8 @@ describe("an UPGRADE tab slow to open (#314)", () => {
           },
           ...backToSushi([handleLook(17), bannerLook([1])]),
         ],
-        [saveRead(dir, SAVE)]
-      ),
-      LOCKED_ROW
+        [saveRead(dir, POOR)]
+      )
     );
 
     expect(clicks(replay)).toEqual([
@@ -673,9 +599,10 @@ describe("an UPGRADE tab slow to open (#314)", () => {
       SUSHI_TAB_POINT,
     ]);
     expect(lines.map((l) => l.msg)).toEqual([
+      FROM_SAVE,
       "sushi-upgrade: Research gate — rows from 18 (Fastburn Fuel III) show a RESEARCH LV 41 banner",
-      "sushi-upgrade: skip Shake N' Bake — row 20 needs Research 43",
-      "sushi-upgrade: done — 0 purchases of 1 listed level",
+      SAVING,
+      "sushi-upgrade: bought nothing",
     ]);
   });
 
@@ -692,15 +619,15 @@ describe("an UPGRADE tab slow to open (#314)", () => {
             ],
           },
         ],
-        [saveRead(dir, SAVE)]
-      ),
-      LOCKED_ROW
+        [saveRead(dir, POOR)]
+      )
     );
 
     expect(clicks(replay)).toEqual([UPGRADE_TAB_POINT]);
     expect(lines.map((l) => l.msg)).toEqual([
+      FROM_SAVE,
       "sushi-upgrade: stop shopping — the UPGRADE tab did not open",
-      "sushi-upgrade: done — 0 purchases of 1 listed level",
+      "sushi-upgrade: bought nothing",
     ]);
   });
 
@@ -719,9 +646,8 @@ describe("an UPGRADE tab slow to open (#314)", () => {
           },
           { looks: [tabWaitLook("upgrade", "sushi")] },
         ],
-        [saveRead(dir, SAVE)]
-      ),
-      LOCKED_ROW
+        [saveRead(dir, POOR)]
+      )
     );
 
     expect(clicks(replay)).toEqual([UPGRADE_TAB_POINT, SUSHI_TAB_POINT]);

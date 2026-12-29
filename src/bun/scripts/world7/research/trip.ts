@@ -24,11 +24,12 @@ import {
 import { CLOUD_WRITE_INTERVAL_MS } from "../../../../shared/save-lag";
 import type { Point } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
+import { ARRIVAL_TEXT } from "../../_shared/away/arrive";
 import { mapName, NEWER_SAVE_MS } from "../../_shared/away/away";
 import { nextReset, type OpenRoll } from "./memory";
 import { type ObservationPanel, readPanel } from "./panel";
 import { type Memories, type ResearchNow, researchNow } from "./research-now";
-import { ARRIVAL_TEXT, type Away, goAway, TOWN, type VisitDeps } from "./visit";
+import { type Away, goAway, TOWN, type VisitDeps } from "./visit";
 
 export type TripWorkDeps = VisitDeps & { memories: Memories };
 

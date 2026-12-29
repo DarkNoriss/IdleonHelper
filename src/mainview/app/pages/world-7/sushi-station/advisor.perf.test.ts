@@ -4,7 +4,7 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SUSHI_AUTO_DEFAULTS } from "@/store/ui-prefs";
+import { SUSHI_DEFAULTS } from "@/store/ui-prefs";
 import { Advisor } from "./advisor";
 import { fullBoardStation } from "./testing/station-fixtures";
 
@@ -21,11 +21,11 @@ describe("the Advisor page, timed", () => {
         planning: true,
         doublers: { ranking: null, pending: true },
         saveAgeMs: 3 * 60_000,
-        settings: { ...SUSHI_AUTO_DEFAULTS },
+        settings: { ...SUSHI_DEFAULTS },
         onSettings: () => {},
       })
     );
     expect(performance.now() - start).toBeLessThan(150);
-    expect(html).toContain("planning Auto");
+    expect(html).toContain("planning the next steps");
   });
 });

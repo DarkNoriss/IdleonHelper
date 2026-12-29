@@ -638,8 +638,8 @@ describe("the Due list", () => {
     expect(app.step("bake").state).toBe("done");
   });
 
-  test("of the app: a Run of the Sushi Station's rule over the reset does not count for the new day", async () => {
-    const app = startApp({ hasRealList: true, bakeIsSushi: true });
+  test("of the app: a Run over the reset of a step that is due by when it was last done does not count for the new day", async () => {
+    const app = startApp({ hasRealList: true, bakeIsOnceADay: true });
     // The reset is 3902 s after the first Save.
     app.save(1000, 3902);
     await advance(300_000);

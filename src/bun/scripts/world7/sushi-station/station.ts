@@ -71,8 +71,8 @@ export const ACTIVE_TAB_DARK_PIXELS = 25;
 export const TAB_SETTLE_MS = 1500;
 /**
  * How much longer a tab click not seen in `TAB_SETTLE_MS` is waited for: a
- * game slowed by CPU load opened the UPGRADE tab after Auto had given up on
- * it, and Auto played a Cycle on that tab (#314).
+ * game slowed by CPU load opened the UPGRADE tab after the Cook Script had given up on
+ * it, and the Cook Script played a Cycle on that tab (#314).
  */
 export const TAB_LATE_MS = 2000;
 /** Tries to get the SUSHI tab back before the Cycle stops. */

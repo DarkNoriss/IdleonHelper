@@ -1,4 +1,4 @@
-// The Advisor's planner thread (#205): Auto's next steps run the planner's
+// The Advisor's planner thread (#205): the next steps run the planner's
 // beam search, over a second on a full Board, and the Doubler ranking takes
 // about 50 ms (#383), so the page asks this worker and stays free to paint.
 // See `plan-off-thread.ts`.

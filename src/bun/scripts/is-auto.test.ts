@@ -16,21 +16,15 @@ const autosAmong = (args: unknown[]): string[] =>
     .map((s) => s.id)
     .sort();
 
-test("the three Autos come back", () => {
+test("the two Autos come back", () => {
   expect(autosAmong(["auto", {}])).toEqual([
     "world3.construction.construction",
     "world7.minehead.minehead",
-    "world7.sushiStation.sushi",
   ]);
 });
 
 test.each([
   [[]],
-  [["merge"]],
-  [["wind"]],
-  [["park"]],
-  [["upgrade"]],
-  [["last"]],
   [["buildings"]],
   [["flags"]],
   [["collect"]],
@@ -46,4 +40,18 @@ test.each([
   [["buy"]],
 ])("nothing comes back with the args %j", (args) => {
   expect(autosAmong(args)).toEqual([]);
+});
+
+test("the Sushi Station has three Scripts, and none of them is an Auto (ADR 0119)", () => {
+  const sushi = allScripts.filter((s) =>
+    s.id.startsWith("world7.sushiStation.")
+  );
+  expect(sushi.map((s) => s.id)).toEqual([
+    "world7.sushiStation.cook",
+    "world7.sushiStation.organize",
+    "world7.sushiStation.upgrade",
+  ]);
+  for (const args of [[], [{}], ["auto"], ["auto", {}], ["last"]]) {
+    expect(sushi.filter((s) => s.isAuto?.(args))).toEqual([]);
+  }
 });

@@ -6,7 +6,7 @@
  * Tier limit keeps from pairing, so the next Burst climbs from the Cook band
  * to about T50 and stops.
  *
- * Eight next-Burst forecasts take seconds on a full Board, so Auto asks the
+ * Eight next-Burst forecasts take seconds on a full Board, so the Cook Script asks the
  * planning worker for the stop while the Burst plays (ADR 0014).
  */
 import { arrangementOrder } from "./arrange";

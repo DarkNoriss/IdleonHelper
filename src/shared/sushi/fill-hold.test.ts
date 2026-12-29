@@ -132,7 +132,7 @@ describe("the Fill hold on the Sample Save (Wind owned, 61 of 100 Slots empty)",
     };
   })();
 
-  it("Auto cooks at c* - 4, and a Board cooked full and then Burst lifts with the Wind", () => {
+  it("the Cook Script cooks at c* - 4, and a Board cooked full and then Burst lifts with the Wind", () => {
     expect(pick.offset).toBe(4);
     expect(cooks).toBe(61);
     expect(play.held()).toBeGreaterThan(0);

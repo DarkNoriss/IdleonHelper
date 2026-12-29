@@ -1,4 +1,4 @@
-// Auto's Shakers (#242, #222): the uses read from the panel, each use
+// the Cook Script's Shakers (#242, #222): the uses read from the panel, each use
 // confirmed by its count or by the Board changing; the Board read after a
 // Salt and compared with Salt's expected Prediction. The rules of when are
 // in `@/shared/sushi/shakers`; this module carries them out.
@@ -25,7 +25,7 @@ import type {
 } from "../../../game/game";
 import type { BoardRead, BoardReader } from "./board-reader";
 import { boardRequest, TIER_LABEL } from "./board-reader";
-import type { ModeLog } from "./sushi-modes";
+import type { StationLog } from "./station";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
 /** The Shaker buttons (#209, #222 live clicks). */
@@ -116,10 +116,10 @@ export type ShakerRun = {
   reader: BoardReader;
   /** The Board as last read. */
   read: BoardRead;
-  log: ModeLog;
+  log: StationLog;
   /** The inputs but the uses, which come from the panel. */
   inputs: Omit<ShakerInputs, "uses" | "board">;
-  /** The Board on screen (the read with the Fires Auto set). */
+  /** The Board on screen (the read with the Fires the Cook Script set). */
   onScreen: (board: Board) => Board;
   now?: () => number;
 };

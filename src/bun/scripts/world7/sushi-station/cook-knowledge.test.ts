@@ -1,4 +1,4 @@
-// Auto's Knowledge tab on Recordings (#251, ADR 0013): after the park, a
+// the Cook Script's Knowledge tab on Recordings (#251, ADR 0013): after the park, a
 // pending level opens the BONUS tab until no "LEVEL UP" badge is left, then
 // the SUSHI tab comes back; no level pending, no tab.
 
@@ -13,12 +13,12 @@ import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
 import {
-  type AutoMemory,
+  type CookMemory,
   COOK_BUTTON,
   COOK_WAIT_MS,
-  createAutoMemory,
-  runAutoCycle,
-} from "./auto";
+  createCookMemory,
+  runCookRound,
+} from "./cook";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 import {
   badgeLook,
@@ -44,15 +44,14 @@ const NOW = 5_000;
 
 /** Settings that keep the shop and the Fires out of a Recording. */
 const noShop: SushiSettings = {
-  letAutoBuyUpgrades: false,
   letAutoSetFires: false,
 };
 
-const run = async (rec: Recording, memory: AutoMemory = createAutoMemory()) => {
+const run = async (rec: Recording, memory: CookMemory = createCookMemory()) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
-  const cycle = await runAutoCycle({
+  const summary = await runCookRound({
     game: replay.game,
     save: bindSave(replay.save, token),
     token,
@@ -63,7 +62,7 @@ const run = async (rec: Recording, memory: AutoMemory = createAutoMemory()) => {
     now: () => NOW,
     pause: async () => {},
   });
-  return { replay, lines, cycle };
+  return { replay, lines, summary };
 };
 
 const click = (point: { x: number; y: number }): RecordedInput => ({
@@ -102,8 +101,8 @@ const knowledgeTab = (polls: number): Recording["steps"] => [
 ];
 
 describe("the Knowledge tab", () => {
-  test("a level pending in the Save: after the park Auto opens the BONUS tab until the badges go, then the SUSHI tab; the summary counts the levels", async () => {
-    const { replay, lines, cycle } = await run(
+  test("a level pending in the Save: after the park the Cook Script opens the BONUS tab until the badges go, then the SUSHI tab; the summary counts the levels", async () => {
+    const { replay, lines, summary } = await run(
       recording(
         [
           {
@@ -129,21 +128,21 @@ describe("the Knowledge tab", () => {
       tabClick(SUSHI_TAB_POINT),
     ]);
     expect(lines.map((l) => l.msg)).toContain(
-      "sushi-auto: Open the Knowledge tab: 3 levels pending on Tiers 6, 7 — banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 6 +2, Tier 7 +1"
+      "sushi-cook: Open the Knowledge tab: 3 levels pending on Tiers 6, 7 — banked Knowledge EXP becomes levels only while the BONUS tab is open: Tier 6 +2, Tier 7 +1"
     );
     expect(lines.filter((l) => l.level !== "info")).toEqual([]);
-    expect(cycle.summary.result).toBe("done");
-    expect(cycle.summary.knowledgeLevels).toEqual([
+    expect(summary.result).toBe("done");
+    expect(summary.knowledgeLevels).toEqual([
       { tier: 6, levels: 2 },
       { tier: 7, levels: 1 },
     ]);
     expect(lines.at(-1)!.msg).toContain("Knowledge T6 +2 T7 +1");
   });
 
-  test("the EXP of Auto's own Cook since the Save tips a level (Seared Knowledge: 1 EXP a Creation)", async () => {
+  test("the EXP of the Cook Script's own Cook since the Save tips a level (Seared Knowledge: 1 EXP a Creation)", async () => {
     const b0 = ["5 ."];
     const b1 = ["5 4"];
-    const { replay, cycle } = await run(
+    const { replay, summary } = await run(
       recording(
         [
           {
@@ -181,11 +180,11 @@ describe("the Knowledge tab", () => {
       tabClick(BONUS_TAB_POINT),
       tabClick(SUSHI_TAB_POINT),
     ]);
-    expect(cycle.summary.knowledgeLevels).toEqual([{ tier: 4, levels: 1 }]);
+    expect(summary.knowledgeLevels).toEqual([{ tier: 4, levels: 1 }]);
   });
 
   test("no level pending: the tab is not opened and the summary has no Knowledge part", async () => {
-    const { replay, lines, cycle } = await run(
+    const { replay, lines, summary } = await run(
       recording(
         [
           {
@@ -203,12 +202,12 @@ describe("the Knowledge tab", () => {
     );
 
     expect(replay.input).toEqual([]);
-    expect(cycle.summary.knowledgeLevels).toEqual([]);
+    expect(summary.knowledgeLevels).toEqual([]);
     expect(lines.at(-1)!.msg).not.toContain("Knowledge");
   });
 
   test("the levels taken are remembered: the next Cycle on the same Save does not open the tab again", async () => {
-    const memory = createAutoMemory();
+    const memory = createCookMemory();
     const save = playing({ knowledge: { exp: { 7: 3 } } });
     await run(
       recording(
@@ -249,11 +248,11 @@ describe("the Knowledge tab", () => {
     );
 
     expect(again.replay.input).toEqual([]);
-    expect(again.cycle.summary.knowledgeLevels).toEqual([]);
+    expect(again.summary.knowledgeLevels).toEqual([]);
   });
 
   test("badges that never go: one warn after the wait, back to the SUSHI tab, no level counted", async () => {
-    const { replay, lines, cycle } = await run(
+    const { replay, lines, summary } = await run(
       recording(
         [
           {
@@ -278,7 +277,7 @@ describe("the Knowledge tab", () => {
         ],
         [saveRead(dir, playing({ knowledge: { exp: { 7: 3 } } }))]
       ),
-      createAutoMemory()
+      createCookMemory()
     );
 
     expect(replay.input).toEqual([
@@ -286,8 +285,8 @@ describe("the Knowledge tab", () => {
       tabClick(SUSHI_TAB_POINT),
     ]);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      'sushi-auto: Knowledge tab — "LEVEL UP" badges still showed after 10 s; no level counted as taken',
+      'sushi-cook: Knowledge tab — "LEVEL UP" badges still showed after 10 s; no level counted as taken',
     ]);
-    expect(cycle.summary.knowledgeLevels).toEqual([]);
+    expect(summary.knowledgeLevels).toEqual([]);
   });
 });

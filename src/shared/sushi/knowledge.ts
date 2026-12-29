@@ -1,5 +1,5 @@
 /**
- * Knowledge in Auto's objective (ADR 0013, #245, #249): the Knowledge worth
+ * Knowledge in the Cook Script's objective (ADR 0013, #245, #249): the Knowledge worth
  * of each Tier from a Save, the EXP a Creation gives, and the objective term
  * that turns a plan's Creations into Progress at the Bonus horizon.
  *
@@ -201,7 +201,7 @@ export const knowledgeModelFromSave = (
 };
 
 /**
- * Knowledge in Auto's objective (ADR 0013): each Creation of the plan earns
+ * Knowledge in the Cook Script's objective (ADR 0013): each Creation of the plan earns
  * its EXP (doubled or more in a Lithium column) times its Tier's worth, turned
  * into Progress at `Progress per hour x Bonus horizon`.
  */
@@ -272,7 +272,7 @@ export const knowledgeBank = (station: SushiStationData): KnowledgeBank => {
 
 /**
  * The Knowledge levels pending (#251, ADR 0013): the banked EXP plus
- * `extraExp` (per 0-based Tier, Auto's own Creations since the bank) against
+ * `extraExp` (per 0-based Tier, the Cook Script's own Creations since the bank) against
  * each Tier's level. The game takes them only while the Knowledge tab is open.
  */
 export const pendingKnowledge = (

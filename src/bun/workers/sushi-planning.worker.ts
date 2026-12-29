@@ -1,5 +1,5 @@
 // The Sushi Station's planning thread (#258, ADR 0014): the planner, the
-// Record hold's forecast and Auto's next steps, asked by
+// Record hold's forecast and the Cook Script's next steps, asked by
 // `planning-thread.ts` so the Bun main thread stays free to hear Stop.
 import { answerPlanning, type PlanningRequest } from "@/shared/sushi/planning";
 import type {

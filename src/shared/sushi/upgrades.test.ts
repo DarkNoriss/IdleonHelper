@@ -165,7 +165,7 @@ describe("gatekeepers", () => {
 
 /**
  * Combo Meter owned, bucks for one Superior Sushi Skillz level, and no Heat
- * of the East Wind (Research 49 keeps its Must-have locked): Auto cooks `c*`,
+ * of the East Wind (Research 49 keeps its Must-have locked): the Cook Script cooks `c*`,
  * so a higher max Cook tier changes the Tier cooked.
  */
 const ready = () =>
@@ -224,7 +224,7 @@ const capBound = () =>
     bucks: 1e40,
   });
 
-describe("Progress from the Cooks Auto really makes (ADR 0015, #263)", () => {
+describe("Progress from the Cooks the Cook Script really makes (ADR 0015, #263)", () => {
   it("limited mode: with the Wind and the Cook rate budget setting the Tier cooked (Tier 32, c* - 4), Superior Sushi Skillz adds no Progress: the Tier cooked does not change", () => {
     const shop = sample({
       levels: { [ID.comboMeter]: 1 },
@@ -301,7 +301,7 @@ describe("bucks per hour and Saffron (#244 live)", () => {
     expect(comboMulti(692)).toBeCloseTo(8.11, 2);
   });
 
-  it("a best Combo Auto made counts at once (#264): the higher of it and the Save's sets the multi", () => {
+  it("a best Combo the Cook Script made counts at once (#264): the higher of it and the Save's sets the multi", () => {
     const station = withBest(692);
     const levels = [...station.upgradeLevels];
     levels[ID.comboMeter] = 1;
