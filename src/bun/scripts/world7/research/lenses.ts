@@ -23,6 +23,7 @@ import {
   isOutOfReach,
   type LensStep,
   middleOf,
+  observationPoint,
   played,
 } from "../../../../shared/research/lens-moves";
 import {
@@ -43,6 +44,7 @@ import {
   KIND_NAMES,
   lineText,
   placeOf,
+  pointText,
   type StepFailure,
   stepText,
 } from "./lens-player";
@@ -79,6 +81,8 @@ class NoNewerSave extends Error {}
 
 /** How often a line of the end proof is read before it counts as not agreed. */
 const LINE_READS = 2;
+/** The mouse moves that every hover starts with. */
+const FIRST_MOVES = 2;
 
 const NO_LENS_MOVED = "no Lens was moved";
 
@@ -118,6 +122,12 @@ const slotsIn = (
 
 const digits = (value: number): string =>
   Math.round(value).toLocaleString("en-US");
+
+/** How many Lenses lie on an Observation. */
+const onObservations = (lenses: readonly Lens[]): number =>
+  lenses.filter(
+    ({ kind, observation }) => kind !== null && observation !== null
+  ).length;
 
 /** What the Lenses need on the open Research screen. */
 export const createLensWork = (
@@ -228,6 +238,12 @@ export const createLensWork = (
     );
   };
 
+  const sayProven = (byLine: number, bySave: number): void =>
+    log(
+      "info",
+      `proven in place: ${byLine} Lenses by a line on screen, ${bySave} by a Save`
+    );
+
   /** Whether every Lens is where it should be, after the last move: each by a
    *  line that would read something else without it, or all by a newer Save. A
    *  press can have taken another Lens than the one meant, and that one's own
@@ -237,20 +253,12 @@ export const createLensWork = (
     lenses: Lens[]
   ): Promise<StepFailure | null> => {
     const { lines, unproven } = provingLines(basis, lenses);
-    const onObservations = lenses.filter(
-      ({ kind, observation }) => kind !== null && observation !== null
-    ).length;
-    const sayProven = (byLine: number, bySave: number): void =>
-      log(
-        "info",
-        `proven in place: ${byLine} Lenses by a line on screen, ${bySave} by a Save`
-      );
     if (untold.length > 0 || unproven.length > 0) {
       const seen = await seeUntold(lenses);
       if (!seen.ok) {
         return seen;
       }
-      sayProven(0, onObservations);
+      sayProven(0, onObservations(lenses));
       return null;
     }
     for (const line of lines) {
@@ -258,17 +266,27 @@ export const createLensWork = (
       let isRead = false;
       // The game can miss a mouse move, and a Save takes minutes.
       for (let reads = 0; !isRead && reads < LINE_READS; reads++) {
-        value = await player.readLine(line, lenses);
+        const read = await player.readLine(line, lenses);
+        ({ value } = read);
         isRead = value !== null && agrees(value, line.value);
         if (!isRead) {
+          await deps.keepFrame("lens-end-check");
+          const mouse =
+            line.observation === null
+              ? ""
+              : `, after ${read.moves} mouse moves to ${pointText(observationPoint(line.observation))}`;
           log(
             "info",
-            `the end check: ${lineText(line)} reads ${numberText(value)}, expected ${numberText(line.value)}`
+            `the end check: ${lineText(line)} reads ${numberText(value)}, expected ${numberText(line.value)}${mouse}; the line there says "${read.text}"`
+          );
+        } else if (read.moves > FIRST_MOVES) {
+          log(
+            "info",
+            `the end check: ${lineText(line)} showed after ${read.moves} mouse moves`
           );
         }
       }
       if (!isRead) {
-        await deps.keepFrame("lens-not-in-place");
         memory.dragged(lenses, now(), false);
         return {
           ok: false,
@@ -279,7 +297,7 @@ export const createLensWork = (
         };
       }
     }
-    sayProven(onObservations, 0);
+    sayProven(onObservations(lenses), 0);
     return null;
   };
 
@@ -465,6 +483,9 @@ export const createLensWork = (
         "warn",
         `the Save shows the Lenses as planned, so the line did not read or the formula is off: the layout stays, and the rate on screen is taken${zeros.size > 0 ? `. Counted as 0: ${[...zeros].join(", ")}` : ""}`
       );
+      if (isAtGoal()) {
+        sayProven(0, onObservations(research.saved().lenses));
+      }
     } else {
       log("info", "plan again from the Lenses in the newer Save");
     }

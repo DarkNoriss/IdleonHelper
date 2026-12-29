@@ -132,6 +132,8 @@ export type LineRead = {
   value: number | null;
   /** The line is there, but not in whole numbers: 1e9 or more (game code). */
   short: boolean;
+  /** What the place of the line says, for the log. */
+  text: string;
   /** The Frame it was read on, by its pixels. */
   frame: TextRead["frame"];
 };
@@ -145,6 +147,7 @@ export const readLine = async (
   return {
     value: number === undefined ? null : Number(number.replaceAll(",", "")),
     short: number === undefined && SHORT.test(text),
+    text,
     frame,
   };
 };

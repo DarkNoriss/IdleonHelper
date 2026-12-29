@@ -86,7 +86,7 @@ export const lineText = ({ line, observation }: Line): string =>
     ? LINE_TEXT[line]
     : `${LINE_TEXT[line]} of ${nameOf(observation)}`;
 
-const pointText = ({ x, y }: Point): string =>
+export const pointText = ({ x, y }: Point): string =>
   `${Math.round(x)}, ${Math.round(y)}`;
 
 export const digits = (value: number | null): string =>
@@ -103,25 +103,41 @@ const onPanel = (at: Point, what: string): Point => {
   return at;
 };
 
+export type RateRead = LineRead & {
+  /** Mouse moves sent to the Observation. */
+  moves: number;
+};
+
 /** Puts the mouse on an Observation, or off all of them, and reads a line
- *  until it is `expected` or its time is over. */
+ *  until it is `expected` or its time is over. The game can take none of the
+ *  first moves, and then no wait shows the line: a move goes with each look
+ *  (#817). */
 export const readRate = async (
   { game, wait }: Pick<PlayerDeps, "game" | "wait">,
   { line, observation }: Line,
   expected: number | null,
   /** The Lenses at every place they can lie: no click is on one. */
   lying: readonly Lens[]
-): Promise<LineRead> => {
+): Promise<RateRead> => {
   // The game takes a mouse move only after a click (#394).
   await game.click(onPanel(emptyPoint(lying), "a click for the total rate"));
   await wait(CLICK_SETTLE_MS);
+  let moves = 0;
+  const move = async (): Promise<void> => {
+    if (observation === null) {
+      return;
+    }
+    const { x, y } = observationPoint(observation);
+    const by = moves % 2 === 0 ? 1 : 0;
+    await game.hover(onPanel({ x: x - by, y: y - by }, "a mouse move"));
+    moves++;
+  };
   if (observation !== null) {
     // The game goes by the move before the last one, and a second move to the
     // same point does not count: one move alone opened the panel 2 times of
     // 24, with one a pixel beside it first 72 of 72 (seen live, 2026-12-23).
-    const at = observationPoint(observation);
-    await game.hover(onPanel({ x: at.x - 1, y: at.y - 1 }, "a mouse move"));
-    await game.hover(onPanel(at, "a mouse move"));
+    await move();
+    await move();
   }
   for (let waited = 0; ; waited += POLL_MS) {
     const read = await readLine(game, line);
@@ -129,8 +145,9 @@ export const readRate = async (
       read.value !== null &&
       (expected === null || agrees(read.value, expected));
     if (isIt || waited >= LINE_SHOWS_MS) {
-      return read;
+      return { ...read, moves };
     }
+    await move();
     await wait(POLL_MS);
   }
 };
@@ -702,9 +719,9 @@ export const createPlayer = (
     readLine: async (
       line: TellingLine,
       lenses: readonly Lens[]
-    ): Promise<number | null> => {
+    ): Promise<RateRead> => {
       const lying = looseOf([...lenses, ...[...elsewhere.values()].flat()]);
-      return (await readRate(deps, line, line.value, lying)).value;
+      return readRate(deps, line, line.value, lying);
     },
     /** Begins a plan: a newer Save said where the Lenses are. */
     begin: (now: RateBasis): void => {

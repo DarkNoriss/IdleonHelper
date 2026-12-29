@@ -25,6 +25,8 @@ Why the game took the other Lens is a `guess`: the mouse was a pixel off, or the
 4. **A Lens at the edge of a press counts as one the press can take**: 1.5 pixels beyond its reach, and 1.4 times the reach for the Lens dropped last. The press then goes farther from it, or a line is read for that Lens too (ADR 0112, rule 4). The planner goes by the same reach: a Lens that covers another one that far goes aside for its move.
 5. **A Loose Lens raises the layout alert whatever its place gains**, when the `lenses` job has a free place for it. The 2 % is for a rearrangement. Its **Run** is the `lenses` job alone, unless the better layout is due as well and its Runs place the Lens too. One outside the Lens panel stays a note.
 
+6. **A hover the game did not take is sent again** (#817). While a line does not read as expected, a mouse move goes to the same **Observation** with each look, and nothing is pressed or dragged. Each failed read of the end check keeps a Frame, and the log says how many moves went where and what the place of the line said. It also names a line that showed only after more moves than the first two. A Save proves the Lenses only when two such reads fail, and then the log counts them all as proven by the Save.
+
 ## Considered
 
 - **Always wait for a Save at the end.** Simplest, and rejected: up to 5 minutes for each Run, where the lines take some 10 seconds.
@@ -38,3 +40,4 @@ Why the game took the other Lens is a `guess`: the mouse was a pixel off, or the
 - A Run reads one line for about each **Observation** with a Lens at its end: 11 on the known account.
 - A layout with a Kaleidoscope that strengthens nothing costs a wait for a **Save** at each Run that moves something.
 - Built without the game: the new end and the new presses were not seen live.
+- On 29 December 2026 a live Run read no line at three hovers of its end check, on two Observations that the move had not touched, and waited 4 minutes for a Save (#817). Rule 6 comes from it and was not seen live either: why the game takes no hover is `unknown`.

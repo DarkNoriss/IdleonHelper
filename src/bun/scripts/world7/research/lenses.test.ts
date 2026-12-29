@@ -720,7 +720,7 @@ describe("the log of the end proof", () => {
     expect(reads).toHaveLength(2);
     for (const line of reads) {
       expect(line).toMatch(
-        /^info: the end check: the Insight rate of .+ reads [\d,]+, expected [\d,]+$/
+        /^info: the end check: the Insight rate of .+ reads [\d,]+, expected [\d,]+, after \d+ mouse moves to \d+, \d+; the line there says ".+"$/
       );
     }
     expect(proofs(run)).toHaveLength(1);
@@ -743,6 +743,41 @@ test("one mouse move the game misses at the end costs no wait for a Save", async
   expect(after).toBeGreaterThan(4);
   expect(run.where()).toEqual(PLANNED);
   expect(warnings(run)).toEqual([]);
+});
+
+describe("a hover the game does not take", () => {
+  test("is sent again until the line shows, with no drag and no Save more", async () => {
+    const run = sim({ mergesMoves: true });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(warnings(run)).toEqual([]);
+    expect(run.keptFrames).toEqual([]);
+    expect(run.logs).toContain(
+      "info: proven in place: 14 Lenses by a line on screen, 0 by a Save"
+    );
+    expect(run.logs).toContain(
+      "info: the end check: the Research rate of Stalagtite showed after 4 mouse moves"
+    );
+  });
+
+  test("with a line that never shows, says what was read and where, and a Save proves the Lenses", async () => {
+    const run = sim({ noPanel: [20] });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.drags()).toHaveLength(4);
+    const reads = run.logs.filter((line) => line.includes("the end check"));
+    expect(reads).toHaveLength(2);
+    for (const line of reads) {
+      expect(line).toMatch(
+        /^info: the end check: the Research rate of Stalagtite reads no number, expected [\d,]+, after 12 mouse moves to 813, 171; the line there says ""$/
+      );
+    }
+    expect(run.keptFrames).toEqual(["lens-end-check", "lens-end-check"]);
+    expect(run.logs.filter((line) => line.includes("proven in place"))).toEqual(
+      ["info: proven in place: 0 Lenses by a line on screen, 14 by a Save"]
+    );
+  });
 });
 
 describe("one Lens move, with a layout that is given", () => {
