@@ -60,8 +60,8 @@ const rebuildEnvelope = (): void => {
  */
 const replaceKeptSave = (store: () => void): void => {
   const kept = useRawJsonStore.getState();
-  useConnectionStore.getState().beginSaveSwap();
   try {
+    useConnectionStore.getState().beginSaveSwap();
     store();
   } finally {
     // It can throw before the Save is stored, and after (a full disk).
@@ -100,6 +100,9 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
       };
       // Not with nothing of Firebase before it, as at an app start: that Save
       // is told as kept and then as live, since it can be from before the start.
+      // One from Firestore's cache comes before it only with a persistent
+      // cache, which client.ts does not turn on (Firestore's documentation;
+      // not tried here).
       if (conn.isStale && !fromCache && conn.lastUpdated !== null) {
         replaceKeptSave(storeSave);
         return;

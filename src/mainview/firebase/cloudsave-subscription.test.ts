@@ -23,7 +23,19 @@ type Snapshot = {
 
 let tell: (snapshot: Snapshot) => void = () => {};
 let tellCompanions: (snapshot: { exists: () => boolean }) => void = () => {};
-mock.module("./client", () => ({ database: {}, firestore: {} }));
+type User = { uid: string; email: string; displayName: string } | null;
+let tellUser: (user: User) => void = () => {};
+mock.module("./client", () => ({ auth: {}, database: {}, firestore: {} }));
+mock.module("../lib/rpc", () => ({ onMessage: () => () => {}, rpc: {} }));
+mock.module("firebase/auth", () => ({
+  GoogleAuthProvider: {},
+  onAuthStateChanged: (_auth: unknown, next: typeof tellUser) => {
+    tellUser = next;
+    return () => {};
+  },
+  signInWithCredential: () => Promise.reject(new Error("not asked for here")),
+  signOut: async () => tellUser(null),
+}));
 mock.module("firebase/firestore", () => ({
   doc: () => ({}),
   getDoc: () => Promise.reject(new Error("not asked for here")),
@@ -64,6 +76,8 @@ Object.defineProperty(globalThis, "window", {
   },
 });
 const { subscribeToCloudsave } = await import("./cloudsave-subscription");
+const { followUser, signOutFromGoogle } =
+  await import("../providers/auth-provider");
 const { startSavePush } = await import("../lib/save-push");
 const { useConnectionStore } = await import("../store/connection");
 const { useRawJsonStore } = await import("../store/raw-json");
@@ -252,6 +266,30 @@ describe("all that Bun is told", () => {
       expect(sent).toEqual(["game 1 of 0, kept"]);
     });
 
+    test("a missing document that comes back", () => {
+      comesEmpty("server");
+      at(2);
+      comes(2, "server");
+      // As at an app start (#808).
+      expect(sent).toEqual([
+        "game 1 of 0, kept",
+        "game 2 of 2, kept",
+        "game 2 of 2, live",
+      ]);
+    });
+
+    test("a reconnect with two snapshots at once", () => {
+      comes(1, "cache");
+      comes(2, "server");
+      comes(3, "server");
+      expect(sent).toEqual([
+        "game 1 of 0, kept",
+        "game 1 of 1, kept",
+        "game 2 of 1, live",
+        "game 3 of 1, live",
+      ]);
+    });
+
     test("a missing document on a reconnect", () => {
       comes(1, "cache");
       at(2);
@@ -294,6 +332,49 @@ describe("all that Bun is told", () => {
         "game 2 of 3, live",
       ]);
     });
+  });
+});
+
+describe("all that Bun is told as the player signs out", () => {
+  const signIn = (uid: string): void =>
+    tellUser({ uid, email: `${uid}@example.com`, displayName: uid });
+
+  beforeEach(() => {
+    ends.push(
+      startSavePush((save) => sent.push(lineOf(save))),
+      followUser()
+    );
+    signIn("one");
+    comes(1, "server");
+    sent = [];
+    at(1);
+  });
+
+  test("with a live Save", async () => {
+    await signOutFromGoogle();
+    expect(sent).toEqual(["game 1 of 0, kept", "none"]);
+  });
+
+  test("with a kept Save", async () => {
+    comes(1, "cache");
+    await signOutFromGoogle();
+    expect(sent).toEqual(["game 1 of 0, kept", "game 1 of 1, kept", "none"]);
+  });
+
+  test("and in as another", async () => {
+    comes(1, "cache");
+    await signOutFromGoogle();
+    at(2);
+    signIn("two");
+    comes(2, "server");
+    // As at an app start: how old it is, nobody knows.
+    expect(sent).toEqual([
+      "game 1 of 0, kept",
+      "game 1 of 1, kept",
+      "none",
+      "game 2 of 2, kept",
+      "game 2 of 2, live",
+    ]);
   });
 });
 
