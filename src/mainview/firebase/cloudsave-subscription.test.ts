@@ -22,6 +22,7 @@ type Snapshot = {
 };
 
 let tell: (snapshot: Snapshot) => void = () => {};
+let tellCompanions: (snapshot: { exists: () => boolean }) => void = () => {};
 mock.module("./client", () => ({ database: {}, firestore: {} }));
 mock.module("firebase/firestore", () => ({
   doc: () => ({}),
@@ -38,11 +39,14 @@ mock.module("firebase/firestore", () => ({
 mock.module("firebase/database", () => ({
   get: () => Promise.reject(new Error("not asked for here")),
   off: () => {},
-  onValue: () => () => {},
+  onValue: (_ref: unknown, next: typeof tellCompanions) => {
+    tellCompanions = next;
+    return () => {};
+  },
   ref: () => ({}),
 }));
 
-// The stores look for it once, as they load.
+// The stores look for `window.localStorage` once, as they load.
 let isDiskFull = false;
 const ownWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 Object.defineProperty(globalThis, "window", {
@@ -224,6 +228,20 @@ describe("all that Bun is told", () => {
       ]);
     });
 
+    test("a companion update while offline, and the reconnect", () => {
+      comes(1, "cache");
+      at(2);
+      tellCompanions({ exists: () => false });
+      at(3);
+      comes(2, "server");
+      expect(sent).toEqual([
+        "game 1 of 0, kept",
+        "game 1 of 1, kept",
+        "game 1 of 2, kept",
+        "game 2 of 3, live",
+      ]);
+    });
+
     test("offline for good", () => {
       comes(1, "cache");
       expect(sent).toEqual(["game 1 of 0, kept", "game 1 of 1, kept"]);
@@ -270,7 +288,11 @@ describe("all that Bun is told", () => {
       expect(sent).toEqual(["game 1 of 0, kept", "game 1 of 1, kept"]);
       at(3);
       comes(2, "server");
-      expect(sent.slice(2)).toEqual(["game 2 of 3, live"]);
+      expect(sent).toEqual([
+        "game 1 of 0, kept",
+        "game 1 of 1, kept",
+        "game 2 of 3, live",
+      ]);
     });
   });
 });

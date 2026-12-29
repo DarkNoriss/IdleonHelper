@@ -39,7 +39,7 @@ export const startSavePush = (
   const push = createSavePush(send);
   const update = (): void => {
     const connection = useConnectionStore.getState();
-    if (connection.isSaveComing) {
+    if (connection.isSwappingSave) {
       return;
     }
     push(useRawJsonStore.getState().rawJson, isSaveKept(connection));

@@ -60,7 +60,7 @@ const rebuildEnvelope = (): void => {
  */
 const replaceKeptSave = (store: () => void): void => {
   const kept = useRawJsonStore.getState();
-  useConnectionStore.getState().setSaveComing();
+  useConnectionStore.getState().beginSaveSwap();
   try {
     store();
   } finally {
@@ -94,18 +94,18 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
         conn.setStale(fromCache);
         return;
       }
-      const store = (): void => {
+      const storeSave = (): void => {
         latestDataDoc = snap.data() as CloudsaveDoc;
         rebuildEnvelope();
       };
-      // Not the first Save since the app start: that one is told as kept and
-      // then as live, since it can be from before the start.
+      // Not with nothing of Firebase before it, as at an app start: that Save
+      // is told as kept and then as live, since it can be from before the start.
       if (conn.isStale && !fromCache && conn.lastUpdated !== null) {
-        replaceKeptSave(store);
+        replaceKeptSave(storeSave);
         return;
       }
       conn.setStale(fromCache);
-      store();
+      storeSave();
     },
     (err) => {
       const conn = useConnectionStore.getState();

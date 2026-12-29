@@ -19,8 +19,8 @@ type ConnectionState = {
   lastError: string | null;
   isStale: boolean;
   /** The server's Save is being stored in the place of a kept one: until
-   *  `setStale`, the Save and the mark in the stores may not belong together. */
-  isSaveComing: boolean;
+   *  `setStale` ends it, the Save and the mark in the stores may not belong together. */
+  isSwappingSave: boolean;
   consecutiveErrors: number;
 
   setStatus: (s: ConnectionStatus) => void;
@@ -36,7 +36,7 @@ type ConnectionState = {
   clearConsent: () => void;
   setLastUpdated: (ms: number | null) => void;
   setStale: (s: boolean) => void;
-  setSaveComing: () => void;
+  beginSaveSwap: () => void;
   setError: (msg: string | null) => void;
   bumpError: () => void;
   resetErrors: () => void;
@@ -53,7 +53,7 @@ const initialState = {
   lastUpdated: null,
   lastError: null,
   isStale: false,
-  isSaveComing: false,
+  isSwappingSave: false,
   consecutiveErrors: 0,
 };
 
@@ -66,8 +66,8 @@ export const useConnectionStore = create<ConnectionState>((set) => ({
   clearConsent: () =>
     set({ userCode: null, verificationUrl: null, expiresAt: null }),
   setLastUpdated: (lastUpdated) => set({ lastUpdated }),
-  setStale: (isStale) => set({ isStale, isSaveComing: false }),
-  setSaveComing: () => set({ isSaveComing: true }),
+  setStale: (isStale) => set({ isStale, isSwappingSave: false }),
+  beginSaveSwap: () => set({ isSwappingSave: true }),
   setError: (lastError) => set({ lastError }),
   bumpError: () => set((s) => ({ consecutiveErrors: s.consecutiveErrors + 1 })),
   resetErrors: () => set({ consecutiveErrors: 0 }),
