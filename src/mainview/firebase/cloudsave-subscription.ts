@@ -66,23 +66,16 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
     { includeMetadataChanges: true },
     (snap) => {
       const conn = useConnectionStore.getState();
-      const { fromCache } = snap.metadata;
       conn.resetErrors();
-      // The Save before is still in the store: it is not the server's because
-      // the next one is, so that is said only once the next one is there.
-      if (fromCache) {
-        conn.setStale(true);
-      }
-      if (snap.exists()) {
-        latestDataDoc = snap.data() as CloudsaveDoc;
-        rebuildEnvelope();
-      } else {
+      conn.setStale(snap.metadata.fromCache);
+
+      if (!snap.exists()) {
         latestDataDoc = null;
         conn.setLastUpdated(null);
+        return;
       }
-      if (!fromCache) {
-        conn.setStale(false);
-      }
+      latestDataDoc = snap.data() as CloudsaveDoc;
+      rebuildEnvelope();
     },
     (err) => {
       const conn = useConnectionStore.getState();

@@ -60,11 +60,14 @@ describe("the Research page, timed", () => {
 
   it("knows within 1 ms whether a Save needs another plan", () => {
     const { saved, shapePlaces } = readGlance(JSON.stringify(sampleSave))!;
-    const start = performance.now();
-    for (let i = 0; i < 100; i++) {
+    const times = Array.from({ length: 100 }, () => {
+      const start = performance.now();
       planKeyOf({ account: saved!.account, shapes: shapePlaces });
-    }
-    expect((performance.now() - start) / 100).toBeLessThan(1);
+      return performance.now() - start;
+    });
+    expect(times.reduce((sum, time) => sum + time) / 100).toBeLessThan(1);
+    // The first one runs cold: ADR 0014's budget bounds it.
+    expect(Math.max(...times)).toBeLessThan(50);
   });
 
   it("never holds the thread for 50 ms while the Save is read", async () => {
