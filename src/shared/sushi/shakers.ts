@@ -1,17 +1,15 @@
 /**
  * When one use of a stacked Shaker gains something (#222, #242): `shakerNow`
- * judges one kind on a Board as it is, for the Spice Script and for its
- * Dashboard alert (ADR 0120). Salt and Pepper go on a full Board only, and
- * never inside a Burst: Salt is one Combo of its own. Saffron pays hours of
+ * judges one kind on a Board as it is. Salt and Pepper go on a full Board only,
+ * and never inside a Burst: Salt is one Combo of its own. Saffron pays hours of
  * bucks at the Board's rate. With Shake N' Bake a use adds fuel past the cap,
  * which the station clips unless Overtuned Fuel is owned: a use waits for room
  * for 10 h of fuel, unless the cap never holds that much or a week of uses has
  * stacked up.
  *
- * `shakersAfterBursts` and `saffronAfterPark` are for the Advisor's plan of a
- * whole Cycle: Salt, then Pepper, on the Board after the Bursts, or right
- * before a held full Board's Burst (#244, #252), which leaves Slots empty; then
- * Saffron on the parked Board. At most one use of each.
+ * `shakerOnFilled` is what the Spice Script does with it (ADR 0120): for Salt
+ * and Pepper it Cooks the Board full first, as Cook leaves few sushi on it. The
+ * Dashboard alerts and the Advisor go by the same function.
  *
  * @see docs/game-data/sushi-station.md (Shakers)
  */
@@ -21,7 +19,13 @@ import {
   upgradeQTY,
 } from "@/parsers/sushi-station-formulas";
 import { type Board, TOP_TIER } from "./board";
-import { emptySlots, fuelGen, type StationModel } from "./optimizer";
+import {
+  cookedFull,
+  emptySlots,
+  fuelCost,
+  fuelGen,
+  type StationModel,
+} from "./optimizer";
 import { SALT_UNIQUE_CAP, type SaltPrediction, salt } from "./rules";
 
 export type ShakerKind = "salt" | "pepper" | "saffron";
@@ -233,36 +237,46 @@ export const shakerNow = (
   return wait === null ? choice : { kind, reason: wait };
 };
 
-export type ShakersAfterBursts = {
-  readonly uses: readonly ShakerUse[];
-  readonly held: readonly ShakerHold[];
-  /** Fuel after the uses' expected Shake N' Bake fuel. */
+/** The Board with what fills it, for `shakerOnFilled`. */
+export type ShakerFillInputs = Omit<ShakerInputs, "fuel"> & {
+  /** Fuel now. */
   readonly fuel: number;
+  /** The Tier Cook cooks. */
+  readonly cookTier: number;
+  /** The fuel rule's inputs with `fuel` left on a Board. */
+  readonly fuelOn: (board: Board, fuel: number) => ShakerFuel;
 };
 
-/** Salt, then Pepper, on the Board after the Bursts. */
-export const shakersAfterBursts = (
-  inputs: ShakerInputs
-): ShakersAfterBursts => {
-  const uses: ShakerUse[] = [];
-  const held: ShakerHold[] = [];
-  let fuel = inputs.fuel.fuel;
-  for (const kind of ["salt", "pepper"] as const) {
-    if (!inputs.owned[kind]) {
-      continue;
-    }
-    const choice = shakerNow(kind, {
-      ...inputs,
-      fuel: { ...inputs.fuel, fuel },
-    });
-    if (!isUse(choice)) {
-      held.push(choice);
-      continue;
-    }
-    uses.push(choice);
-    fuel = Math.min(inputs.fuel.cap, fuel + shakerFuel(inputs.fuel));
+/** One use of `kind` once the fuel on hand filled the Board with Cooks, or why
+ *  it waits. Saffron needs no full Board, so it is judged as the Board is. */
+export const shakerOnFilled = (
+  kind: ShakerKind,
+  { fuel, cookTier, fuelOn, ...inputs }: ShakerFillInputs
+): ShakerUse | ShakerHold => {
+  const { board, owned, uses } = inputs;
+  const cooks = kind === "saffron" ? 0 : emptySlots(board);
+  const cost = fuelCost(cookTier);
+  if (cooks > 0 && owned[kind] && uses[kind] >= 1 && fuel < cooks * cost) {
+    return {
+      kind,
+      reason: `${NAME[kind]} waits for a full Board: the fuel is there for ${Math.floor(fuel / cost)} of the ${cooks} Cook${cooks === 1 ? "" : "s"} of Tier ${cookTier} that fill it`,
+    };
   }
-  return { uses, held, fuel };
+  const filled = cooks === 0 ? board : cookedFull(board, cookTier);
+  const choice = shakerNow(kind, {
+    ...inputs,
+    board: filled,
+    fuel: fuelOn(filled, fuel - cooks * cost),
+  });
+  return cooks === 0
+    ? choice
+    : {
+        ...choice,
+        reason: choice.reason.replace(
+          "on the full Board",
+          `on the Board once ${cooks} Cook${cooks === 1 ? "" : "s"} of Tier ${cookTier} fill${cooks === 1 ? "s" : ""} it`
+        ),
+      };
 };
 
 /** Saffron on the parked Board; null when not owned. */

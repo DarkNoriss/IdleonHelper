@@ -1,10 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { parseBoard } from "./board";
+import { fuelCost } from "./optimizer";
 import {
+  isUse,
+  type ShakerFillInputs,
   type ShakerInputs,
   saffronAfterPark,
   saltCutTier,
-  shakersAfterBursts,
+  shakerNow,
+  shakerOnFilled,
   uniqueSushi,
 } from "./shakers";
 
@@ -23,6 +27,15 @@ const inputs = (over: Partial<ShakerInputs> = {}): ShakerInputs => ({
   ...over,
 });
 
+/** Salt and Pepper, each judged by itself. */
+const both = (on: ShakerInputs) => {
+  const choices = (["salt", "pepper"] as const).map((k) => shakerNow(k, on));
+  return {
+    uses: choices.filter(isUse),
+    held: choices.filter((c) => !isUse(c)),
+  };
+};
+
 describe("Salt's cut-off", () => {
   it("counts the Tiers made in a row from Tier 1", () => {
     expect(uniqueSushi(discovery(63))).toBe(63);
@@ -35,9 +48,9 @@ describe("Salt's cut-off", () => {
   });
 });
 
-describe("Shakers after the Bursts", () => {
+describe("Salt and Pepper on the Board as it is", () => {
   it("uses Salt, then Pepper, on a full Board, one each", () => {
-    const got = shakersAfterBursts(inputs());
+    const got = both(inputs());
 
     expect(got.uses.map((u) => u.kind)).toEqual(["salt", "pepper"]);
     const s = got.uses[0]!;
@@ -52,7 +65,7 @@ describe("Shakers after the Bursts", () => {
   });
 
   it("never on a Board with an empty Slot", () => {
-    const got = shakersAfterBursts(inputs({ board: parseBoard(["40 . 47"]) }));
+    const got = both(inputs({ board: parseBoard(["40 . 47"]) }));
 
     expect(got.uses).toEqual([]);
     expect(got.held.map((h) => h.reason)).toEqual([
@@ -62,7 +75,7 @@ describe("Shakers after the Bursts", () => {
   });
 
   it("holds Salt when no lift is likely and Pepper when every Tier on the Board is Perfecto", () => {
-    const got = shakersAfterBursts(
+    const got = both(
       inputs({ board: parseBoard(["60 61 64"]), discovery: discovery(64, 64) })
     );
 
@@ -73,8 +86,8 @@ describe("Shakers after the Bursts", () => {
     ]);
   });
 
-  it("skips a Shaker not owned and one with no use left", () => {
-    const got = shakersAfterBursts(
+  it("holds a Shaker not owned and one with no use left", () => {
+    const got = both(
       inputs({
         owned: { salt: false, pepper: true, saffron: true },
         uses: { salt: 3, pepper: 0, saffron: 1 },
@@ -82,7 +95,10 @@ describe("Shakers after the Bursts", () => {
     );
 
     expect(got.uses).toEqual([]);
-    expect(got.held.map((h) => h.reason)).toEqual(["no Pepper use left"]);
+    expect(got.held.map((h) => h.reason)).toEqual([
+      "the Salt Shaker is not owned",
+      "no Pepper use left",
+    ]);
   });
 
   it("with Shake N' Bake and no Overtuned Fuel, waits for room for 10 h of fuel under the cap", () => {
@@ -95,30 +111,26 @@ describe("Shakers after the Bursts", () => {
     };
 
     // 40 room is under 50 (10 h): hold.
-    const held = shakersAfterBursts(inputs({ fuel }));
+    const held = both(inputs({ fuel }));
     expect(held.uses).toEqual([]);
     expect(held.held[0]!.reason).toBe(
       "Salt waits: Shake N' Bake adds 1 h of fuel (10 h at 10 %) and the cap has room for 8.0 h (60 of 100); Overtuned Fuel is not owned"
     );
 
-    // Room for 10 h: Salt, then the fuel it adds (1.9 h expected) leaves no room for Pepper.
-    const room = shakersAfterBursts(inputs({ fuel: { ...fuel, fuel: 45 } }));
-    expect(room.uses.map((u) => u.kind)).toEqual(["salt"]);
-    expect(room.fuel).toBeCloseTo(45 + 5 * 1.9, 9);
+    // Room for 10 h.
+    expect(both(inputs({ fuel: { ...fuel, fuel: 45 } })).uses).toHaveLength(2);
 
     // Overtuned Fuel catches the overflow.
     expect(
-      shakersAfterBursts(inputs({ fuel: { ...fuel, overtuned: true } })).uses
+      both(inputs({ fuel: { ...fuel, overtuned: true } })).uses
     ).toHaveLength(2);
     // A cap that never holds 10 h: waiting would never end.
     expect(
-      shakersAfterBursts(inputs({ fuel: { ...fuel, cap: 49, fuel: 49 } })).uses
+      both(inputs({ fuel: { ...fuel, cap: 49, fuel: 49 } })).uses
     ).toHaveLength(2);
     // A backlog of a week spends anyway.
     expect(
-      shakersAfterBursts(
-        inputs({ fuel, uses: { salt: 7, pepper: 7, saffron: 7 } })
-      ).uses
+      both(inputs({ fuel, uses: { salt: 7, pepper: 7, saffron: 7 } })).uses
     ).toHaveLength(2);
   });
 });
@@ -149,5 +161,52 @@ describe("Saffron after the park", () => {
         inputs({ owned: { salt: true, pepper: true, saffron: false } })
       )
     ).toBeNull();
+  });
+});
+
+describe("the Board filled first (ADR 0120)", () => {
+  const cost = fuelCost(40);
+  const on = (over: Partial<ShakerFillInputs> = {}): ShakerFillInputs => ({
+    ...inputs({ board: parseBoard([". 47 ."]) }),
+    fuel: 2 * cost,
+    cookTier: 40,
+    fuelOn: (_, fuel) => ({
+      fuel,
+      cap: 2 * cost,
+      gen: cost / 10,
+      shakeNBake: 10,
+      overtuned: false,
+    }),
+    ...over,
+  });
+
+  it("judges Salt and Pepper on the Board the fuel fills, with the fuel that is left", () => {
+    // At the cap a use waits for room; the two Cooks make it.
+    const salt = shakerOnFilled("salt", on());
+    expect(isUse(salt)).toBe(true);
+    expect(salt.reason).toStartWith(
+      "Salt (3 left) on the Board once 2 Cooks of Tier 40 fill it: 2 sushi"
+    );
+    expect(isUse(shakerOnFilled("pepper", on()))).toBe(true);
+  });
+
+  it("holds them when the fuel is a little short", () => {
+    const salt = shakerOnFilled("salt", on({ fuel: 2 * cost - 1 }));
+    expect(isUse(salt)).toBe(false);
+    expect(salt.reason).toBe(
+      "Salt waits for a full Board: the fuel is there for 1 of the 2 Cooks of Tier 40 that fill it"
+    );
+  });
+
+  it("Saffron is judged on the Board as it is", () => {
+    const none = on({
+      fuelOn: (_, fuel) => ({ ...on().fuelOn(_, fuel), shakeNBake: 0 }),
+    });
+    expect(isUse(shakerOnFilled("saffron", none))).toBe(true);
+    expect(
+      isUse(
+        shakerOnFilled("saffron", { ...none, board: parseBoard([". . ."]) })
+      )
+    ).toBe(false);
   });
 });

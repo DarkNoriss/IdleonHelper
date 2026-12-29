@@ -55,9 +55,9 @@ describe("the page's Scripts (ADR 0119, 0120)", () => {
       .map(({ props }) => props)
       .filter(({ scriptId }) => scriptId === "world7.sushiStation.spice");
     expect(spices.map(({ getArgs }) => getArgs())).toEqual([
-      ["salt"],
-      ["pepper"],
-      ["saffron"],
+      ["salt", SUSHI_DEFAULTS],
+      ["pepper", SUSHI_DEFAULTS],
+      ["saffron", SUSHI_DEFAULTS],
     ]);
     for (const { isDevDefault } of spices) {
       expect(isDevDefault).toBe(false);

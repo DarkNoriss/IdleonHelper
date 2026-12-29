@@ -5,6 +5,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { defaultContext, parseBoard } from "@/shared/sushi/board";
+import { fuelCost } from "@/shared/sushi/optimizer";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { ShakerKind } from "@/shared/sushi/shakers";
 import type { RecordedLook, Recording } from "../../../game/recording";
@@ -15,7 +17,9 @@ import { boardRequest } from "./board-reader";
 import { createCookMemory } from "./cook";
 import { SALT_WAIT_MS, SHAKER_BUTTON, SHAKER_CONFIRM_MS } from "./shakers";
 import { runSpice } from "./spice";
+import { GLOVE } from "./station";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
+import { stationSim } from "./testing/station-sim";
 import {
   boardLook,
   fuelTextLook,
@@ -137,19 +141,6 @@ describe("one use, of the Shaker asked for and no other", () => {
 });
 
 describe("nothing is clicked", () => {
-  test.each(["salt", "pepper"] as const)(
-    "%s on a Board with an empty Slot: it waits, and the Run ends well",
-    async (kind) => {
-      const rows = ["46 . 5"];
-      const got = await run(kind, [{ looks: open(COUNTS, rows) }], {
-        ...SAVE,
-        rows,
-      });
-      expect(got).toMatchObject({ used: false, input: [], sent: [] });
-      expect(got.lines.join("\n")).toContain("waits for a full Board");
-    }
-  );
-
   test("with no use left on the panel, whatever the others have", async () => {
     const got = await run("saffron", [{ looks: open([3, 4, 0]) }]);
     expect(got).toMatchObject({ used: false, input: [], sent: [] });
@@ -194,4 +185,175 @@ test("a click that changes nothing on screen is not made again: the Run fails", 
   );
   expect(got.input).toHaveLength(1);
   expect(got.sent).toHaveLength(1);
+});
+
+test.each([
+  ["salt", 0],
+  ["saffron", 2],
+] as const)(
+  "a %s that changes nothing on screen fails the Run",
+  async (kind, at) => {
+    const got = await run(kind, [
+      { looks: open(), input: click(kind) },
+      {
+        looks: [
+          panelConfirmLook(COUNTS, at, COUNTS),
+          verifyLook(FULL, [0, 1, 2], SALT_WAIT_MS, FULL, true),
+        ],
+      },
+    ]);
+    expect(got.error).toContain("was clicked, but neither its count");
+    expect(got.input).toHaveLength(1);
+  }
+);
+
+test.each([
+  ["salt", 0, [null, 4, 2]],
+  ["pepper", 1, [3, null, 2]],
+  ["saffron", 2, [3, 4, null]],
+] as const)(
+  "a count of %s that no longer reads after the click is no proof of the use",
+  async (kind, at, after) => {
+    const stamps: RecordedLook = {
+      op: "readSlots",
+      request: {
+        ...boardRequest(),
+        until: {
+          previous: slotsOf(FULL).slots,
+          watch: [0, 1, 2],
+          timeoutMs: SHAKER_CONFIRM_MS,
+          compare: "pixels",
+        },
+      },
+      result: slotsOf(FULL, true),
+    };
+    const got = await run(kind, [
+      { looks: open(), input: click(kind) },
+      {
+        looks: [
+          panelConfirmLook(COUNTS, at, after),
+          verifyLook(FULL, [0, 1, 2], SALT_WAIT_MS, FULL, true),
+          stamps,
+        ],
+      },
+    ]);
+    expect(got.error).toContain("was clicked, but neither its count");
+    expect(got.input).toHaveLength(1);
+  }
+);
+
+/** The stand-in station: a real Board that takes the Cooks and the drags. */
+const COOK_TIER = 4;
+const COST = fuelCost(COOK_TIER);
+const inStation = async (
+  kind: ShakerKind,
+  row: string,
+  {
+    spec = {},
+    sim: more = {},
+    counts = [3, 4, 2],
+  }: {
+    spec?: Partial<SaveSpec>;
+    sim?: { isMoveOn?: boolean };
+    counts?: PanelCounts;
+  } = {}
+) => {
+  const token = createCancellationToken();
+  const save: SaveSpec = {
+    ...SAVE,
+    rows: [row],
+    cookTier: COOK_TIER,
+    // Heat of the East Wind, so Cook sorts before its Burst.
+    upgrades: { ...SAVE.upgrades, 29: 1 },
+    fuel: 3 * COST,
+    ...spec,
+  };
+  const replay = createReplayGame(recording([], [saveRead(dir, save)]), {
+    token,
+  });
+  const sim = stationSim(replay.game, {
+    board: parseBoard([row]),
+    cookTier: COOK_TIER,
+    context: defaultContext(63, { wind: true, comboMeter: false }),
+    shakers: counts,
+    ...more,
+  });
+  const lines: string[] = [];
+  let sent = 0;
+  let t = 5_000;
+  const used = await runSpice(
+    {
+      game: sim.game,
+      save: bindSave(replay.save, token),
+      token,
+      settings: { letScriptPickCookTier: false },
+      memory: createCookMemory(),
+      overlay: createUpgradeOverlay(),
+      log: (_, msg) => lines.push(msg),
+      onSend: () => sent++,
+      now: () => t,
+      wait: async (ms) => {
+        t += ms;
+      },
+    },
+    kind
+  );
+  return { used, inputs: sim.inputs, lines: lines.join("\n"), sent };
+};
+const press = (kind: ShakerKind) =>
+  `click ${SHAKER_BUTTON[kind].x},${SHAKER_BUTTON[kind].y}`;
+
+describe("Salt and Pepper on a Board with empty Slots", () => {
+  test.each(["salt", "pepper"] as const)(
+    "%s: Cook's fill and its sort, then the one click; no Merge, no buy",
+    async (kind) => {
+      const got = await inStation(kind, "1 2 4 . .");
+      expect(got.inputs.slice(0, 2)).toEqual(["cook", "cook"]);
+      expect(got.inputs.at(-1)).toBe(press(kind));
+      const between = got.inputs.slice(2, -1);
+      expect(between.length).toBeGreaterThan(0);
+      expect(between.every((i) => i.startsWith("swap "))).toBe(true);
+      expect(got.used).toBe(true);
+      expect(got.sent).toBeGreaterThan(0);
+    }
+  );
+
+  test("with fuel for one Cook of two it sends nothing and says so", async () => {
+    const got = await inStation("salt", "1 2 4 . .", {
+      spec: { fuel: 1.5 * COST },
+    });
+    expect(got).toMatchObject({ used: false, inputs: [], sent: 0 });
+    expect(got.lines).toContain(
+      "Salt waits for a full Board: the fuel is there for 1 of the 2 Cooks"
+    );
+  });
+
+  test("with no use left it Cooks nothing", async () => {
+    const got = await inStation("pepper", "1 2 4 . .", { counts: [3, 0, 2] });
+    expect(got).toMatchObject({ used: false, inputs: [] });
+    expect(got.lines).toContain("no Pepper use left");
+  });
+
+  test("Saffron needs no full Board: one click and no Cook", async () => {
+    const got = await inStation("saffron", "1 2 4 . .");
+    expect(got.inputs).toEqual([press("saffron")]);
+  });
+});
+
+test("MOVE is turned off before the Shaker is clicked", async () => {
+  const got = await inStation("saffron", "1 2 4 4 4", {
+    sim: { isMoveOn: true },
+  });
+  expect(got.inputs).toEqual([`click ${GLOVE.x},${GLOVE.y}`, press("saffron")]);
+});
+
+test("with Shake N' Bake and no room for its fuel, a use waits", async () => {
+  // Shake N' Bake owned, Overtuned Fuel not, and the fuel at its cap.
+  const spec = {
+    fuel: 1e12,
+    upgrades: { ...SAVE.upgrades, 20: 10, 1: 200 },
+  };
+  const got = await inStation("saffron", "1 2 4 4 4", { spec });
+  expect(got).toMatchObject({ used: false, inputs: [] });
+  expect(got.lines).toContain("Shake N' Bake adds 1 h of fuel");
 });

@@ -376,7 +376,7 @@ One of Salt, Pepper and Saffron, bought once as an **Upgrade** and then used fro
 _Avoid_: Spice (but for the **Spice Script**), ingredient, booster
 
 **Spice Script**:
-The Sushi Station **Script** that uses one **Shaker**, the one it is started with, once a **Run** and only if that gains something on the **Board** as it is (ADR 0120).
+The Sushi Station **Script** that uses one **Shaker**, the one it is started with, once a **Run** and only if that gains something. For Salt and Pepper it first **Cooks** the **Board** full, as they gain on every sushi on it and **Cook** leaves few; it makes no **Merge** and buys nothing (ADR 0120).
 _Avoid_: Shaker Script, Auto
 
 **Organize**:

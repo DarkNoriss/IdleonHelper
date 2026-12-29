@@ -22,7 +22,7 @@ export const sushiAlerts = (
   }: {
     /** Whether the Save shows all that the Run of an alert sent. */
     isShown: (of: keyof SushiSentAt) => boolean;
-    /** The player's, for the Upgrade Run: it keeps their reserve. */
+    /** The player's, for the Runs: the reserve, and the Cook tier of a fill. */
     settings: SushiSettings;
   }
 ): DashboardAlert[] => [
@@ -45,7 +45,9 @@ export const sushiAlerts = (
             title: `${shakerName(kind)} Shaker to use`,
             text: `${reason}${bucks === null ? "" : `; about ${bucks.toExponential(2)} bucks`}. Start "${spiceLabel(kind)}".`,
             page: "world7/sushi-station",
-            runs: [{ scriptId: "world7.sushiStation.spice", args: [kind] }],
+            runs: [
+              { scriptId: "world7.sushiStation.spice", args: [kind, settings] },
+            ],
           } satisfies DashboardAlert,
         ]
       : []

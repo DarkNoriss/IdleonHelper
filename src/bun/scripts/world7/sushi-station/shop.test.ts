@@ -84,7 +84,9 @@ const run = async (
   const replay = createReplayGame(rec, { token });
   const lines: { level: string; msg: string }[] = [];
   const overlay = createUpgradeOverlay();
+  const sent: number[] = [];
   await runUpgrade({
+    onSend: (at) => sent.push(at),
     game: replay.game,
     save: bindSave(replay.save, token),
     token,
@@ -94,7 +96,7 @@ const run = async (
     log: (level, msg) => lines.push({ level, msg }),
     now: () => now(replay.input.length),
   });
-  return { replay, lines, overlay };
+  return { replay, lines, overlay, sent };
 };
 
 const clicks = (rec: { input: { op: string; point?: unknown }[] }) =>
@@ -493,7 +495,7 @@ describe("an Upgrade Run", () => {
   });
 
   test("no RESEARCH banner on the last page opens no row the Save keeps locked (#276 live: it opened every row, and No Tax on Tips was planned at Research 68)", async () => {
-    const { replay, lines } = await run(
+    const { replay, lines, sent } = await run(
       recording(
         [
           ...toShop(),
@@ -522,6 +524,8 @@ describe("an Upgrade Run", () => {
       ["info", SAVING],
       ["info", "sushi-upgrade: bought nothing"],
     ]);
+    // It sent input all the same, before the shop and by its end (#822).
+    expect(sent).toEqual([5_000, 5_000]);
   });
 
   test("doubler mode on: turned off before anything is bought", async () => {

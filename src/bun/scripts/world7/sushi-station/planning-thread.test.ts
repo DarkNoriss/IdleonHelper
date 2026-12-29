@@ -215,7 +215,7 @@ describe("the Dashboard alerts' look at a Save (#822)", () => {
     kind: "look",
     text: JSON.stringify(sampleSave),
     now: 1,
-    reserveHours: 0,
+    settings: {},
   };
 
   it("is answered off the thread, as in place", async () => {

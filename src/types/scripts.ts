@@ -328,7 +328,10 @@ export type ScriptMap = {
   "world7.sushiStation.cook": { args: [SushiSettings?]; result: undefined };
   "world7.sushiStation.organize": { args: [SushiSettings?]; result: undefined };
   "world7.sushiStation.upgrade": { args: [SushiSettings?]; result: undefined };
-  "world7.sushiStation.spice": { args: [ShakerKind]; result: undefined };
+  "world7.sushiStation.spice": {
+    args: [ShakerKind, SushiSettings?];
+    result: undefined;
+  };
   "world7.minehead.minehead": { args: MineheadArgs; result: undefined };
   "world7.research.research": { args: ResearchArgs; result: undefined };
   "world3.construction.construction": {

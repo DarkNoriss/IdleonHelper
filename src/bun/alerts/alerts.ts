@@ -17,6 +17,10 @@ import {
 } from "../scripts/_shared/save-age";
 import { createCancellationToken } from "../utils/cancellation-token";
 
+/** How long a look may take. After that its worker is taken for hung, and the
+ *  feature's alerts for failed, so the others' are not held up. */
+export const LOOK_LIMIT_MS = 60_000;
+
 /** The Save to look at. */
 export type SaveToLookAt = {
   readonly text: string;
@@ -53,6 +57,17 @@ export type AlertsDeps<Request, Look> = {
   publish: (state: DashboardAlertsState) => void;
   log: (level: "log" | "warn", message: string) => void;
   now?: () => number;
+};
+
+const withLimit = <T>(answer: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`no answer in ${LOOK_LIMIT_MS / 1000} s`)),
+      LOOK_LIMIT_MS
+    );
+  });
+  return Promise.race([answer, limit]).finally(() => clearTimeout(timer));
 };
 
 export const createAlerts = <Request, Look>(
@@ -122,9 +137,11 @@ export const createAlerts = <Request, Look>(
     asked = { text, isKept };
     try {
       thread ??= source.openThread();
-      const answer = await thread.answer(
-        source.requestOf({ text, receivedAt, isKept, now: now() }),
-        token
+      const answer = await withLimit(
+        thread.answer(
+          source.requestOf({ text, receivedAt, isKept, now: now() }),
+          token
+        )
       );
       if (token.isCancelled()) {
         return;

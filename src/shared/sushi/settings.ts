@@ -1,6 +1,7 @@
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
-import { COOK_RATE_BUDGET } from "./optimizer";
+import type { Board } from "./board";
+import { autoCookTier, COOK_RATE_BUDGET, type StationModel } from "./optimizer";
 
 /**
  * The Sushi settings' one default rule (`SushiSettings`): each switch is on
@@ -34,3 +35,14 @@ export const withCookRateBudget = (
   ...station,
   cookRateBudget: cookRateBudgetOf(settings),
 });
+
+/** The Tier Cook cooks on a Board: its pick, or the player's on the fuel bar. */
+export const cookTierBy = (
+  settings: SushiSettings,
+  model: StationModel,
+  board: Board,
+  onBar: number
+): number =>
+  settingOn(settings.letScriptPickCookTier)
+    ? autoCookTier(model, board, onBar).tier
+    : onBar;

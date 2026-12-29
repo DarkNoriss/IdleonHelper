@@ -126,24 +126,37 @@ export type ShakerRun = {
  *  was sent; `unconfirmed`, it was clicked and the screen showed no change. */
 export type ShakerOutcome = "used" | "held" | "unread" | "unconfirmed";
 
+/** The use counts on the panel, or null, said, when that of `kind` does not read. */
+export const readUses = async (
+  { game, log }: Pick<ShakerRun, "game" | "log">,
+  kind: ShakerKind
+): Promise<{ panel: SlotsRead; uses: ShakerInputs["uses"] } | null> => {
+  const panel = await game.readSlots(shakerPanelRequest());
+  const left = shakerCounts(panel)[kind];
+  if (left === null) {
+    log(
+      "error",
+      `stop — the use count of ${shakerName(kind)} was not read on the panel`
+    );
+    return null;
+  }
+  return { panel, uses: { salt: 0, pepper: 0, saffron: 0, [kind]: left } };
+};
+
 /** One use of `kind` on the Board as read, if it gains something now. No other
  *  Shaker is clicked. */
 export const useShaker = async (
   run: ShakerRun,
   kind: ShakerKind
 ): Promise<ShakerOutcome> => {
-  const panel = await run.game.readSlots(shakerPanelRequest());
-  const left = shakerCounts(panel)[kind];
-  if (left === null) {
-    run.log(
-      "error",
-      `stop — the use count of ${shakerName(kind)} was not read on the panel`
-    );
+  const read = await readUses(run, kind);
+  if (read === null) {
     return "unread";
   }
+  const { panel, uses } = read;
   const choice = shakerNow(kind, {
     ...run.inputs,
-    uses: { salt: 0, pepper: 0, saffron: 0, [kind]: left },
+    uses,
     board: run.read.board,
   });
   if (!isUse(choice)) {
@@ -185,7 +198,8 @@ const click = async (
   const now = shakerCounts(after)[kind];
   return {
     after,
-    counted: !after.timedOut,
+    // A count that no longer reads proves nothing.
+    counted: !after.timedOut && now !== null,
     was,
     line: after.timedOut
       ? `a free use, the count stayed ${was}`

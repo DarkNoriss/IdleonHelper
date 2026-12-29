@@ -3,7 +3,8 @@
 // and take the Save; Slot layout and Fires; the best Cook tier; Cook and read;
 // sort the sushi by Tier going down, so Heat of the East Wind reaches every one
 // of them; Merge; Cook into the freed Slots; take the Knowledge levels; MOVE
-// off. It buys nothing and uses no Shaker.
+// off. It buys nothing and uses no Shaker. The Spice Script (ADR 0120) plays a
+// round with `onFilled`: up to the sort, and no Merge.
 //
 // Frozen Frames (#243, frozen.ts): judged on every Board wait that times
 // out; a locked or disconnected session plays on (ADR 0016). The hold
@@ -331,6 +332,17 @@ export type CookRun = {
   /** Counts the Run's Cooks and Merges as the screen shows them, so a stop in
    *  the middle of a round leaves none out. */
   tally?: { cooks: number; merges: number };
+  /** Whose Run the log lines are; `sushi-cook` when left out. */
+  name?: string;
+  /**
+   * What to do in place of the Merges, once the Board is Cooked as full as the
+   * fuel allows and, full, sorted (the Spice Script, ADR 0120).
+   */
+  onFilled?: (filled: {
+    read: BoardRead;
+    reader: BoardReader;
+    fuel: number;
+  }) => Promise<void>;
 };
 
 export type { CycleResult, CycleSummary };
@@ -504,7 +516,7 @@ export const fuelNow = (
 export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
   const now = run.now ?? Date.now;
   const start = now();
-  const { log, inItsWords } = createStepLog(run.log, "sushi-cook");
+  const { log, inItsWords } = createStepLog(run.log, run.name ?? "sushi-cook");
   const memory = run.memory ?? cookMemory;
   const overlay = run.overlay ?? upgradeOverlay;
   const settings = run.settings ?? {};
@@ -1818,6 +1830,20 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     // leaves Slots empty: the Merges are made all the same (ADR 0119).
     if (fillHold) {
       fillWaitMs = 0;
+    }
+    if (run.onFilled !== undefined) {
+      await cookRound(staysForFuel);
+      if (emptySlots(read.board) === 0 && contextOf(read.board).windOwned) {
+        await sortBoard();
+      }
+      progressAfter = boardProgress(read.board);
+      highestTier = highestOn(read.board);
+      fuelLeft = fuelAt();
+      memory.fuel = { fuel: fuelLeft, at: now() };
+      await run.onFilled({ read, reader: theReader, fuel: fuelLeft });
+      need(await turnMoveOff(run.game, log), "MOVE");
+      cleanups.drop();
+      return summarize("done");
     }
     let hasBurst = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {

@@ -17,7 +17,7 @@ export const sushiSource = (deps: {
     kind: "look",
     text,
     now,
-    reserveHours: deps.settings().reserveHours ?? 0,
+    settings: deps.settings(),
   }),
   tell: (look, isShownSince) => {
     const sent = deps.sentAt();

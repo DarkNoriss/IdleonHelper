@@ -11,7 +11,7 @@
  * 0015), on the Board as full as the fuel makes it, followed by the
  * Consolidation (#275, ADR 0019); without it, a Record hold (#252) shows as
  * "Burst for a Combo record" when the fuel fills the Board. The Shakers step
- * goes before a held Burst. The Cook tier with the Wind is `c* - k` within the
+ * goes before the Burst: Spice Cooks the Board full for it. The Cook tier with the Wind is `c* - k` within the
  * Cook rate budget.
  *
  * @see docs/game-data/sushi-station.md
@@ -76,14 +76,13 @@ import {
 import { type Budget, DEFAULT_BUDGET, plan } from "./planner";
 import { settingOn, withCookRateBudget } from "./settings";
 import {
-  SHAKER_KINDS,
   SHAKER_STAT,
-  type ShakerInputs,
-  type ShakerUse,
+  isUse,
   saffronAfterPark,
+  shakerFuel,
   shakerFuelOf,
   shakerName,
-  shakersAfterBursts,
+  shakerOnFilled,
   shakersOwned,
 } from "./shakers";
 import {
@@ -777,84 +776,44 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   // when the fuel covers every Slot the Merges free.
   const cooks = short ? 0 : Math.min(empty + merges, affordable);
 
-  // Shakers (#242), each by the Spice Script: Salt, then Pepper, on the Board after the Bursts and
-  // Cooks when it is full; Saffron after the park.
-  const shakerInputs = (board: Board, fuelNow: number): ShakerInputs => ({
-    board,
-    uses: {
-      salt: stats[SHAKER_STAT.salt] ?? 0,
-      pepper: stats[SHAKER_STAT.pepper] ?? 0,
-      saffron: stats[SHAKER_STAT.saffron] ?? 0,
-    },
-    owned: shakersOwned(levels),
-    discovery: numbers(sushi[5]),
-    fuel: shakerFuelOf(levels, station.doubledUpgrades, model, board, fuelNow),
-  });
+  // Shakers (#242), each by the Spice Script (ADR 0120). For Salt and Pepper it
+  // Cooks the Board full first, so they go before the Merges free Slots again.
+  // Each is judged on the Board as it is now, as its Dashboard alert is.
   const owned = shakersOwned(levels);
-  // The Cooks before a held Burst are on its Board: those after it fill what it frees.
-  const cooksAfter = heldBurst ? cooks - holdCooks : cooks;
-  const filled = cookedInto(after, cookTier, cooksAfter);
-  // Salt and Pepper go right before a held Burst, on its full Board (#252,
-  // #261, #244): the held Burst leaves Slots empty, so not again after it.
-  const saltFirst =
-    heldBurst && isFilled
-      ? shakersAfterBursts({
-          ...shakerInputs(
-            cookedFull(before, cookTier),
-            Math.max(0, fuel - empty * cost)
-          ),
-        })
-      : null;
-  const rest = shakersAfterBursts({
-    ...shakerInputs(
-      filled,
-      saltFirst === null
-        ? Math.max(0, fuel - cooks * cost)
-        : Math.max(0, saltFirst.fuel - (cooks - empty) * cost)
-    ),
-    ...(saltFirst === null
-      ? {}
-      : { owned: { ...owned, salt: false, pepper: false } }),
-  });
-  const afterBursts = {
-    uses: [
-      ...(saltFirst?.uses ?? []).map((u): ShakerUse =>
-        Object.assign({}, u, {
-          reason: u.reason.replace(
-            "on the full Board:",
-            `on the full Board right before the ${hold?.kind === "fill" ? "held" : "record"} Burst:`
-          ),
-        })
-      ),
-      ...rest.uses,
-    ],
-    held: [...(saltFirst?.held ?? []), ...rest.held],
-    fuel: rest.fuel,
+  const uses = {
+    salt: stats[SHAKER_STAT.salt] ?? 0,
+    pepper: stats[SHAKER_STAT.pepper] ?? 0,
+    saffron: stats[SHAKER_STAT.saffron] ?? 0,
   };
-  if (!heldBurst) {
-    steps.push(...burstSteps);
-  }
-  if (owned.salt || owned.pepper) {
-    const names = afterBursts.uses.map((u) => shakerName(u.kind));
+  const fuelOn = (board: Board, fuel: number) =>
+    shakerFuelOf(levels, station.doubledUpgrades, model, board, fuel);
+  const onFilled = (["salt", "pepper"] as const)
+    .filter((kind) => owned[kind])
+    .map((kind) =>
+      shakerOnFilled(kind, {
+        board: now,
+        uses,
+        owned,
+        discovery: numbers(sushi[5]),
+        fuel,
+        cookTier,
+        fuelOn,
+      })
+    );
+  const used = onFilled.filter(isUse);
+  if (onFilled.length > 0) {
     steps.push({
       kind: "shakers",
       decision:
-        names.length === 0
+        used.length === 0
           ? "no Salt or Pepper now"
-          : `use ${names.join(", then ")}`,
-      reason: [...afterBursts.uses, ...afterBursts.held]
-        .sort(
-          (a, b) => SHAKER_KINDS.indexOf(a.kind) - SHAKER_KINDS.indexOf(b.kind)
-        )
-        .map((x) => x.reason)
-        .join("; "),
+          : `use ${used.map(({ kind }) => shakerName(kind)).join(", then ")}`,
+      reason: onFilled.map(({ reason }) => reason).join("; "),
       youDoThis: false,
       sources: ["save", "board read"],
     });
   }
-  if (heldBurst) {
-    steps.push(...burstSteps);
-  }
+  steps.push(...burstSteps);
 
   // Park (ADR 0010).
   const parked = parkedLayout(after, model).board;
@@ -871,9 +830,25 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     sources: ["board read"],
   });
 
-  const saffron = saffronAfterPark(
-    shakerInputs(parkedLayout(filled, model).board, afterBursts.fuel)
-  );
+  // Saffron on the parked Board, with the fuel the Cooks and the uses leave.
+  const filled = parkedLayout(
+    cookedInto(after, cookTier, heldBurst ? cooks - holdCooks : cooks),
+    model
+  ).board;
+  const saffronFuel = fuelOn(filled, Math.max(0, fuel - cooks * cost));
+  const saffron = saffronAfterPark({
+    board: filled,
+    uses,
+    owned,
+    discovery: numbers(sushi[5]),
+    fuel: {
+      ...saffronFuel,
+      fuel: Math.min(
+        model.fuelCap,
+        saffronFuel.fuel + used.length * shakerFuel(saffronFuel)
+      ),
+    },
+  });
   if (saffron !== null) {
     steps.push({
       kind: "saffron",

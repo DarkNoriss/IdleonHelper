@@ -9,14 +9,19 @@ import {
   type SushiContext,
 } from "@/shared/sushi/board";
 import { drag } from "@/shared/sushi/rules";
+import { SHAKER_KINDS } from "@/shared/sushi/shakers";
 import type { Game, Point, ReadSlotsRequest } from "../../../../game/game";
 import type { RecordedLook } from "../../../../game/recording";
 import { boardRequest } from "../board-reader";
 import { COOK_BUTTON } from "../cook";
+import { SHAKER_BUTTON, shakerPanelRequest } from "../shakers";
+import { GLOVE, GLOVE_REQUEST } from "../station";
 import {
   firesLook,
   fuelBarLook,
   gloveLook,
+  type PanelCounts,
+  panelLook,
   readyLooks,
   slotPoint,
   slotsOf,
@@ -32,6 +37,10 @@ export type StationSimSpec = {
   fires?: readonly number[];
   /** Whether the game takes the n-th drag (from 1); every one when left out. */
   takesDrag?: (n: number) => boolean;
+  /** Salt, Pepper and Saffron uses on the panel; a click takes one. */
+  shakers?: PanelCounts;
+  /** MOVE is on until the glove is clicked. */
+  isMoveOn?: boolean;
 };
 
 /** A request without its wait: what it reads. */
@@ -44,6 +53,12 @@ const keyOf = (request: unknown): string => {
 export const stationSim = (base: Game, spec: StationSimSpec) => {
   let board = spec.board;
   let drags = 0;
+  let isMoveOn = spec.isMoveOn === true;
+  const shakers = [...(spec.shakers ?? [0, 0, 0])] as [
+    number | null,
+    number | null,
+    number | null,
+  ];
   /** `cook`, `merge 4>3`, `move 4>3`, `swap 4>3`, `click x,y`, as sent. */
   const inputs: string[] = [];
   const looks = [
@@ -92,6 +107,14 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
             ),
         };
       }
+      if (keyOf(request) === keyOf(shakerPanelRequest())) {
+        const panel = panelLook(shakers);
+        return panel.op === "readSlots" ? panel.result : null;
+      }
+      if (isMoveOn && keyOf(request) === keyOf(GLOVE_REQUEST)) {
+        const glove = gloveLook("on");
+        return glove.op === "readSlots" ? glove.result : null;
+      }
       const look = lookFor(
         (l) => l.op === "readSlots" && keyOf(l.request) === keyOf(request)
       );
@@ -104,6 +127,13 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       );
       if (point !== COOK_BUTTON || at < 0) {
         inputs.push(`click ${point.x},${point.y}`);
+        const kind = SHAKER_KINDS.findIndex((k) => SHAKER_BUTTON[k] === point);
+        if (kind >= 0) {
+          shakers[kind] = (shakers[kind] ?? 0) - 1;
+        }
+        if (point === GLOVE) {
+          isMoveOn = false;
+        }
         return;
       }
       inputs.push("cook");

@@ -23,15 +23,15 @@ const full = (sushi: Sushi) => {
 // so the Fill hold's Burst plays on the full Board, Salt first.
 
 describe("nextSteps on the Sample Save", () => {
-  it("lists the steps in order: buy, Slots, Fires, Cook tier, Cook, Burst, Shakers, organize (without the Wind)", () => {
+  it("lists the steps in order: buy, Slots, Fires, Cook tier, Cook, Shakers, Burst, organize (without the Wind)", () => {
     const order: NextStep["kind"][] = [
       "buy",
       "slots",
       "fires",
       "cook-tier",
       "cook",
-      "burst",
       "shakers",
+      "burst",
       "park",
       "saffron",
       "knowledge",
@@ -123,12 +123,12 @@ describe("nextSteps on the Sample Save", () => {
     expect(step(steps, "buy")!.decision).toContain("Sushi Tier Vision");
   });
 
-  it("holds Salt and Pepper while the Board ends with empty Slots, and lists Saffron after the park", () => {
+  it("holds Salt and Pepper while the fuel cannot fill the Board, and lists Saffron after the park", () => {
     const steps = run({}, noWind).steps;
     const shakers = step(steps, "shakers")!;
     expect(shakers.decision).toBe("no Salt or Pepper now");
     expect(shakers.reason).toMatch(
-      /^Salt waits for a full Board: \d+ Slots empty; Pepper waits for a full Board: \d+ Slots empty$/
+      /^Salt waits for a full Board: the fuel is there for 6 of the 61 Cooks of Tier 36 that fill it; Pepper waits for a full Board: the fuel is there for 6 of /
     );
     expect(stepLine(step(steps, "saffron")!)).toBe(
       "use Saffron — Saffron (12 left): it pays hours of bucks at the Board's rate, the most while the Board is organized"

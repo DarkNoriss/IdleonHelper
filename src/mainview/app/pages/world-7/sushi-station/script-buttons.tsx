@@ -28,7 +28,7 @@ export const ScriptButtons = ({ settings }: { settings: AdvisorSettings }) => (
     {SHAKER_KINDS.map((kind) => (
       <RunBtn
         argsMatch={([of]) => of === kind}
-        getArgs={() => [kind]}
+        getArgs={() => [kind, settings]}
         isDevDefault={false}
         key={kind}
         label={spiceLabel(kind)}

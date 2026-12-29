@@ -12,7 +12,7 @@ import { always, defineScript, type ScriptContext } from "../../define-script";
 import { closeLavaMessage } from "../../game-nav/lava-message";
 import { noGameStands } from "../minehead/app-memory";
 import { savedOf } from "../minehead/minehead-account";
-import { log as awayLog, spiceSentAt, sushiAfterRestart } from "./app-memory";
+import { log as awayLog, sushiAfterRestart, sushiSentAt } from "./app-memory";
 import { type AtStationDeps, atStation } from "./at-station";
 import { forgetGame } from "./cook";
 import { runCook } from "./cook-loop";
@@ -42,7 +42,9 @@ const log: StationLog = (level, msg) =>
       ? logger.warn(msg)
       : logger.log(msg);
 
-type SushiContext = ScriptContext<[SushiSettings?] | [ShakerKind]>;
+type SushiContext = ScriptContext<
+  [SushiSettings?] | [ShakerKind, SushiSettings?]
+>;
 
 /** The way to the town, with what a Run is bound to. */
 const tripOf = ({ game, save, token, onExit }: SushiContext): AtStationDeps => {
@@ -156,40 +158,54 @@ export const sushiUpgrade = defineScript<[SushiSettings?], void>({
         token,
         log,
         doubler: doublerTarget(),
+        onSend: (at) => {
+          sushiSentAt.upgrade = at;
+        },
         ...(settings === undefined ? {} : { settings }),
       });
     });
   },
 });
 
-/** Uses the Shaker it is given once, if that gains something now (ADR 0120). It
+/** Uses the Shaker it is given once, if that gains something now (ADR 0120); for
+ *  Salt and Pepper it Cooks the Board full first. It
  *  does not start over after a freeze: nobody knows whether the use was spent. */
-export const sushiSpice = defineScript<[ShakerKind], void>({
+export const sushiSpice = defineScript<[ShakerKind, SushiSettings?], void>({
   ...atRestart,
   id: "world7.sushiStation.spice",
   name: "Sushi Spice",
   run: async (context) => {
     const { game, save, token } = context;
-    const [kind] = context.args;
+    const [kind, settings] = context.args;
     // The dev command server can start it with anything.
     if (!SHAKER_KINDS.includes(kind)) {
       throw new Error(`Spice needs one of ${SHAKER_KINDS.join(", ")}`);
     }
     const frameDir = frameDirOfRun();
-    await atStation(tripOf(context), async () => {
-      await runSpice(
-        {
-          game,
-          save,
-          token,
-          log,
-          onSend: (at) => {
-            spiceSentAt[kind] = at;
+    // Its fill and sort are Cook's, planned off the thread; Saffron has none.
+    const planning =
+      kind === "saffron" ? undefined : planningWorker("sushi-spice:");
+    try {
+      await atStation(tripOf(context), async (onExit) => {
+        await runSpice(
+          {
+            game,
+            save,
+            token,
+            log,
+            onExit,
+            onSend: (at) => {
+              sushiSentAt[kind] = at;
+            },
+            ...(planning === undefined ? {} : { planning }),
+            ...(settings === undefined ? {} : { settings }),
+            ...(frameDir === undefined ? {} : { frameDir }),
           },
-          ...(frameDir === undefined ? {} : { frameDir }),
-        },
-        kind
-      );
-    });
+          kind
+        );
+      });
+    } finally {
+      planning?.dispose();
+    }
   },
 });

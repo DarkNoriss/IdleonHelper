@@ -5,16 +5,24 @@
  */
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { parseWhereabouts } from "@/parsers/whereabouts";
+import type { SushiSettings } from "@/types/scripts";
 import { canGetToDesk } from "../research/trip";
-import { type CycleHistory, saveBoard } from "./knowledge-rate";
-import { stationModelFromSave } from "./optimizer";
+import type { Board } from "./board";
+import {
+  type CycleHistory,
+  fireModelFromSave,
+  knowledgeRateFromSave,
+  saveBoard,
+} from "./knowledge-rate";
+import { cookTierOnBar } from "./optimizer";
+import { cookTierBy, withCookRateBudget } from "./settings";
 import {
   isUse,
   SHAKER_KINDS,
   SHAKER_STAT,
   type ShakerKind,
   shakerFuelOf,
-  shakerNow,
+  shakerOnFilled,
   shakersOwned,
 } from "./shakers";
 import { upgradeTerms } from "./upgrade-terms";
@@ -25,8 +33,9 @@ export type SushiLookRequest = {
   /** The Save's text: parsing it is work for the worker. */
   readonly text: string;
   readonly now: number;
-  /** The player's reserve, which the Upgrade Script keeps too. */
-  readonly reserveHours: number;
+  /** The player's: the Upgrade Script keeps their reserve, and Spice fills the
+   *  Board with their Cook tier. */
+  readonly settings: SushiSettings;
 };
 
 export type SushiLook = {
@@ -47,22 +56,23 @@ const NOTHING: SushiLook = { upgrade: null, spices: [] };
 export const sushiLook = ({
   text,
   now,
-  reserveHours,
+  settings,
 }: SushiLookRequest): SushiLook => {
   const save: unknown = JSON.parse(text);
-  const station = parseSushiStation(save);
+  const parsed = parseSushiStation(save);
   const whereabouts = parseWhereabouts(save);
   if (
-    station === null ||
+    parsed === null ||
     whereabouts === null ||
     // The station stands in the World 7 town, as the Research desk does.
     !canGetToDesk(whereabouts)
   ) {
     return NOTHING;
   }
+  const station = withCookRateBudget(parsed, settings);
   const cycles: CycleHistory = { now, summaries: [] };
   const shopping = decideUpgrade(shopFromSave(station), {
-    reserveHours,
+    reserveHours: settings.reserveHours ?? 0,
     extraTerms: upgradeTerms(station, cycles),
   });
 
@@ -74,6 +84,12 @@ export const sushiLook = ({
   const numberAt = (list: number, at: number): number =>
     Number(sushi[list]?.[at] ?? 0) || 0;
   const board = saveBoard(station);
+  // As Cook and the Advisor have it.
+  const model = fireModelFromSave(
+    station,
+    cycles,
+    knowledgeRateFromSave(station, cycles)
+  );
   const inputs = {
     board,
     uses: {
@@ -83,18 +99,15 @@ export const sushiLook = ({
     },
     owned: shakersOwned(levels),
     discovery: (sushi[5] ?? []).map(Number),
-    fuel: shakerFuelOf(
-      levels,
-      station.doubledUpgrades,
-      stationModelFromSave(station),
-      board,
-      station.fuelCurrent
-    ),
+    fuel: station.fuelCurrent,
+    cookTier: cookTierBy(settings, model, board, cookTierOnBar(numberAt(4, 4))),
+    fuelOn: (on: Board, fuel: number) =>
+      shakerFuelOf(levels, station.doubledUpgrades, model, on, fuel),
   };
   return {
     upgrade: shopping.kind === "buy" ? { reason: shopping.reason } : null,
     spices: SHAKER_KINDS.flatMap((kind) => {
-      const choice = shakerNow(kind, inputs);
+      const choice = shakerOnFilled(kind, inputs);
       return isUse(choice)
         ? [
             {

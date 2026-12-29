@@ -27,6 +27,9 @@ export type UpgradeRun = {
   token: CancellationToken;
   settings?: SushiSettings;
   log: StationLog;
+  /** Called before the shop's first click and after its last, with the time:
+   *  also when nothing is bought. */
+  onSend?: (at: number) => void;
   now?: () => number;
   overlay?: UpgradeOverlay;
   /** What Cook remembers: the best Combo it made, for the bucks per hour. */
@@ -67,6 +70,7 @@ export const runUpgrade = async (run: UpgradeRun): Promise<ShopResult> => {
     const station =
       shown === null ? saved : { ...saved, bucks: bucksAtLeast(shown) };
     const cycles: CycleHistory = { now: now(), summaries: [] };
+    run.onSend?.(now());
     const result = await shopVisit({
       game: run.game,
       token: run.token,
@@ -84,7 +88,7 @@ export const runUpgrade = async (run: UpgradeRun): Promise<ShopResult> => {
       ),
       bestCombo: comboRecord(save, run.memory ?? cookMemory),
       ...(run.pause === undefined ? {} : { pause: run.pause }),
-    });
+    }).finally(() => run.onSend?.(now()));
     log(
       result.refused > 0 ? "warn" : "info",
       `${result.purchases === 0 ? "bought nothing" : `done — ${plural(result.purchases, "purchase")}`}${result.refused > 0 ? `, ${plural(result.refused, "row")} took no click` : ""}`

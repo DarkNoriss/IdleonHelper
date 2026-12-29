@@ -99,10 +99,10 @@ test("a spice's alert goes at the end of its Run and waits for a newer Save", as
 test("the player's settings are looked at anew and go to the Upgrade Run", async () => {
   const t = setUp();
   await t.save();
-  expect(t.asked.at(-1)!.reserveHours).toBe(0);
+  expect(t.asked.at(-1)!.settings).toEqual({});
   t.set({ reserveHours: 4 });
   t.alerts.lookAgain();
   await t.settle();
-  expect(t.asked.at(-1)!.reserveHours).toBe(4);
+  expect(t.asked.at(-1)!.settings).toEqual({ reserveHours: 4 });
   expect(t.alertsNow()[0]!.runs[0].args).toEqual([{ reserveHours: 4 }]);
 });

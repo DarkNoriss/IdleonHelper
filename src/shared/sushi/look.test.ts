@@ -2,11 +2,13 @@
 // Save: each alert on and off, and the page and the Run it names.
 
 import { describe, expect, it } from "bun:test";
+import { SUSHI_UPGRADE } from "@/parsers/sushi-station-formulas";
+import type { SushiSettings } from "@/types/scripts";
 import sampleSave from "../../../docs/game-data/sample-save.json";
 import { sushiAlerts } from "./alerts";
 import { sushiLook } from "./look";
 import { SHAKER_KINDS, type ShakerKind } from "./shakers";
-import type { Sushi } from "./testing/sample-next-steps";
+import { noWind, run, step, type Sushi } from "./testing/sample-next-steps";
 
 const textOf = (edit: (sushi: Sushi) => void, data: object = {}): string => {
   const sushi = JSON.parse(sampleSave.data.Sushi) as Sushi;
@@ -19,9 +21,18 @@ const textOf = (edit: (sushi: Sushi) => void, data: object = {}): string => {
 
 const look = (
   edit: (sushi: Sushi) => void = () => {},
-  { reserveHours = 0, data = {} }: { reserveHours?: number; data?: object } = {}
+  {
+    reserveHours = 0,
+    data = {},
+    settings = {},
+  }: { reserveHours?: number; data?: object; settings?: SushiSettings } = {}
 ) =>
-  sushiLook({ kind: "look", text: textOf(edit, data), now: 1, reserveHours });
+  sushiLook({
+    kind: "look",
+    text: textOf(edit, data),
+    now: 1,
+    settings: { reserveHours, ...settings },
+  });
 
 const alertsOf = (seen: ReturnType<typeof look>) =>
   sushiAlerts(seen, { isShown: () => true, settings: { reserveHours: 2 } });
@@ -73,7 +84,10 @@ describe("the alert of each Shaker", () => {
         id: `sushi.${kind}`,
         page: "world7/sushi-station" as const,
         runs: [
-          { scriptId: "world7.sushiStation.spice" as const, args: [kind] },
+          {
+            scriptId: "world7.sushiStation.spice" as const,
+            args: [kind, { reserveHours: 2 }],
+          },
         ],
       }))
     );
@@ -91,9 +105,77 @@ describe("the alert of each Shaker", () => {
     }
   );
 
-  it("Salt and Pepper are off with an empty Slot; Saffron is not", () => {
+  it("Salt and Pepper are on with empty Slots the Save's fuel fills, off when it does not; Saffron is on either way", () => {
     const at = (s: Sushi) => s[1]!.findIndex((plate) => Number(plate) >= 0);
-    expect(ids(spices((s) => (s[0]![at(s)] = -1)))).toEqual(["sushi.saffron"]);
+    const all = ["sushi.salt", "sushi.pepper", "sushi.saffron"];
+    expect(ids(spices((s) => (s[0]![at(s)] = -1)))).toEqual(all);
+    expect(
+      ids(
+        spices((s) => {
+          s[0]![at(s)] = -1;
+          s[4]![0] = 0;
+        })
+      )
+    ).toEqual(["sushi.saffron"]);
+  });
+
+  it("goes by the player's own Cook tier when the script may not pick it", () => {
+    // The fuel bar on Tier 60: no fuel for one Cook of it.
+    const onBar = (s: Sushi) => {
+      fullBoard(s);
+      s[0]![s[1]!.findIndex((plate) => Number(plate) >= 0)] = -1;
+      s[4]![4] = 59;
+    };
+    const settings = { letScriptPickCookTier: false };
+    expect(ids(look(onBar))).toContain("sushi.salt");
+    expect(ids(look(onBar, { settings }))).not.toContain("sushi.salt");
+  });
+
+  it("waits for room for the fuel of Shake N' Bake without Overtuned Fuel", () => {
+    const atCap = (s: Sushi) => {
+      for (const kind of SHAKER_KINDS) {
+        s[4]![USES[kind]] = 3;
+      }
+      s[2]![SUSHI_UPGRADE.shakeNBake] = 10;
+      // A cap that holds 10 h of fuel.
+      s[2]![2] = 1_000_000;
+      s[4]![0] = 1e60;
+    };
+    expect(ids(spices(atCap))).toHaveLength(3);
+    expect(
+      ids(
+        spices((s) => {
+          atCap(s);
+          s[2]![SUSHI_UPGRADE.overtunedFuel] = 0;
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it("on the Sample Save, whose Board has 61 empty Slots, the alerts and the Advisor's words are the same", () => {
+    const { spices } = look();
+    const { steps } = run();
+    const shakers = step(steps, "shakers")!;
+    expect(spices.map(({ kind }) => kind)).toEqual([...SHAKER_KINDS]);
+    expect(shakers.decision).toBe("use Salt, then Pepper");
+    expect(shakers.reason).toBe(
+      spices
+        .filter(({ kind }) => kind !== "saffron")
+        .map(({ reason }) => reason)
+        .join("; ")
+    );
+    expect(shakers.reason).toStartWith(
+      "Salt (11 left) on the Board once 61 Cooks of Tier 30 fill it: "
+    );
+  });
+
+  it("without the Wind the fuel fills no Board of the Sample Save, and both say so", () => {
+    expect(look(noWind).spices.map(({ kind }) => kind)).toEqual(["saffron"]);
+    const shakers = step(run({}, noWind).steps, "shakers")!;
+    expect(shakers.decision).toBe("no Salt or Pepper now");
+    expect(shakers.reason).toStartWith(
+      "Salt waits for a full Board: the fuel is there for 6 of the 61 Cooks of Tier 36"
+    );
   });
 
   it("Pepper is off when every Tier on the Board is Perfecto", () => {
@@ -107,7 +189,9 @@ describe("the alert of each Shaker", () => {
   });
 
   it("Saffron is off on a Board with no sushi, which earns nothing", () => {
-    expect(ids(spices((s) => (s[0] = s[1]!.map(() => -1))))).toEqual([]);
+    expect(ids(spices((s) => (s[0] = s[1]!.map(() => -1))))).not.toContain(
+      "sushi.saffron"
+    );
   });
 });
 

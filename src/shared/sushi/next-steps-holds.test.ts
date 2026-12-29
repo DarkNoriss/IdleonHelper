@@ -74,10 +74,10 @@ describe("nextSteps: the Record hold (#252)", () => {
     // leaves has Slots free, so after the Bursts it would never go.
     expect(shakers.decision).toBe("use Salt, then Pepper");
     expect(shakers.reason).toStartWith(
-      "Salt (11 left) on the full Board right before the record Burst:"
+      "Salt (11 left) on the Board once 3 Cooks of Tier 36 fill it:"
     );
     expect(shakers.reason).toMatch(
-      /; Pepper \(\d+ left\) on the full Board right before the record Burst: /
+      /; Pepper \(\d+ left\) on the Board once 3 Cooks of Tier 36 fill it: /
     );
     expect(kinds(steps).indexOf("shakers")).toBe(
       kinds(steps).indexOf("burst") - 1
@@ -145,7 +145,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
       "61 Cooks fill the Board, then Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted"
     );
     expect(step(steps, "shakers")!.reason).toStartWith(
-      "Salt (11 left) on the full Board right before the held Burst:"
+      "Salt (11 left) on the Board once 61 Cooks of Tier 32 fill it:"
     );
   });
 

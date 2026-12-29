@@ -1,27 +1,54 @@
 // The Spice Script's work (ADR 0120): one use of one Shaker, the one it is
-// asked for, on the Board as it is. It buys, Cooks and moves nothing. Whether
-// the use gains something now is the rule of the Dashboard alert too, but on
-// what the screen shows.
+// asked for. Salt and Pepper gain on a full Board only, and Cook leaves few
+// sushi on it, so for them the Board is filled first by a round of Cook's own
+// that stops before the Merges. It buys nothing. Whether the use gains something
+// is the rule of the Dashboard alert too, but on what the screen shows, and
+// before anything is Cooked.
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
-import { stationModelFromSave } from "@/shared/sushi/optimizer";
-import type { UpgradeOverlay } from "@/shared/sushi/overlay";
+import type { Board } from "@/shared/sushi/board";
 import {
+  type CycleHistory,
+  fireModelFromSave,
+  knowledgeRateFromSave,
+} from "@/shared/sushi/knowledge-rate";
+import { emptySlots } from "@/shared/sushi/optimizer";
+import type { UpgradeOverlay } from "@/shared/sushi/overlay";
+import { cookTierBy, withCookRateBudget } from "@/shared/sushi/settings";
+import {
+  isUse,
   type ShakerKind,
   shakerFuelOf,
   shakerName,
+  shakerOnFilled,
   shakersOwned,
 } from "@/shared/sushi/shakers";
+import { plural } from "@/shared/sushi/words";
+import type { SushiSettings } from "@/types/scripts";
 import type { Game } from "../../../game/game";
 import type { RunSave } from "../../../save/run-save";
 import type { CancellationToken } from "../../../utils/cancellation-token";
-import { createBoardReader, sushiSaveOf } from "./board-reader";
+import type { OnExit } from "../../define-script";
+import {
+  type BoardRead,
+  type BoardReader,
+  createBoardReader,
+  sushiSaveOf,
+} from "./board-reader";
 import { firstRead } from "./board-start";
-import { type CookMemory, cookMemory, fuelNow } from "./cook";
+import {
+  barTier,
+  type CookMemory,
+  cookMemory,
+  fuelNow,
+  runCookRound,
+} from "./cook";
 import { judgeTimedOutWait } from "./frozen";
+import { readFuelBar } from "./fuel-bar";
 import { fuelAtLeast, readFuel } from "./fuel-text";
-import { useShaker } from "./shakers";
+import type { SushiPlanning } from "./planning-thread";
+import { readUses, type ShakerOutcome, useShaker } from "./shakers";
 import { upgradeOverlay } from "./shop";
 import {
   openStation,
@@ -31,12 +58,22 @@ import {
 } from "./station";
 import { createStepLog, need, onSushiTab, StationStop } from "./station-stop";
 
+const NAME = "sushi-spice";
+
 export type SpiceRun = {
   game: Game;
   save: RunSave;
   token: CancellationToken;
   log: StationLog;
-  /** Called right before the Shaker is clicked, with the time. */
+  /** For the fill: the player's Cook tier and Fires. */
+  settings?: SushiSettings;
+  onExit?: OnExit;
+  /** Where the fill is planned; defaults to the thread. */
+  planning?: SushiPlanning;
+  /** The fill's waits for fuel; as `CookRun.wait`. */
+  wait?: (ms: number) => Promise<void>;
+  /** Called before the fill and at its end, and right before the Shaker is
+   *  clicked, with the time. */
   onSend?: (at: number) => void;
   now?: () => number;
   overlay?: UpgradeOverlay;
@@ -52,7 +89,8 @@ export const runSpice = async (
   kind: ShakerKind
 ): Promise<boolean> => {
   const now = run.now ?? Date.now;
-  const { log, inItsWords } = createStepLog(run.log, "sushi-spice");
+  const settings = run.settings ?? {};
+  const { log, inItsWords } = createStepLog(run.log, NAME);
 
   const use = async (): Promise<boolean> => {
     const snapshot = run.save.latest();
@@ -100,42 +138,103 @@ export const runSpice = async (
     if (read === null) {
       throw new StationStop("Tier Vision");
     }
-    const model = stationModelFromSave({
-      ...station,
+    // As Cook has it, so the Tier of the fill is the one it cooks.
+    const budgeted = {
+      ...withCookRateBudget(station, settings),
       upgradeLevels: [...levels],
-    });
+    };
+    const cycles: CycleHistory = { now: now(), summaries: [] };
+    const model = fireModelFromSave(
+      budgeted,
+      cycles,
+      knowledgeRateFromSave(budgeted, cycles)
+    );
+    const memory = run.memory ?? cookMemory;
     const shown = await readFuel(run.game);
     run.token.throwIfCancelled();
-    const outcome = await useShaker(
-      {
-        game: run.game,
-        reader,
-        read,
-        log,
-        now,
-        onSend: () => run.onSend?.(now()),
-        inputs: {
-          owned,
-          discovery: save.discovery,
-          fuel: shakerFuelOf(
-            levels,
-            station.doubledUpgrades,
-            model,
-            read.board,
-            shown === null
-              ? fuelNow(
-                  save,
-                  run.memory ?? cookMemory,
-                  model,
-                  read.board,
-                  now()
-                )
-              : Math.min(model.fuelCap, fuelAtLeast(shown))
-          ),
+    const fuel =
+      shown === null
+        ? fuelNow(save, memory, model, read.board, now())
+        : Math.min(model.fuelCap, fuelAtLeast(shown));
+    const fuelOn = (board: Board, left: number) =>
+      shakerFuelOf(levels, station.doubledUpgrades, model, board, left);
+    const { discovery } = save;
+    const useOn = (filled: {
+      read: BoardRead;
+      reader: BoardReader;
+      fuel: number;
+    }): Promise<ShakerOutcome> =>
+      useShaker(
+        {
+          game: run.game,
+          reader: filled.reader,
+          read: filled.read,
+          log,
+          now,
+          onSend: () => run.onSend?.(now()),
+          inputs: {
+            owned,
+            discovery,
+            fuel: fuelOn(filled.read.board, filled.fuel),
+          },
         },
-      },
-      kind
-    );
+        kind
+      );
+
+    /** Cook's round up to its Merges, then the use. */
+    const fillAndUse = async (): Promise<ShakerOutcome> => {
+      const panel = await readUses({ game: run.game, log }, kind);
+      if (panel === null) {
+        return "unread";
+      }
+      const onBar = (await readFuelBar(run.game)) ?? barTier(save, memory);
+      const choice = shakerOnFilled(kind, {
+        board: read.board,
+        uses: panel.uses,
+        owned,
+        discovery,
+        fuel,
+        cookTier: cookTierBy(settings, model, read.board, onBar),
+        fuelOn,
+      });
+      if (!isUse(choice)) {
+        log("info", `no ${shakerName(kind)} — ${choice.reason}`);
+        return "held";
+      }
+      log(
+        "info",
+        `fill — ${shakerName(kind)} goes on a full Board: ${plural(emptySlots(read.board), "Slot")} to Cook into first`
+      );
+      let outcome: ShakerOutcome = "held";
+      run.onSend?.(now());
+      try {
+        await runCookRound({
+          game: run.game,
+          save: run.save,
+          token: run.token,
+          log: run.log,
+          name: NAME,
+          settings,
+          memory,
+          now,
+          overlay: run.overlay ?? upgradeOverlay,
+          ...(run.onExit === undefined ? {} : { onExit: run.onExit }),
+          ...(run.wait === undefined ? {} : { wait: run.wait }),
+          ...(run.planning === undefined ? {} : { planning: run.planning }),
+          ...(run.frameDir === undefined ? {} : { frameDir: run.frameDir }),
+          onFilled: async (filled) => {
+            outcome = await useOn(filled);
+          },
+        });
+      } finally {
+        run.onSend?.(now());
+      }
+      return outcome;
+    };
+    const outcome =
+      kind !== "saffron" && emptySlots(read.board) > 0
+        ? await fillAndUse()
+        : await useOn({ read, reader, fuel });
     if (outcome === "unread" || outcome === "unconfirmed") {
       throw new StationStop(outcome);
     }

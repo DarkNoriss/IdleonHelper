@@ -8,12 +8,11 @@ import {
   createLookThread,
   PLANNING_WORKER_FILE,
 } from "../scripts/world7/research/planning-thread";
-import { spiceSentAt } from "../scripts/world7/sushi-station/app-memory";
+import { sushiSentAt } from "../scripts/world7/sushi-station/app-memory";
 import {
   createSushiLookThread,
   PLANNING_WORKER_FILE as SUSHI_WORKER_FILE,
 } from "../scripts/world7/sushi-station/planning-thread";
-import { upgradeOverlay } from "../scripts/world7/sushi-station/shop";
 import { getState, setState } from "../state-hub";
 import { logger } from "../utils/index";
 import { createAlerts } from "./alerts";
@@ -63,7 +62,7 @@ const sushi = createAlerts({
         log,
       }),
     settings: () => sushiSettings,
-    sentAt: () => ({ ...spiceSentAt, upgrade: upgradeOverlay.lastAt() }),
+    sentAt: () => sushiSentAt,
   }),
   publish: joined.publisherOf(SUSHI),
   log,

@@ -17,8 +17,10 @@ export const log: AwayLog = (level, msg) => {
   }
 };
 
-/** When the Spice Script last clicked each Shaker; 0 for never. */
-export const spiceSentAt: Record<ShakerKind, number> = {
+/** When the Upgrade Script last sent input, and the Spice Script for each
+ *  Shaker; 0 for never. */
+export const sushiSentAt: Record<"upgrade" | ShakerKind, number> = {
+  upgrade: 0,
   salt: 0,
   pepper: 0,
   saffron: 0,

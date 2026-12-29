@@ -19,7 +19,7 @@ import {
 import type { LayoutPart } from "../../shared/research/week-plan";
 import type { GridShape } from "../../types/research";
 import { createSaveHolder } from "../save/save-holder";
-import { createAlerts } from "./alerts";
+import { createAlerts, LOOK_LIMIT_MS } from "./alerts";
 import { researchSource } from "./research-source";
 
 const START = 1_800_000_000_000;
@@ -179,6 +179,22 @@ describe("a look", () => {
     await t.looked(POINTS);
     expect(t.ids()).toEqual(["research.points"]);
     expect(t.opened()).toBe(2);
+  });
+
+  test("that never answers fails after a while, and the next Save is another try", async () => {
+    const t = setUp();
+    t.alerts.start();
+    t.save();
+    jest.advanceTimersByTime(LOOK_LIMIT_MS - 1);
+    await settle();
+    expect(t.now()).toEqual({ kind: "checking" });
+    jest.advanceTimersByTime(1);
+    await settle();
+    expect(t.now()).toEqual({ kind: "failed" });
+    t.save();
+    expect(t.opened()).toBe(2);
+    await t.asked.at(-1)!.reply(POINTS);
+    expect(t.now().kind).toBe("ready");
   });
 
   test("is over at a sign out", async () => {

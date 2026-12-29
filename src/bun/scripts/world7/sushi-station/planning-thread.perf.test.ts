@@ -161,7 +161,7 @@ describe("the Cook Script's planning off the Bun main thread, timed", () => {
       kind: "look",
       text: JSON.stringify(sampleSave),
       now: 1,
-      reserveHours: 0,
+      settings: {},
     } as const;
     const token = createCancellationToken();
     try {
