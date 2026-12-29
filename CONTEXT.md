@@ -192,7 +192,7 @@ The fuel on hand when a fill starts, at most the fuel cap. It pays the fill's fi
 _Avoid_: Stock, reserve, fuel tank
 
 **Limited mode**:
-The Advisor's setting for a PC the player also uses: the **Cook Script** cooks within the **Cook rate budget** and does not wait in the station for more fuel. Off by default: then there is no **Cook rate budget**, and under the **Fill hold** it stays in the station for the fuel of a **Cook** that comes inside a minute.
+The Advisor's setting for a PC the player also uses: the **Cook Script** cooks within the **Cook rate budget** and does not wait in the station for more fuel. Off by default: then there is no **Cook rate budget**, and it stays in the station for the fuel of a **Cook** that comes inside a minute (ADR 0119).
 _Avoid_: Background mode, shared-PC mode
 
 **Cook rate budget**:

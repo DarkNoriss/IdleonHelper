@@ -799,7 +799,7 @@ describe("Cooks", () => {
     expect(memory.cookTier).toEqual({ tier: 6, at: NOW });
   });
 
-  test("a Cook the screen does not show: one warn line, no more Cooks this Cycle", async () => {
+  test("a Cook the screen does not show, in the limited mode: one warn line, no more Cooks this Cycle", async () => {
     const b0 = ["5 . ."];
     const { replay, lines } = await run(
       recording(
@@ -817,7 +817,7 @@ describe("Cooks", () => {
         ],
         [saveRead(dir, playing({ rows: b0, fuel: 165, cookTier: 4 }))]
       ),
-      {}
+      { limitGameWindow: true }
     );
 
     expect(replay.input).toEqual([click(COOK_BUTTON)]);
@@ -1948,7 +1948,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const msgs = lines.map((l) => l.msg);
     expect(msgs).toContainEqual(
       expect.stringMatching(
-        /^sushi-cook: Fill hold — fuel for the next Cook of Tier 4 in \d+ s, inside the 1 min floor: Cook stays in the station and waits for it$/
+        /^sushi-cook: cook — fuel for the next Cook of Tier 4 in \d+ s, inside the 1 min floor: Cook stays in the station and waits for it$/
       )
     );
     expect(msgs).toContain(
@@ -2194,7 +2194,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(waits[0]!).toBeGreaterThan(20_000);
     expect(waits[0]!).toBeLessThanOrEqual(60_000);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52, 0 generated since the last fuel read; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52, 0 generated since the last fuel read; the fuel is counted from 0 at this Cook, and it is tried again if a Cook's fuel comes inside the 1 min floor",
     ]);
   });
 
@@ -2678,7 +2678,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(replay.input.slice(2)).not.toContainEqual(click(COOK_BUTTON));
     expect(waits).toHaveLength(1);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52, 0 generated since the last fuel read; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 66 for a cost of 52, 0 generated since the last fuel read; the fuel is counted from 0 at this Cook, and it is tried again if a Cook's fuel comes inside the 1 min floor",
       "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52, 68 generated since the last fuel read; no more Cooks this Cycle",
     ]);
   });
@@ -2764,7 +2764,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(waits[2]!).toBeGreaterThan(waits[0]!);
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
       "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52, 55 generated since the last fuel read; the fuel is counted from 50 at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost",
-      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 52 for a cost of 52, 3 generated since the last fuel read; the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel",
+      "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 52 for a cost of 52, 3 generated since the last fuel read; the fuel is counted from 0 at this Cook, and it is tried again if a Cook's fuel comes inside the 1 min floor",
       "sushi-cook: cook — the Cook at r0c4 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 68 for a cost of 52, 68 generated since the last fuel read; no more Cooks this Cycle",
     ]);
   });
@@ -2882,7 +2882,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     // 60 fuel: the first Cook at once, a wait for each of the other two.
     expect(waits).toHaveLength(2);
     expect(
-      lines.filter((l) => l.msg.startsWith("sushi-cook: Fill hold — fuel for"))
+      lines.filter((l) => l.msg.startsWith("sushi-cook: cook — fuel for"))
     ).toHaveLength(1);
   });
 

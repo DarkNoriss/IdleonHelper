@@ -20,14 +20,16 @@ All go to the World 7 town by the travel helper (ADR 0118) inside `goAway` (ADR 
 
 1. MOVE mode off, Tier Vision on, read the **Board** and the fuel.
 2. **Slot layout** and **Fires**, when "Let the script set Fires" is on. The best **Cook tier** on the fuel bar.
-3. **Cook** the **Board** as full as the fuel allows. Under the **Fill hold**, fuel that comes within a minute is waited for.
+3. **Cook** the **Board** as full as the fuel allows. Fuel for the next **Cook** that comes within a minute is waited for, whatever the **Priority** and with the Wind or without it. Only the **Limited mode** does not wait.
 4. Sort the sushi by **Tier** going down along the **Wind chain**'s path, when the Wind is owned and there is a pair to **Merge**.
-5. **Merge**: with the Wind one held **Burst**, then the **Consolidation**. After it, **Cook** the freed **Slots**.
+5. **Merge**: with the Wind one held **Burst**, then the **Consolidation**. After it, **Cook** the freed **Slots**. Where the **Priority** allows no **Burst** (Combo record without Combo Meter), the pairs are **Merged** all the same.
 6. Take the **Knowledge** levels in the BONUS tab, when some are pending.
 
-**The loop ends** when a round made no **Cook** and no **Merge**, or when the player stops it. While fuel for a **Cook** keeps coming within a minute it does not end by itself.
+**The loop ends** when a round made no **Cook** and no **Merge**, or when the player stops it. While fuel for a **Cook** keeps coming within a minute and a **Slot** can be freed for it, it does not end by itself, but in the **Limited mode**. It does not end with a pair on the **Board** either: a **Merge** that gains nothing now is made before the end. Two sushi of the top **Tier** are left, as their **Merge** makes nothing higher.
 
-**Organize is called at the loop's own end**, as the same function the Script runs. **After a stop it is not.** A stop sends no more input (ADR 0111), and the exit cleanups of a cancelled **Run** get a game that can only click and read, not drag. So the **Board** stays as it is, and the log says so. The player can start Organize by hand.
+**Organize is called at the loop's own end**, as the same function the Script runs. **After a stop it is not.** A stop sends no more input (ADR 0111), and the exit cleanups of a cancelled **Run** get a game that can only click and read, not drag. So the **Board** stays as it is, and the log says so. A stop while Organize runs can leave the **Board** organized in part, and the log says that. The player can start Organize by hand.
+
+**On Frozen Frames nothing more is sent**, not by a cleanup from an earlier round either: a round that ends well drops its exit cleanups, as it saw MOVE mode off.
 
 **The sort is always descending.** ADR 0018 chose between three orders by forecast, for the most **Progress** over many **Cycles**. The owner wants the order in which the Wind can reach every sushi. By ADR 0018's own numbers, always descending is as good on the Sample Save and slightly worse on the late shape (0.96x against 1.07x). Without the Wind nothing is sorted, as the order changes nothing.
 
@@ -37,7 +39,7 @@ All go to the World 7 town by the travel helper (ADR 0118) inside `goAway` (ADR 
 
 ## What is gone
 
-The **Auto** and its modes (`auto`, `merge`, `wind`, `park`, `upgrade`, `last`), its step in the **Daily Auto** and its row of the **Due list**, "stop after this Cycle", the kept **Cycle summaries** with the session panel, the live **Cycle** on the page, and the switches for buying and for Shakers. The old Script id is not registered. An old **Auto** entry of it in a data folder starts nothing.
+The **Auto** and its modes (`auto`, `merge`, `wind`, `park`, `upgrade`, `last`), its step in the **Daily Auto** and its row of the **Due list**, "stop after this Cycle", the kept **Cycle summaries** with the session panel, the live **Cycle** on the page, and the switches for buying and for Shakers. The old Script id is not registered. An old **Auto** entry of it in a data folder starts nothing, and the **Daily Auto** goes on without an old Sushi step, switch or **Auto** to start.
 
 The code for the Shakers (`shakers.ts`) stays though nothing calls it, for #822.
 

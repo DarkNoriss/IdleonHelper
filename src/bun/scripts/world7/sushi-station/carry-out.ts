@@ -218,6 +218,8 @@ export type CarryOptions = {
   readonly now?: () => number;
   /** Each carried Merge with a predicted or read Wind chain (#265). */
   readonly onChain?: (check: ChainCheck) => void;
+  /** Each Merge the game took, as its read shows it. */
+  readonly onMerged?: () => void;
   /** When the last drag was sent; shared across the plans of a Run. */
   readonly drags?: { lastAt: number | null };
 };
@@ -417,6 +419,7 @@ export const carryOut = async (
     const dropped = boardDiff(read.board, before.board).length === 0;
     if (step.kind === "merge" && !dropped) {
       merges++;
+      options.onMerged?.();
       // Only a Merge the game took refills the Combo window: a dropped
       // drag's time counted as one let the Burst plan on a window already out.
       onMerge(draggedAt);

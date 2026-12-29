@@ -597,11 +597,13 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     { upgrades: levels, discovery: numbers(sushi[5]) },
     before
   );
-  // With no Cook rate budget (#267) a Fill hold's Cook stays in the station
+  // With no Cook rate budget (#267) Cook stays in the station
   // while each more Cook's fuel comes within the 1-minute floor: it fills
   // every empty Slot this Run, whatever the fuel on hand.
   const refillHours = state.gen > 0 ? cost / state.gen : Infinity;
-  const staysForFuel = fillHold && refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
+  const staysForFuel =
+    (station.cookRateBudget ?? null) === null &&
+    refillHours * 60 <= NEXT_CYCLE_MIN_MINUTES;
   const onHand = cost > 0 ? Math.floor(fuel / cost) : 0;
   const affordable = staysForFuel ? Math.max(empty, onHand) : onHand;
   const cooksNow = Math.min(empty, affordable);

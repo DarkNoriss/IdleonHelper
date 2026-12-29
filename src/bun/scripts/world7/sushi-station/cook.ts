@@ -22,6 +22,7 @@ import {
   contextFromSave,
   highestOn,
   type SushiContext,
+  TOP_TIER,
   slotName,
   tierLimit,
 } from "@/shared/sushi/board";
@@ -104,7 +105,7 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { noExit, type OnExit } from "../../define-script";
+import type { OnExit } from "../../define-script";
 import {
   type BoardRead,
   type BoardReader,
@@ -136,7 +137,13 @@ import {
   turnMoveOff,
   turnTierVisionOn,
 } from "./station";
-import { createStepLog, need, onSushiTab, StationStop } from "./station-stop";
+import {
+  createRoundCleanups,
+  createStepLog,
+  need,
+  onSushiTab,
+  StationStop,
+} from "./station-stop";
 import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 
 /** The Cook button (#209). */
@@ -321,6 +328,9 @@ export type CookRun = {
    * its seconds of forecasts; defaults to `planning`.
    */
   forecasting?: SushiPlanning;
+  /** Counts the Run's Cooks and Merges as the screen shows them, so a stop in
+   *  the middle of a round leaves none out. */
+  tally?: { cooks: number; merges: number };
 };
 
 export type { CycleResult, CycleSummary };
@@ -415,10 +425,13 @@ export const summaryLine = (s: CycleSummary): string =>
           .join(" ")}`,
   ].join("; ");
 
-/** Whether two sushi share a Tier: without that no Merge is possible. */
+/** Whether two sushi share a Tier under the Top Tier: without that no Merge
+ *  gains anything. */
 const hasPair = (board: Board): boolean => {
   const tiers = board.positions.flatMap((p) =>
-    p.kind === "slot" && typeof p.sushi === "number" ? [p.sushi] : []
+    p.kind === "slot" && typeof p.sushi === "number" && p.sushi < TOP_TIER
+      ? [p.sushi]
+      : []
   );
   return new Set(tiers).size < tiers.length;
 };
@@ -521,6 +534,11 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
   let longestWindChain: CycleSummary["longestWindChain"] = null;
   /** When the Cycle's last drag of a Burst was sent (#265). */
   const drags: { lastAt: number | null } = { lastAt: null };
+  const onMerged = (): void => {
+    if (run.tally !== undefined) {
+      run.tally.merges++;
+    }
+  };
   /** Logs a carried Merge's Wind chain against its Prediction (#265). */
   const noteChain = (check: ChainCheck): void => {
     longestWindChain = {
@@ -548,7 +566,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
   /** Where each held Burst stopped (ADR 0048). */
   const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
-  /** How long the fill waited on fuel; null when the Script does not stay for it (ADR 0052). */
+  /** How long the fill waited on fuel; null when it waited for none outside a Fill hold (ADR 0052). */
   let fillWaitMs: number | null = null;
   let highestTier = 0;
   let newTiers: number[] = [];
@@ -558,19 +576,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
   let slotMoves: CycleSummary["slotMoves"] = { done: 0, deferred: 0 };
   let reader: BoardReader | null = null;
   let levels: readonly number[] = [];
-  /** Set when the Run ends on Frozen Frames: its exit cleanups send no input. */
-  let endedFrozen = false;
-  const onExit: OnExit = (cleanup) =>
-    (run.onExit ?? noExit)(async (game) => {
-      if (endedFrozen) {
-        log(
-          "warn",
-          "exit cleanup skipped — the Run ended on Frozen Frames: no input sent; the next Run sets the station right"
-        );
-        return;
-      }
-      await cleanup(game);
-    });
+  const cleanups = createRoundCleanups(run.onExit, log);
+  const { onExit } = cleanups;
 
   const summarize = (result: CycleResult): CycleSummary => {
     const record = recordBefore;
@@ -946,6 +953,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       return true;
     };
     const wait = run.wait ?? ((ms: number) => delay(ms, run.token));
+    /** Whether a Cook waits in the station for fuel that comes inside the
+     *  1-minute floor: always, but in the limited mode (ADR 0119). */
+    const staysForFuel = cookRateBudgetOf(settings) === null;
     /**
      * Cooks into the empty Slots while the fuel lasts, each read. `stay`
      * (#267): when the next Cook's fuel comes inside the 1-minute floor, wait
@@ -1031,7 +1041,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           if (!told) {
             log(
               "info",
-              `Fill hold — fuel for the next Cook of Tier ${cookTier} in ${duration(ms)}, inside the ${NEXT_CYCLE_MIN_MINUTES} min floor: Cook stays in the station and waits for it`
+              `cook — fuel for the next Cook of Tier ${cookTier} in ${duration(ms)}, inside the ${NEXT_CYCLE_MIN_MINUTES} min floor: Cook stays in the station and waits for it`
             );
             told = true;
           }
@@ -1152,7 +1162,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
                   ? `the screen shows ${shown.text} fuel, and the Cook is tried again when the fuel covers its cost`
                   : floor! > 0
                     ? `the fuel is counted from ${amount(floor!)} at this Cook, what the generation since the last Cook that showed sushi proves, and the Cook is tried again at its cost`
-                    : "the fuel is counted from 0 at this Cook and the Fill hold waits for a Cook's fuel";
+                    : `the fuel is counted from 0 at this Cook, and it is tried again if a Cook's fuel comes inside the ${NEXT_CYCLE_MIN_MINUTES} min floor`;
           const why =
             proof !== null
               ? `, though the screen showed ${proof.text} fuel at the click for a cost of ${amount(cost)}: the click was lost or the sushi came late`
@@ -1193,6 +1203,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         lastCook = generatedAtClick;
         clock.set(fuelAtClick - cost, clickAt);
         cooks++;
+        if (run.tally !== undefined) {
+          run.tally.cooks++;
+        }
         if (typeof sushi === "number") {
           create([cookCreation(at, sushi)]);
         }
@@ -1506,7 +1519,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           (at) => {
             lastMergeAt = at;
           },
-          { now, drags, onChain: noteChain }
+          { now, drags, onChain: noteChain, onMerged }
         );
         /** Whether this ends a plan as the stop counts them (ADR 0048). */
         let planDone = planned > 0;
@@ -1693,7 +1706,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           run.game,
           theReader,
           () => {},
-          { now, drags, onChain: noteChain }
+          { now, drags, onChain: noteChain, onMerged }
         );
         tried +=
           outcome.done.length +
@@ -1742,22 +1755,79 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       }
     };
 
+    /** Merges every pair on the Board, whatever it gains, with no Burst's
+     *  objective. */
+    const mergePairs = async (): Promise<void> => {
+      const from = merges;
+      for (;;) {
+        run.token.throwIfCancelled();
+        const board = onScreen(read.board);
+        if (!hasPair(board)) {
+          break;
+        }
+        checkPlans();
+        const answer = await planning.answer(
+          {
+            kind: "plan",
+            board,
+            context: contextOf(board),
+            objective: { kind: "merges" },
+            budget: DEFAULT_BUDGET,
+          },
+          run.token
+        );
+        if (answer.kind !== "plan" || answer.steps.length === 0) {
+          break;
+        }
+        plans++;
+        const outcome = await carryOut(
+          [...answer.steps],
+          read,
+          run.game,
+          theReader,
+          () => {},
+          { now, drags, onChain: noteChain, onMerged }
+        );
+        for (const [i, s] of outcome.done.entries()) {
+          const shown =
+            outcome.kind === "mismatch" && i === outcome.done.length - 1
+              ? shownCreations(s, outcome.read.board)
+              : (s.creations ?? []);
+          create(shown);
+          windLifts += shown.filter((c) => c.position !== s.to).length;
+        }
+        merges += outcome.merges;
+        carried(outcome);
+      }
+      if (merges > from) {
+        log(
+          "info",
+          `pairs — ${plural(merges - from, "Merge")} of what was left, to make room for Cooks`
+        );
+      }
+    };
+
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks the Board full first; the Fill hold then sorts it,
     // plays its Bursts Combo score first (ADR 0039) and Consolidates right
     // after each (ADR 0019, before any Cook); a Record hold plays one Burst
-    // for the record and ends. With no Cook rate budget (#267) the Fill hold
-    // stays in the station for fuel that comes inside the 1-minute floor
-    // until its Burst, and plays one a round (ADR 0052): the Cooks after it may
-    // fill the Board again, for the next round. Fuel that does not come in time
+    // for the record and ends. With no Cook rate budget (#267) the round's
+    // first Cooks stay in the station for fuel that comes inside the 1-minute
+    // floor. The Fill hold plays one Burst a round (ADR 0052): the Cooks after
+    // it may fill the Board again, for the next round. Fuel that does not come in time
     // leaves Slots empty: the Merges are made all the same (ADR 0119).
     if (fillHold) {
       fillWaitMs = 0;
     }
     let hasBurst = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      await cookRound(fillHold && holding && !hasBurst);
+      await cookRound(staysForFuel && round === 0);
       if (refused) {
+        // No Burst of the Priority's; the pairs still make room for Cooks.
+        if (contextOf(read.board).windOwned) {
+          await sortBoard();
+        }
+        await mergePairs();
         break;
       }
       if (holding && hold !== null) {
@@ -1823,6 +1893,11 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         break;
       }
     }
+    // The planner leaves a Merge that gains nothing now. The loop would end
+    // here with the pair on the Board, so it is made (ADR 0119).
+    if (cooks === 0 && merges === 0) {
+      await mergePairs();
+    }
     // Knowledge tab (#251, ADR 0013): levels pending from the Save, or the
     // bank the Cook Script left when newer, plus this Cycle's Creations.
     const remembered = memory.knowledge;
@@ -1877,6 +1952,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     }).kind;
 
     need(await turnMoveOff(run.game, log), "MOVE");
+    cleanups.drop();
     return summarize(refused ? "refused" : "done");
   };
 
@@ -1884,7 +1960,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     return await play();
   } catch (error) {
     if (error instanceof FrozenFrames) {
-      endedFrozen = true;
+      cleanups.freeze();
       // What the screen shows no more may have changed: the next Run reads
       // the fuel bar and the fuel afresh.
       memory.cookTier = null;

@@ -17,31 +17,37 @@ export type CookResult = { rounds: number; cooks: number; merges: number };
 export const runCook = async (run: CookRun): Promise<CookResult> => {
   const log: CookRun["log"] = (level, msg) =>
     run.log(level, `sushi-cook: ${msg}`);
-  const total: CookResult = { rounds: 0, cooks: 0, merges: 0 };
-  const done = (): string =>
-    `${plural(total.rounds, "round")}, ${plural(total.cooks, "Cook")}, ${plural(total.merges, "Merge")}`;
+  let rounds = 0;
+  const tally = { cooks: 0, merges: 0 };
+  let isOrganizing = false;
+  const made = (): string =>
+    `${plural(tally.cooks, "Cook")}, ${plural(tally.merges, "Merge")}`;
   try {
     for (;;) {
       run.token.throwIfCancelled();
-      const round = await runCookRound(run);
-      total.rounds++;
-      total.cooks += round.cooks;
-      total.merges += round.merges;
+      const round = await runCookRound({ ...run, tally });
+      rounds++;
       // A round that did neither changes nothing for the next one.
       if (round.cooks === 0 && round.merges === 0) {
         break;
       }
     }
-    log("info", `nothing more to Cook or Merge — ${done()}`);
+    log(
+      "info",
+      `nothing more to Cook or Merge — ${plural(rounds, "round")}, ${made()}`
+    );
+    isOrganizing = true;
     await runOrganize(run);
   } catch (error) {
     if (isCancellation(error)) {
       log(
         "info",
-        `stopped after ${done()} — the Board is not organized, as a stop sends no more input: Organize does it`
+        isOrganizing
+          ? `stopped while the Board was organized, after ${plural(rounds, "round")}, ${made()} — it may be organized in part, as a stop sends no more input: Organize does the rest`
+          : `stopped in round ${rounds + 1}, after ${made()} — the Board is not organized, as a stop sends no more input: Organize does it`
       );
     }
     throw error;
   }
-  return total;
+  return { rounds, ...tally };
 };

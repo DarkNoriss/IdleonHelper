@@ -2,6 +2,7 @@
 // fails with those words, so the Queue says what the log says.
 
 import type { Game } from "../../../game/game";
+import { noExit, type OnExit } from "../../define-script";
 import { activeTab, type StationLog } from "./station";
 
 /** A stop already logged by the step that met it. */
@@ -46,4 +47,46 @@ export const onSushiTab = async (
     );
     throw new StationStop("SUSHI tab");
   }
+};
+
+/**
+ * The exit cleanups of one round, or of one Organize. `freeze` keeps them from
+ * sending input once it ended on Frozen Frames. `drop` forgets them at its good
+ * end, where MOVE was seen off: none is left to click after a later round's
+ * freeze, and none piles up over a long Run.
+ */
+export const createRoundCleanups = (
+  to: OnExit | undefined,
+  log: StationLog
+) => {
+  let isFrozen = false;
+  const removals = new Set<() => void>();
+  return {
+    onExit: ((cleanup) => {
+      const remove = (to ?? noExit)(async (game) => {
+        if (isFrozen) {
+          log(
+            "warn",
+            "exit cleanup skipped — the Run ended on Frozen Frames: no input sent; the next Run sets the station right"
+          );
+          return;
+        }
+        await cleanup(game);
+      });
+      const removeOnce = () => {
+        removals.delete(removeOnce);
+        remove();
+      };
+      removals.add(removeOnce);
+      return removeOnce;
+    }) satisfies OnExit as OnExit,
+    freeze: () => {
+      isFrozen = true;
+    },
+    drop: () => {
+      for (const remove of removals) {
+        remove();
+      }
+    },
+  } as const;
 };

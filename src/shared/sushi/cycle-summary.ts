@@ -103,7 +103,7 @@ export type CycleSummary = {
   /**
    * Milliseconds the Cycle's fill waited on fuel, past what the Fuel bank
    * paid for (ADR 0052): from each round's first wait to its last Cook. Null
-   * when the Cycle does not stay for fuel (no Fill hold, the limited mode);
+   * when it waited for none outside a Fill hold, or in the limited mode;
    * absent in summaries kept before #374.
    */
   readonly fillWaitMs?: number | null;

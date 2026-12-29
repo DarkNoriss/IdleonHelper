@@ -18,6 +18,7 @@ export const ScriptButtons = ({ settings }: { settings: AdvisorSettings }) => (
     />
     <RunBtn
       getArgs={() => [settings]}
+      isDevDefault={false}
       label="upgrade"
       scriptId="world7.sushiStation.upgrade"
       small

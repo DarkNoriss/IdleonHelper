@@ -5,6 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { DueListState } from "../../shared/due-list";
+import { DUE_TABLE } from "../due-list/table";
 import {
   advance,
   type App,
@@ -1242,6 +1243,51 @@ describe("the button", () => {
     });
     expect(second.ran).not.toContain("research");
   });
+
+  // #821: the Sushi Station had a step and an Auto (ADR 0119).
+  test.each([true, false])(
+    "a file from when the Sushi Station had its step loads, and the plan goes on without it (its switch: %p)",
+    async (isSwitchedOn) => {
+      const SUSHI = "world7.sushiStation.sushi";
+      expect(DUE_TABLE.map(({ id }) => id)).not.toContain("sushi");
+      const first = await startToday();
+      first.daily.setOn(true);
+      await advance(500);
+      first.crash();
+      const kept = onDisk();
+      const { bake } = kept.day!.steps;
+      writeFileSync(
+        file(),
+        JSON.stringify({
+          ...kept,
+          switches: { ...kept.switches, sushi: isSwitchedOn },
+          toStart: [...kept.toStart, SUSHI],
+          day: {
+            ...kept.day,
+            steps: { ...kept.day!.steps, sushi: { ...bake, state: "playing" } },
+          },
+        })
+      );
+      const second = await startToday();
+      await advance(20_000);
+      expect(second.state()).toMatchObject({
+        isOn: true,
+        problem: null,
+        plan: "over",
+      });
+      expect(second.steps()).toEqual({
+        bake: "done",
+        sweep: "done",
+        paint: "done",
+      });
+      expect(second.ran).not.toContain("sushi");
+      expect(second.autos()).not.toContain(SUSHI);
+      // The next app start reads what this one wrote.
+      second.crash();
+      const third = await startToday();
+      expect(third.state()).toMatchObject({ isOn: true, problem: null });
+    }
+  );
 
   test("nor when what the Daily Auto kept does not read by then", async () => {
     const first = await startToday();

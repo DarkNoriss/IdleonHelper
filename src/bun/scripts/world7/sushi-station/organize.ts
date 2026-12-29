@@ -22,7 +22,6 @@ import { planPark } from "@/shared/sushi/sort";
 import { plural } from "@/shared/sushi/words";
 import type { CancellationToken } from "../../../utils/cancellation-token";
 import { FrozenFrames } from "../../_shared/back-off";
-import { noExit, type OnExit } from "../../define-script";
 import { type BoardRead, createBoardReader, sushiSaveOf } from "./board-reader";
 import { firstRead, parkLayout } from "./board-start";
 import {
@@ -43,7 +42,13 @@ import {
   turnMoveOff,
   turnTierVisionOn,
 } from "./station";
-import { createStepLog, need, onSushiTab, StationStop } from "./station-stop";
+import {
+  createRoundCleanups,
+  createStepLog,
+  need,
+  onSushiTab,
+  StationStop,
+} from "./station-stop";
 
 export type OrganizeBoard = {
   token: CancellationToken;
@@ -96,14 +101,7 @@ export const runOrganize = async (
   const { log, inItsWords } = createStepLog(run.log, "sushi-organize");
   const memory = run.memory ?? cookMemory;
   const settings = run.settings ?? {};
-  /** Set when the Run ends on Frozen Frames: its exit cleanups send no input. */
-  let endedFrozen = false;
-  const onExit: OnExit = (cleanup) =>
-    (run.onExit ?? noExit)(async (game) => {
-      if (!endedFrozen) {
-        await cleanup(game);
-      }
-    });
+  const cleanups = createRoundCleanups(run.onExit, log);
 
   const play = async (): Promise<void> => {
     const snapshot = run.save.latest();
@@ -165,7 +163,7 @@ export const runOrganize = async (
       model,
       settings,
       log,
-      onExit,
+      cleanups.onExit,
       {
         cookTier,
         fuel:
@@ -233,13 +231,14 @@ export const runOrganize = async (
         : "done — the highest sushi sit on the best Slots"
     );
     need(await turnMoveOff(run.game, log), "MOVE");
+    cleanups.drop();
   };
 
   try {
     await play();
   } catch (error) {
     if (error instanceof FrozenFrames) {
-      endedFrozen = true;
+      cleanups.freeze();
       memory.cookTier = null;
       memory.fuel = null;
     }

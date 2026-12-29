@@ -1687,6 +1687,10 @@ export const createDailyAuto = (deps: DailyAutoDeps) => {
         written = JSON.stringify(read);
         kept = {
           ...read,
+          // The Auto of a step that the app has no more would stop the Queue.
+          toStart: read.toStart.filter((id) =>
+            steps.some(({ script }) => script.id === id)
+          ),
           day: read.day && {
             ...read.day,
             steps: Object.fromEntries(

@@ -330,7 +330,7 @@ describe("a Board wait that times out", () => {
     expect(replay.input).toEqual([cook]);
     expect(ended).toMatchObject({ result: "done" });
     expect(lines.filter((l) => l.level === "warn").map((l) => l.msg)).toEqual([
-      "sushi-cook: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52, 0 generated since the last fuel read; no more Cooks this Cycle",
+      "sushi-cook: cook — the Cook at r0c1 showed no sushi in 1500 ms: fuel below cost on screen, though the Save and generation counted 165 for a cost of 52, 0 generated since the last fuel read; the fuel is counted from 0 at this Cook, and it is tried again if a Cook's fuel comes inside the 1 min floor",
     ]);
   });
 

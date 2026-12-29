@@ -8,17 +8,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultContext, formatBoard, parseBoard } from "@/shared/sushi/board";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
+import type { SushiSettings } from "@/types/scripts";
+import type { Game } from "../../../game/game";
+import type { RecordedLook } from "../../../game/recording";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import {
   createCancellationToken,
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
+import { FrozenFrames } from "../../_shared/back-off";
+import type { ExitCleanup } from "../../define-script";
 import { type CookRun, createCookMemory } from "./cook";
 import { runCook } from "./cook-loop";
 import { runOrganize } from "./organize";
 import { stationSim } from "./testing/station-sim";
-import { recording, type SaveSpec, saveRead } from "./testing/sushi-recording";
+import {
+  gloveLook,
+  recording,
+  type SaveSpec,
+  saveRead,
+} from "./testing/sushi-recording";
 
 const dir = mkdtempSync(join(tmpdir(), "sushi-loop-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -28,6 +38,8 @@ const COOK_TIER = 4;
 const ONE_COOK = 60;
 /** Out of order, with one empty Slot. */
 const ROW = "1 2 3 4 .";
+
+const gloveOn = gloveLook("on") as Extract<RecordedLook, { op: "readSlots" }>;
 
 const station = (row: string, spec: Partial<SaveSpec> = {}) => {
   const token = createCancellationToken();
@@ -50,6 +62,8 @@ const station = (row: string, spec: Partial<SaveSpec> = {}) => {
     }),
   });
   const lines: string[] = [];
+  /** The waits for fuel, ms. */
+  const waits: number[] = [];
   let t = 5_000;
   const run: CookRun = {
     game: sim.game,
@@ -61,6 +75,7 @@ const station = (row: string, spec: Partial<SaveSpec> = {}) => {
     log: (_, msg) => lines.push(msg),
     now: () => t,
     wait: async (ms) => {
+      waits.push(ms);
       t += ms;
     },
   };
@@ -68,6 +83,9 @@ const station = (row: string, spec: Partial<SaveSpec> = {}) => {
     run,
     token,
     lines,
+    waits,
+    /** The glove as read while MOVE is on. */
+    moveOn: async () => gloveOn.result,
     inputs: sim.inputs,
     /** The Slots of the row now. */
     row: () =>
@@ -77,6 +95,32 @@ const station = (row: string, spec: Partial<SaveSpec> = {}) => {
         .join(" "),
   };
 };
+
+/** Two empty Slots, so a Board that waits for no fuel ends with one. */
+const LONG_ROW = "1 2 3 4 . .";
+/** Two sushi of one Tier in a row of the Board. */
+const PAIR = /\b(\d+)\b.*\b\1\b/;
+
+/** Plays until `rounds` rounds are done and the next one waits for fuel. */
+const stopAfterRounds = (
+  at: ReturnType<typeof station>,
+  rounds: number,
+  settings: SushiSettings = {}
+) =>
+  runCook({
+    ...at.run,
+    settings: { ...at.run.settings, ...settings },
+    wait: async (ms) => {
+      const done = at.lines.filter((l) =>
+        /^sushi-cook: (done|refused) in/.test(l)
+      ).length;
+      if (done >= rounds) {
+        at.token.cancel();
+        throw new OperationCancelledError();
+      }
+      await at.run.wait!(ms);
+    },
+  });
 
 /** The steps a log line starts, in the order they were logged, once in a row. */
 const STEPS = ["cook — ", "sort — descending", "plan — ", "organize — "];
@@ -94,19 +138,7 @@ describe("the loop (ADR 0119)", () => {
       fuel: ONE_COOK,
       upgrades: { 43: 1, 6: 3, 29: 1, 11: 2 },
     });
-    const done = () =>
-      at.lines.filter((l) => l.startsWith("sushi-cook: done in")).length;
-    const wait = at.run.wait!;
-    const played = runCook({
-      ...at.run,
-      wait: async (ms) => {
-        if (done() >= 3) {
-          at.token.cancel();
-          throw new OperationCancelledError();
-        }
-        await wait(ms);
-      },
-    });
+    const played = stopAfterRounds(at, 3);
     await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
 
     expect(stepsOf(at.lines).slice(0, 6)).toEqual([
@@ -120,7 +152,7 @@ describe("the loop (ADR 0119)", () => {
     // A stop sends nothing more, and the log says what that leaves.
     expect(stepsOf(at.lines)).not.toContain("organize");
     expect(at.lines.at(-1)).toMatch(
-      /^sushi-cook: stopped after 3 rounds, \d+ Cooks, \d+ Merges — the Board is not organized, as a stop sends no more input: Organize does it$/
+      /^sushi-cook: stopped in round 4, after \d+ Cooks, \d+ Merges — the Board is not organized, as a stop sends no more input: Organize does it$/
     );
   });
 
@@ -151,6 +183,129 @@ describe("the loop (ADR 0119)", () => {
     expect(stepsOf(at.lines).slice(0, 3)).toEqual(["cook", "sort", "plan"]);
   });
 
+  // PR 823's read: these ended after two rounds with the fuel still coming.
+  test.each([
+    ["Push tier", LONG_ROW, { 29: 1 }, { priority: "push-tier" }],
+    ["no Heat of the East Wind", LONG_ROW, {}, {}],
+    // Lower Tiers than a Cook's would fill this Board: nothing Merges them.
+    [
+      "Combo record without Combo Meter",
+      "5 4 . . . .",
+      {},
+      { priority: "combo-record" },
+    ],
+    [
+      "the same with the Wind",
+      "5 4 . . . .",
+      { 29: 1 },
+      { priority: "combo-record" },
+    ],
+  ] as const)(
+    "%s: it waits for the next Cook's fuel too, and goes on for many rounds",
+    async (_, row, owned, settings) => {
+      const at = station(row, {
+        fuel: ONE_COOK,
+        upgrades: { 43: 1, 6: 3, 11: 2, ...owned },
+      });
+      const played = stopAfterRounds(at, 6, settings);
+      await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
+      expect(at.waits.length).toBeGreaterThan(3);
+      expect(at.inputs.filter((i) => i === "cook").length).toBeGreaterThan(4);
+      expect(
+        at.inputs.filter((i) => i.startsWith("merge")).length
+      ).toBeGreaterThan(3);
+    }
+  );
+
+  test("'Limit time on the Game window' on: it does not wait for more fuel, and ends", async () => {
+    const at = station(LONG_ROW, {
+      fuel: ONE_COOK,
+      upgrades: { 43: 1, 6: 3, 29: 1, 11: 2 },
+    });
+    await runCook({
+      ...at.run,
+      settings: { ...at.run.settings, limitGameWindow: true },
+    });
+    expect(at.waits).toEqual([]);
+    expect(at.row()).not.toMatch(PAIR);
+  });
+
+  test.each([
+    ["the Wind", { 29: 1 }, {}],
+    ["Push tier", { 29: 1 }, { priority: "push-tier" }],
+    ["no Heat of the East Wind", {}, {}],
+    ["Combo record without Combo Meter", {}, { priority: "combo-record" }],
+  ] as const)(
+    "%s: no end with a pair the Board can still Merge",
+    async (_, owned, settings) => {
+      // No fuel comes: a Slot freed now is worth nothing to the planner.
+      const at = station("5 3 3 2 1 1 .", {
+        fuel: 0,
+        upgrades: { 43: 1, 6: 3, ...owned },
+      });
+      await runCook({
+        ...at.run,
+        settings: { ...at.run.settings, ...settings },
+      });
+      expect(at.inputs).not.toContain("cook");
+      expect(at.row()).not.toMatch(PAIR);
+      expect(at.lines.at(-1)).toMatch(/^sushi-organize: done/);
+    }
+  );
+
+  test("a pair above the Tier limit is merged too", async () => {
+    const at = station("63 63 5 .", { fuel: 0 });
+    await runCook(at.run);
+    expect(at.row()).not.toMatch(PAIR);
+  });
+
+  test("a pair of the Top Tier is left: its Merge would lose a sushi", async () => {
+    const at = station("64 64 5", { fuel: 0 });
+    await runCook(at.run);
+    expect(at.row()).toBe("64 64 5");
+  });
+
+  test("a stop in the middle of a round counts what the round did", async () => {
+    const at = station(ROW, { fuel: ONE_COOK });
+    let drags = 0;
+    const played = runCook({
+      ...at.run,
+      game: {
+        ...at.run.game,
+        drag: async (...args) => {
+          // The sort's two Swaps, a Move, the first Merge, and then the stop.
+          if (drags++ === 4) {
+            at.token.cancel();
+            throw new OperationCancelledError();
+          }
+          await at.run.game.drag(...args);
+        },
+      },
+    });
+    await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(at.lines.at(-1)).toMatch(
+      /^sushi-cook: stopped in round 1, after 1 Cook, 1 Merge — the Board is not organized/
+    );
+  });
+
+  test("a stop while the Board is organized says so: a part of it may be done", async () => {
+    const at = station("4 6 5", { fuel: 0 });
+    const played = runCook({
+      ...at.run,
+      game: {
+        ...at.run.game,
+        drag: async () => {
+          at.token.cancel();
+          throw new OperationCancelledError();
+        },
+      },
+    });
+    await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(at.lines.at(-1)).toBe(
+      "sushi-cook: stopped while the Board was organized, after 1 round, 0 Cooks, 0 Merges — it may be organized in part, as a stop sends no more input: Organize does the rest"
+    );
+  });
+
   test("a failed round fails the Run, and nothing is organized after it", async () => {
     const at = station(ROW, { upgrades: { 6: 3 } });
     await expect(runCook(at.run)).rejects.toThrow(
@@ -170,6 +325,69 @@ describe("the loop (ADR 0119)", () => {
     await runCook(at.run);
     // Every input is a Cook or a drag on the Board: no tab, no button.
     expect(at.inputs.filter((i) => i.startsWith("click"))).toEqual([]);
+  });
+});
+
+describe("Frozen Frames in a later round, or while the Board is organized", () => {
+  /** A Run whose first glove click never turns MOVE on: the round leaves an
+   *  exit cleanup that would click the glove. Then the Game freezes. */
+  const freezes = async (
+    row: string,
+    isTime: (lines: readonly string[]) => boolean
+  ) => {
+    // Movement Mittens (id 42) owned, and a Slot out of its band.
+    const at = station(row, {
+      fuel: ONE_COOK,
+      upgrades: { 43: 1, 6: 3, 29: 1, 27: 1, 42: 1 },
+    });
+    const left = new Set<ExitCleanup>();
+    const ended = await runCook({
+      ...at.run,
+      settings: { ...at.run.settings, letAutoSetFires: false },
+      onExit: (cleanup) => {
+        left.add(cleanup);
+        return () => left.delete(cleanup);
+      },
+      game: {
+        ...at.run.game,
+        look: async (...args: Parameters<Game["look"]>) => {
+          if (isTime(at.lines)) {
+            throw new FrozenFrames("the Frame stays the same");
+          }
+          return at.run.game.look(...args);
+        },
+      } as Game,
+    }).catch((error: unknown) => error);
+    const cleanups = [...left];
+    const inputs: string[] = [];
+    for (const cleanup of cleanups) {
+      await cleanup({
+        click: async () => {
+          inputs.push("click");
+        },
+        // MOVE shows on: the glove came on late.
+        readSlots: at.moveOn,
+      } as unknown as Game);
+    }
+    return { at, ended, inputs, cleanups };
+  };
+  const roundIsDone = (lines: readonly string[]) =>
+    lines.some((l) => l.startsWith("sushi-cook: done in"));
+
+  test("round 1 leaves a cleanup, round 2 freezes: no input after it", async () => {
+    const { at, ended, inputs } = await freezes("7h . 5 4 .h", roundIsDone);
+    expect(at.lines.join("\n")).toContain("MOVE mode did not turn on");
+    expect(ended).toBeInstanceOf(FrozenFrames);
+    expect(inputs).toEqual([]);
+  });
+
+  test("the Organize at the end freezes: no input after it", async () => {
+    const { at, ended, inputs } = await freezes("7h . 5 4 .h", (lines) =>
+      lines.some((l) => l.includes("nothing more to Cook or Merge"))
+    );
+    expect(at.lines.join("\n")).toContain("MOVE mode did not turn on");
+    expect(ended).toBeInstanceOf(FrozenFrames);
+    expect(inputs).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 // What the Sushi Station page can start (ADR 0119).
 
 import { describe, expect, it, mock } from "bun:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SUSHI_DEFAULTS } from "@/store/ui-prefs";
 
@@ -24,5 +24,14 @@ describe("the page's Scripts (ADR 0119)", () => {
     expect(labels[0]).toContain("cook");
     expect(labels[1]).toContain("organize");
     expect(labels[2]).toContain("upgrade");
+  });
+
+  // Upgrade picks its own buys: a development run must be asked for.
+  it("Upgrade, which spends, is not a development default", () => {
+    const { children } = ScriptButtons({ settings: SUSHI_DEFAULTS }).props as {
+      children: ReactElement<{ label: string; isDevDefault?: boolean }>[];
+    };
+    const upgrade = children.find(({ props }) => props.label === "upgrade");
+    expect(upgrade!.props.isDevDefault).toBe(false);
   });
 });

@@ -162,6 +162,18 @@ describe("nextUpgrade and the Must-have list", () => {
 });
 
 describe("nextSteps: no Cook rate budget (#267)", () => {
+  it("Push tier, with no Fill hold: Cook stays for the fuel too (ADR 0119)", () => {
+    const { steps } = run(
+      { letAutoSetFires: false, priority: "push-tier" },
+      (sushi) => {
+        sushi[4]![0] = 0;
+      }
+    );
+    expect(step(steps, "cook")!.reason).toContain(
+      "so Cook stays in the station and Cooks as it comes"
+    );
+  });
+
   it("fuel for 10 Cooks, the next Cook's fuel every few seconds: Cook stays for the fuel and Cooks all 61 Slots, then Bursts on the full Board", () => {
     const { steps } = run(
       {
