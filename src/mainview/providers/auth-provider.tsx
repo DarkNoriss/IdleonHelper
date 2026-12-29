@@ -12,9 +12,9 @@ import {
   subscribeToCloudsave,
 } from "@/firebase/cloudsave-subscription";
 import { onMessage, rpc } from "@/lib/rpc";
-import { createSavePush } from "@/lib/save-push";
+import { startSavePush } from "@/lib/save-push";
 import { errorMessage } from "@/shared/error-message";
-import { isSaveKept, useConnectionStore } from "@/store/connection";
+import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 
 type AuthProviderProps = { children: React.ReactNode };
@@ -53,22 +53,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   }, []);
 
   // Push each new Save to the main process's Save holder (ADR 0007).
-  useEffect(() => {
-    const push = createSavePush((save) => rpc.send.saveChanged(save));
-    const update = () => {
-      push(
-        useRawJsonStore.getState().rawJson,
-        isSaveKept(useConnectionStore.getState())
-      );
-    };
-    update();
-    const unsubscribeSave = useRawJsonStore.subscribe(update);
-    const unsubscribeConnection = useConnectionStore.subscribe(update);
-    return () => {
-      unsubscribeSave();
-      unsubscribeConnection();
-    };
-  }, []);
+  useEffect(() => startSavePush((save) => rpc.send.saveChanged(save)), []);
 
   // Listen for "awaiting-consent" pings from main during sign-in.
   useEffect(() => {

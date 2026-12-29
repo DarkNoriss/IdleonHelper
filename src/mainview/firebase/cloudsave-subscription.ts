@@ -52,6 +52,24 @@ const rebuildEnvelope = (): void => {
   useConnectionStore.getState().setLastUpdated(lastUpdated);
 };
 
+/**
+ * Stores the server's Save in the place of a kept one, so that Bun is told of
+ * it and of its cleared mark at once (#805). The mark first would call the old
+ * Save the server's. The Save first would send it as kept, and nobody who
+ * waits for a new Save takes it after that.
+ */
+const replaceKeptSave = (store: () => void): void => {
+  const kept = useRawJsonStore.getState();
+  useConnectionStore.getState().setSaveComing();
+  try {
+    store();
+  } finally {
+    // It can throw before the Save is stored, and after (a full disk).
+    const isStillKept = useRawJsonStore.getState() === kept;
+    useConnectionStore.getState().setStale(isStillKept);
+  }
+};
+
 export const subscribeToCloudsave = (uid: string): Unsubscribe => {
   // Reset caches on each (re)subscribe -- switching accounts shouldn't leak
   // companion state from the previous user into the new envelope.
@@ -67,15 +85,27 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
     (snap) => {
       const conn = useConnectionStore.getState();
       conn.resetErrors();
-      conn.setStale(snap.metadata.fromCache);
+      const { fromCache } = snap.metadata;
 
       if (!snap.exists()) {
         latestDataDoc = null;
+        // First, so that the Save of before never counts as the server's.
         conn.setLastUpdated(null);
+        conn.setStale(fromCache);
         return;
       }
-      latestDataDoc = snap.data() as CloudsaveDoc;
-      rebuildEnvelope();
+      const store = (): void => {
+        latestDataDoc = snap.data() as CloudsaveDoc;
+        rebuildEnvelope();
+      };
+      // Not the first Save since the app start: that one is told as kept and
+      // then as live, since it can be from before the start.
+      if (conn.isStale && !fromCache && conn.lastUpdated !== null) {
+        replaceKeptSave(store);
+        return;
+      }
+      conn.setStale(fromCache);
+      store();
     },
     (err) => {
       const conn = useConnectionStore.getState();

@@ -15,4 +15,6 @@ Scripts that run for hours (Sushi Auto) and the dev command server need the Save
 ## Consequences
 
 - Until the view has a Save (signed out, or before the first snapshot or the persisted copy loads), the holder is empty: a Script that needs the Save says so and stops, and `/save` answers 503.
+- **A Save and its mark go together (#805).** The mark says whether a Save is kept from before or the server's. An old Save is never sent as the server's, and the server's Save that takes the place of one from Firestore's cache, as on a reconnect, is sent once, as live. Sent as kept first, it would count as one of unknown age, and whoever waits for a new Save would not take it when the mark is cleared: the holder tells only of a new text. The first Save after an app start is still sent as kept and then as live, on purpose: it can be from before the start.
+- The holder tells nobody when a live Save turns kept with the same text. The view builds the envelope again when Firestore goes offline, with a new `lastUpdated`, so that Save comes as a new one and all hear of it. Only a missing document leaves the text as it was.
 - The Save is not part of the Game seam. A Recording of a Run stores the Save it read, so replay sees the same Save.
