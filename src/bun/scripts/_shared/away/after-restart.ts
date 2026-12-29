@@ -61,7 +61,8 @@ export const createAfterRestart = (deps: AfterRestartDeps) => {
           timeoutMs: Math.max(0, deadline - now()),
         });
         if (snapshot === null) {
-          // The server can confirm one from the cache without a new arrival.
+          // The server's first one after an app start or a sign-in comes as
+          // kept, and turns live without a new arrival (ADR 0007).
           snapshot = save.latest();
           if (!isNew(snapshot)) {
             log("warn", nothingDone);

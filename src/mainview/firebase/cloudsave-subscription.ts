@@ -1,5 +1,11 @@
 import { ref as dbRef, get, off, onValue } from "firebase/database";
-import { doc, getDoc, onSnapshot, type Unsubscribe } from "firebase/firestore";
+import {
+  type DocumentSnapshot,
+  doc,
+  getDoc,
+  onSnapshot,
+  type Unsubscribe,
+} from "firebase/firestore";
 import { useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 import { database, firestore } from "./client";
@@ -28,6 +34,9 @@ type CompanionDoc = Record<string, unknown>;
 
 let latestDataDoc: CloudsaveDoc | null = null;
 let latestCompanionDoc: CompanionDoc | null = null;
+/** Goes up with all that Firebase tells and at each (un)subscribe: a read from
+ *  before that is overtaken (#808). */
+let toldCount = 0;
 
 const rebuildEnvelope = (): void => {
   if (!latestDataDoc) {
@@ -48,8 +57,14 @@ const rebuildEnvelope = (): void => {
     lastUpdated,
     extraData: null,
   };
-  useRawJsonStore.getState().setRawJson(JSON.stringify(envelope));
-  useConnectionStore.getState().setLastUpdated(lastUpdated);
+  const json = JSON.stringify(envelope);
+  try {
+    useRawJsonStore.getState().setRawJson(json);
+  } finally {
+    // A full disk throws with the Save stored. Without its time every Save of
+    // the session would count as kept (#808).
+    useConnectionStore.getState().setLastUpdated(lastUpdated);
+  }
 };
 
 /**
@@ -70,11 +85,42 @@ const replaceKeptSave = (store: () => void): void => {
   }
 };
 
+/** Stores what Firebase has of the game data, with its mark. */
+const takeSnapshot = (snap: DocumentSnapshot): void => {
+  toldCount++;
+  const conn = useConnectionStore.getState();
+  const { fromCache } = snap.metadata;
+
+  if (!snap.exists()) {
+    latestDataDoc = null;
+    // First, so that the Save of before never counts as the server's.
+    conn.setLastUpdated(null);
+    conn.setStale(fromCache);
+    return;
+  }
+  const storeSave = (): void => {
+    latestDataDoc = snap.data() as CloudsaveDoc;
+    rebuildEnvelope();
+  };
+  // Not with nothing of Firebase before it, as at an app start: that Save
+  // is told as kept and then as live, since it can be from before the start.
+  // One from Firestore's cache comes before it only with a persistent
+  // cache, which client.ts does not turn on (Firestore's documentation;
+  // not tried here).
+  if (conn.isStale && !fromCache && conn.lastUpdated !== null) {
+    replaceKeptSave(storeSave);
+    return;
+  }
+  conn.setStale(fromCache);
+  storeSave();
+};
+
 export const subscribeToCloudsave = (uid: string): Unsubscribe => {
   // Reset caches on each (re)subscribe -- switching accounts shouldn't leak
   // companion state from the previous user into the new envelope.
   latestDataDoc = null;
   latestCompanionDoc = null;
+  toldCount++;
 
   const dataRef = doc(firestore, "_data", uid);
   const compRef = dbRef(database, `_comp/${uid}`);
@@ -83,32 +129,8 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
     dataRef,
     { includeMetadataChanges: true },
     (snap) => {
-      const conn = useConnectionStore.getState();
-      conn.resetErrors();
-      const { fromCache } = snap.metadata;
-
-      if (!snap.exists()) {
-        latestDataDoc = null;
-        // First, so that the Save of before never counts as the server's.
-        conn.setLastUpdated(null);
-        conn.setStale(fromCache);
-        return;
-      }
-      const storeSave = (): void => {
-        latestDataDoc = snap.data() as CloudsaveDoc;
-        rebuildEnvelope();
-      };
-      // Not with nothing of Firebase before it, as at an app start: that Save
-      // is told as kept and then as live, since it can be from before the start.
-      // One from Firestore's cache comes before it only with a persistent
-      // cache, which client.ts does not turn on (Firestore's documentation;
-      // not tried here).
-      if (conn.isStale && !fromCache && conn.lastUpdated !== null) {
-        replaceKeptSave(storeSave);
-        return;
-      }
-      conn.setStale(fromCache);
-      storeSave();
+      useConnectionStore.getState().resetErrors();
+      takeSnapshot(snap);
     },
     (err) => {
       const conn = useConnectionStore.getState();
@@ -126,6 +148,7 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
   const compListener = onValue(
     compRef,
     (snap) => {
+      toldCount++;
       latestCompanionDoc = snap.exists() ? (snap.val() as CompanionDoc) : null;
       rebuildEnvelope();
     },
@@ -141,29 +164,31 @@ export const subscribeToCloudsave = (uid: string): Unsubscribe => {
     off(compRef, "value", compListener);
     latestDataDoc = null;
     latestCompanionDoc = null;
+    toldCount++;
   };
 };
 
 // One-shot fetch of the current cloudsave + companion data. Used to repopulate
 // after the user manually clears local state -- listeners won't re-fire unless
-// the underlying doc changes, so we explicitly read once.
+// the underlying doc changes, so we explicitly read once. What the listeners
+// tell meanwhile wins over this read, and so does a sign-out (#808).
 export const refreshCloudsave = async (uid: string): Promise<void> => {
   const dataRef = doc(firestore, "_data", uid);
   const compRef = dbRef(database, `_comp/${uid}`);
 
+  const toldBefore = toldCount;
   const [dataSnap, compSnap] = await Promise.all([
     getDoc(dataRef),
     get(compRef).catch(() => null),
   ]);
 
-  if (!dataSnap.exists()) {
-    useConnectionStore.getState().setLastUpdated(null);
+  // The listener has had all that is in Firestore's cache.
+  if (toldCount !== toldBefore || dataSnap.metadata.fromCache) {
     return;
   }
 
-  latestDataDoc = dataSnap.data() as CloudsaveDoc;
   latestCompanionDoc = compSnap?.exists()
     ? (compSnap.val() as CompanionDoc)
     : null;
-  rebuildEnvelope();
+  takeSnapshot(dataSnap);
 };
