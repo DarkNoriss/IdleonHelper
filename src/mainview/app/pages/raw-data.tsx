@@ -12,7 +12,7 @@ const RawData = () => {
       return;
     }
     refreshCloudsave().catch(() => {
-      // Nothing is stored and nothing is shown; the listener goes on
+      // Not shown anywhere; the listener goes on
     });
   };
 
