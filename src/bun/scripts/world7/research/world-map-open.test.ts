@@ -11,9 +11,18 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { townOf } from "../../../../shared/research/world-map";
-import type { Game, Target, WaitOptions } from "../../../game/game";
+import type {
+  Game,
+  LookOptions,
+  Target,
+  WaitOptions,
+} from "../../../game/game";
 import { createCancellationToken } from "../../../utils/cancellation-token";
+import { runContext } from "../../../utils/run-context";
 import { createFakeGame } from "../../_shared/testing/fake-game";
 import {
   closePanels,
@@ -24,6 +33,8 @@ import { Key } from "../../keys";
 import { visitResearch } from "./visit";
 
 const LOOK_MS = 50;
+/** The game shows its menu late: up to 556 ms (#526). */
+const MENU_SHOWS_MS = 556;
 const TOWN = townOf(7);
 const DESK = { x: 190, y: 130 };
 
@@ -58,18 +69,27 @@ const setUp = ({
   hasDesk = true,
   mapCloses = true,
   /** What Escape does to the open world map; "late": it closes it just before
-   *  the click on MAP, which opens it again a moment later. */
-  escape = "ignored" as "ignored" | "closes" | "late",
+   *  the click on MAP, which opens it again a moment later; "too late": the
+   *  click closes it, and the Escape then opens the game menu; "on its own": the
+   *  world map closed by itself right before the Escape. */
+  escape = "ignored" as
+    | "ignored"
+    | "closes"
+    | "late"
+    | "too late"
+    | "on its own",
   hasMapButton = true,
   /** The game menu stays open once AUTO was seen to. */
   menuStays = false,
 } = {}) => {
   let screen = start;
-  let opensAt = Infinity;
+  /** What shows only later. */
+  let next: { at: number; screen: Screen } | null = null;
   const shown = (): Screen => {
-    if (now >= opensAt) {
-      opensAt = Infinity;
-      screen = "map";
+    if (next !== null && now >= next.at) {
+      menus += next.screen === "menu" ? 1 : 0;
+      ({ screen } = next);
+      next = null;
     }
     return screen;
   };
@@ -81,7 +101,7 @@ const setUp = ({
       image === MAP_BUTTON.image
         ? hasMapButton && screen !== "research"
         : image.endsWith("change_server")
-          ? screen === "menu"
+          ? shown() === "menu"
           : image.endsWith("desk_left")
             ? screen === "town" && hasDesk
             : image.endsWith("research/exit")
@@ -93,8 +113,12 @@ const setUp = ({
     pass(LOOK_MS);
     return { text: shown() === "map" ? title : "?", places: [] };
   });
-  const look = (async (targets: never) => {
+  const savedFrames: string[] = [];
+  const look = (async (targets: never, options?: LookOptions) => {
     pass(LOOK_MS);
+    if (options?.saveFrameTo !== undefined) {
+      savedFrames.push(options.saveFrameTo);
+    }
     return fake.game.look(targets);
   }) as Game["look"];
   const game: Game = {
@@ -116,7 +140,10 @@ const setUp = ({
       await fake.game.clickWhenSeen(target);
       if (screen === "map" && escape === "late") {
         screen = "town";
-        opensAt = now + 2 * LOOK_MS;
+        next = { at: now + 2 * LOOK_MS, screen: "map" };
+      } else if (screen === "map" && escape === "too late") {
+        screen = "town";
+        next = { at: now + MENU_SHOWS_MS, screen: "menu" };
       } else if (screen !== "map") {
         screen = "map";
       } else if (mapCloses) {
@@ -143,6 +170,9 @@ const setUp = ({
         screen = screen === "town" ? "menu" : "town";
       } else if (escape === "closes") {
         screen = "town";
+      } else if (escape === "on its own") {
+        screen = "town";
+        next = { at: now + MENU_SHOWS_MS, screen: "menu" };
       }
     },
   };
@@ -164,6 +194,7 @@ const setUp = ({
     sent: () => ({ escapes: escapes(), mapClicks: mapClicks(), menus }),
     logs,
     underMap,
+    savedFrames: () => savedFrames,
     screen: () => screen,
     openedAfterMs: () => openedAfterMs,
     mapClosedAfterMs: () => mapClosedAfterMs,
@@ -263,6 +294,50 @@ test("a world map that takes Escape: one Escape, no click on MAP, no game menu",
   expect(await run.clear()).toBe(true);
   expect(run.sent()).toEqual({ escapes: 1, mapClicks: 0, menus: 0 });
   expect(run.screen()).toBe("town");
+});
+
+test("a world map that ignores Escape: a click on MAP, and no more", async () => {
+  const run = setUp({ start: "map" });
+  expect(await run.clear()).toBe(true);
+  expect(run.sent()).toEqual({ escapes: 1, mapClicks: 1, menus: 0 });
+  expect(run.screen()).toBe("town");
+});
+
+test.each([
+  ["an Escape on a world map that had closed by itself", "on its own", 0],
+  ["an Escape that shows after the click on MAP", "too late", 1],
+] as const)(
+  "%s opens the game menu late: it is closed too",
+  async (_what, escape, mapClicks) => {
+    const run = setUp({ start: "map", escape });
+    expect(await run.clear()).toBe(true);
+    expect(run.sent()).toEqual({ escapes: 2, mapClicks, menus: 1 });
+    expect(run.screen()).toBe("town");
+  }
+);
+
+test("a world map that stays keeps a Frame, once a Run", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "world-map-"));
+  try {
+    const run = setUp({ start: "map", mapCloses: false });
+    await runContext.run(
+      {
+        runId: "one",
+        scriptId: "any",
+        scriptName: "Any",
+        startedAt: 0,
+        keptFrameDir: () => dir,
+      },
+      async () => {
+        await expect(run.clear()).rejects.toBeInstanceOf(WorldMapOpen);
+        await expect(run.clear()).rejects.toBeInstanceOf(WorldMapOpen);
+      }
+    );
+    expect(run.savedFrames()).toEqual([join(dir, "world-map-stays-000.png")]);
+    expect(run.logs.join("\n")).toContain("Kept Frame world-map-stays-000.png");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });
 
 test("a world map that Escape closed late and MAP opened again is not taken for closed", async () => {

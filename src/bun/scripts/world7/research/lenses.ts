@@ -143,6 +143,8 @@ export const createLensWork = (
   };
 
   let hasDragged = false;
+  /** Why the job failed first. */
+  let failedBy: string | null = null;
 
   const player = createPlayer(deps, (lenses, sure) => {
     hasDragged = true;
@@ -437,6 +439,7 @@ export const createLensWork = (
     failed: StepFailure,
     before: number | null
   ): Promise<{ multiplier: number | null; off: FormulaOff | null }> => {
+    failedBy ??= failed.reason;
     log(
       "warn",
       `${failed.reason}: wait for a Save written after the last move, at most 5 minutes`
@@ -548,6 +551,33 @@ export const createLensWork = (
     throw new ScreenDisagrees(`${again.reason}, after a second plan`);
   };
 
+  const mayBeLoose = (): boolean =>
+    hasDragged ||
+    research
+      .lenses()
+      .lenses.some((lens) => lens.observation === null && !isOutOfReach(lens));
+
+  /** By the plan; after a failure at least every loose Lens. */
+  const placeAll = async (total: Total): Promise<Placed> => {
+    try {
+      return await placeByPlan(total);
+    } catch (error) {
+      if (
+        endsHere(error) ||
+        isCovered(error) ||
+        error instanceof NoNewerSave ||
+        !mayBeLoose()
+      ) {
+        throw error;
+      }
+      failedBy ??= errorMessage(error);
+      const text = `${errorMessage(error)}; ${await placeLoose()}`;
+      throw error instanceof ScreenDisagrees
+        ? new ScreenDisagrees(text)
+        : new Error(text);
+    }
+  };
+
   return {
     /** What a stop leaves undone. */
     left: (): string =>
@@ -562,25 +592,16 @@ export const createLensWork = (
     /** Places the layout, with the total rate on screen before it. */
     place: async (total: Total): Promise<Placed> => {
       try {
-        return await placeByPlan(total);
+        return await placeAll(total);
       } catch (error) {
-        const isLoose = research
-          .lenses()
-          .lenses.some(
-            (lens) => lens.observation === null && !isOutOfReach(lens)
+        if (isCovered(error) && mayBeLoose()) {
+          const first = failedBy === null ? "" : `${failedBy}; `;
+          log(
+            "warn",
+            `${first}${errorMessage(error)}: a Lens may be left on no Observation${waiting(research.lenses().lenses)}`
           );
-        if (
-          endsHere(error) ||
-          isCovered(error) ||
-          error instanceof NoNewerSave ||
-          !(hasDragged || isLoose)
-        ) {
-          throw error;
         }
-        const text = `${errorMessage(error)}; ${await placeLoose()}`;
-        throw error instanceof ScreenDisagrees
-          ? new ScreenDisagrees(text)
-          : new Error(text);
+        throw error;
       }
     },
   };

@@ -1544,6 +1544,12 @@ describe("a rate that is not the predicted one", () => {
     };
     await expect(runLenses(run.deps)).rejects.toBeInstanceOf(WorldMapOpen);
     expect(asked).toBe(failures + 1);
+    const left = warnings(run).filter((line) =>
+      line.includes("a Lens may be left on no Observation")
+    );
+    expect(left).toHaveLength(1);
+    // Why the job failed in the first place.
+    expect(left[0]).toMatch(/what became of .+ is not clear.+still open/);
   });
 
   test("on byte-identical Frames is a Frozen Frame first", async () => {

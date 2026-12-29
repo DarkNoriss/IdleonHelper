@@ -56,8 +56,43 @@ const whereSeen = ([seen]: readonly Sighting[]): string =>
     : `seen at ${seen.point.x}, ${seen.point.y} with a score of ${seen.score.toFixed(3)}`;
 
 type MenuFrame = "stays" | "over-auto";
+type Log = (level: "info" | "warn", msg: string) => void;
 /** What each Run has kept: its context is a new one each time. */
-const menuFrames = new WeakMap<RunContextStore, Set<MenuFrame>>();
+const keptFrames = new WeakMap<RunContextStore, Set<string>>();
+
+/** Keeps a Frame, once a Run for each `kind`, and logs where its button is on
+ *  it. Outside a Run nothing is kept. */
+const keepFrameOnce = async (
+  game: Pick<Game, "look">,
+  kind: string,
+  button: Target,
+  log: Log
+): Promise<void> => {
+  const run = runContext.getStore();
+  if (run?.keptFrameDir === undefined) {
+    return;
+  }
+  const kept = keptFrames.get(run) ?? new Set<string>();
+  if (kept.has(kind)) {
+    return;
+  }
+  keptFrames.set(run, kept.add(kind));
+  try {
+    const file = nextKeptFrame(run.keptFrameDir(), kind);
+    if (file !== null) {
+      const now = await game.look(button, { saveFrameTo: file });
+      log(
+        "info",
+        `Kept Frame ${basename(file)}: on it the button is ${whereSeen(now)}`
+      );
+    }
+  } catch (error) {
+    if (isCancellation(error)) {
+      throw error;
+    }
+    log("warn", `the Frame was not kept: ${errorMessage(error)}`);
+  }
+};
 
 /**
  * The menu is one image match, and a wrong one stops every trip: this logs the
@@ -74,30 +109,7 @@ export const keepMenuFrame = async (
     "info",
     `the game menu is taken for open: its CHANGE SERVER button is ${whereSeen(seen)}`
   );
-  const run = runContext.getStore();
-  if (run?.keptFrameDir === undefined) {
-    return;
-  }
-  const kept = menuFrames.get(run) ?? new Set<MenuFrame>();
-  if (kept.has(why)) {
-    return;
-  }
-  menuFrames.set(run, kept.add(why));
-  try {
-    const file = nextKeptFrame(run.keptFrameDir(), `game-menu-${why}`);
-    if (file !== null) {
-      const now = await game.look(GAME_MENU, { saveFrameTo: file });
-      log(
-        "info",
-        `Kept Frame ${basename(file)}: on it the button is ${whereSeen(now)}`
-      );
-    }
-  } catch (error) {
-    if (isCancellation(error)) {
-      throw error;
-    }
-    log("warn", `the Frame was not kept: ${errorMessage(error)}`);
-  }
+  await keepFrameOnce(game, `game-menu-${why}`, GAME_MENU, log);
 };
 
 /** Longer than the longest stall measured, about 1 s (#292). */
@@ -140,13 +152,17 @@ const closeGameMenu = async (
 /**
  * Closes the world map, seen open, and sees it closed. It can stay open on
  * Escape (one Run's log and Frame, #810). That a click on MAP closes it then is a
- * guess, from the log of the next Run. Throws when it stays open.
+ * guess, from the log of the next Run. An Escape can find it closed already, or
+ * show only after the click on MAP: then it opens the game menu, late, or the
+ * click opens the world map again. So both are looked for once more.
+ * False when the game menu stays open; throws when the world map does, and keeps
+ * a Frame of it.
  */
 const closeWorldMap = async (
   game: Game,
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
-): Promise<void> => {
+): Promise<boolean> => {
   const goes = async (): Promise<boolean> => {
     const deadline = Date.now() + ESCAPE_SHOWS_MS;
     for (;;) {
@@ -161,9 +177,11 @@ const closeWorldMap = async (
     }
   };
   log("info", "close the world map: it is open");
-  for (let tries = 0; tries < MAX_ESCAPES; tries++) {
+  let isGone = false;
+  for (let tries = 0; !isGone && tries < MAX_ESCAPES; tries++) {
     await closeMenu(game, token);
-    if (await goes()) {
+    isGone = await goes();
+    if (isGone) {
       break;
     }
     const map = await game.clickWhenSeen(MAP_BUTTON, {
@@ -177,23 +195,32 @@ const closeWorldMap = async (
       continue;
     }
     log("info", "the world map is still open after Escape: click MAP");
-    if (await goes()) {
-      // An Escape that shows only now opens the game menu, or closed the world
-      // map before the click, which then opens it again.
-      await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
-      break;
+    isGone = await goes();
+  }
+  if (isGone || !(await isWorldMapOpen(game))) {
+    const menu = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
+    if (menu.length > 0) {
+      log(
+        "info",
+        "close the game menu — an Escape opened it: the world map was closed by then"
+      );
+      if (!(await closeGameMenu(game, token, log))) {
+        return false;
+      }
     }
   }
   if (await isWorldMapOpen(game)) {
+    await keepFrameOnce(game, "world-map-stays", MAP_BUTTON, log);
     throw new WorldMapOpen();
   }
+  return true;
 };
 
 /**
  * Escape closes an open panel; with none open it opens the game menu, closed
  * again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
- * An open world map is seen closed, with no Escape more than that takes; it
+ * An open world map is seen closed instead, with the same wait for the menu; it
  * throws `WorldMapOpen` when it stays. An Escape lost with another panel open is
  * not noticed: read your own screen after.
  * False when the game menu is still open: no trip may start from there (#749).
@@ -203,16 +230,12 @@ export const closePanels = async (
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
 ): Promise<boolean> => {
-  const wasMapOpen = await isWorldMapOpen(game);
-  if (wasMapOpen) {
-    await closeWorldMap(game, token, log);
+  if (await isWorldMapOpen(game)) {
+    return closeWorldMap(game, token, log);
   }
   if ((await game.look(GAME_MENU)).length > 0) {
     log("info", "close the game menu — it was open already");
     return closeGameMenu(game, token, log);
-  }
-  if (wasMapOpen) {
-    return true;
   }
   await closeMenu(game, token);
   const opened = await game.waitFor(GAME_MENU, { timeoutMs: ESCAPE_SHOWS_MS });
