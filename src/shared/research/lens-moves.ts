@@ -21,7 +21,8 @@ export type LensStep = {
   from: number | null;
   to: number | null;
   /** "out": this Lens lies over the next one and goes to the clipboard for its
-   *  move. "back": it returns, also when that move fails. */
+   *  move. "back": it returns, also when that move fails. One that was on the
+   *  clipboard already has no "back": its own move comes later, if it has one. */
   aside?: "out" | "back";
 };
 
@@ -560,9 +561,10 @@ const STATE_LIMIT = 20_000;
 /**
  * The same steps, but none whose press would take another Lens. One that lies
  * over the Lens meant and is on an Observation goes aside, and back after. One
- * that is on none has its own step played first, or, alike, goes in its place.
- * Two that stay in each other's way keep their step: the player sees that no
- * press takes the Lens, and sends none.
+ * that is on none has its own step played first, or, alike, goes in its place;
+ * when its place is still full, or it has none, it goes aside on the clipboard,
+ * once (#801). Two that stay in each other's way keep their step: the player
+ * sees that no press takes the Lens, and sends none.
  */
 const uncovered = (
   lenses: readonly Lens[],
@@ -574,6 +576,8 @@ const uncovered = (
   let ahead = [...steps];
   /** Where the Lenses that are aside go back to. */
   const keptFor: (number | null)[] = [];
+  /** Lenses on no Observation that were put elsewhere on the clipboard. */
+  const putAside = new Set<number>();
   const add = (step: LensStep): void => {
     all.push(step);
     now = played(now, step);
@@ -610,7 +614,8 @@ const uncovered = (
         keptFor.push(observation);
         continue;
       }
-      if (kind === step.kind && step.from === null) {
+      // A move aside is for that Lens alone, not for one like it.
+      if (kind === step.kind && step.from === null && step.to !== null) {
         const under = step.slot;
         ahead = ahead.map((other) =>
           other.slot === over ? { ...other, slot: under } : other
@@ -619,11 +624,16 @@ const uncovered = (
         continue;
       }
       const own = ahead.find(({ slot }) => slot === over);
-      if (own === undefined || !hasRoom(own.to)) {
+      if (own !== undefined && hasRoom(own.to)) {
+        ahead = ahead.filter((other) => other !== own);
+        play(own);
+        continue;
+      }
+      if (putAside.has(over)) {
         break;
       }
-      ahead = ahead.filter((other) => other !== own);
-      play(own);
+      putAside.add(over);
+      play({ ...lens, from: null, to: null, aside: "out" });
     }
     add(step);
     for (const back of aside.reverse()) {

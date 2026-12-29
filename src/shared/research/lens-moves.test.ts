@@ -131,6 +131,88 @@ describe("a Lens that lies under another one", () => {
   });
 });
 
+// A drop on a full Observation pushes a Lens out, and it can lie over another
+// one with its own place still full (#801).
+describe("a loose Lens that lies over another one, with no free place yet", () => {
+  /** The first corner of an Observation, where a Lens alone on it is drawn. */
+  const over = (text: string, observation: number): Lens => ({
+    ...lens(text),
+    x: 640 + 38 * (observation % 8),
+    y: 37 + 40 * Math.floor(observation / 8),
+  });
+  /** Plays the steps; fails when a press would take another Lens. */
+  const playPressed = (from: Lens[], to: string, capacity: number) => {
+    let now = from;
+    const steps = lensSteps(now, lenses(to), capacity);
+    for (const step of steps) {
+      expect(now[step.slot]!.observation).toBe(step.from);
+      const others = othersUnder([now], step.slot, []);
+      expect(sureGrabPoint(now, step.slot, others)).not.toBeNull();
+      now = played(now, step);
+    }
+    expect(write(now)).toBe(write(lenses(to)));
+    return steps;
+  };
+
+  test("goes aside on the clipboard, and to its place once that is free", () => {
+    const now = [over("g-", 0), lens("m0"), lens("k5")];
+    const steps = playPressed(now, "g5 m3 k0", 1);
+    expect(steps.map(({ slot, from, to }) => [slot, from, to])).toEqual([
+      [0, null, null],
+      [1, 0, 3],
+      [2, 5, 0],
+      [0, null, 5],
+    ]);
+  });
+
+  test("goes aside too when the layout has no place for it", () => {
+    const now = [over("g-", 0), lens("m0")];
+    const steps = playPressed(now, "g- m3", 1);
+    expect(steps.map(({ slot, to }) => [slot, to])).toEqual([
+      [0, null],
+      [1, 3],
+    ]);
+  });
+
+  test("leaves every press sure with two of them, each right over another Lens", () => {
+    let last = 7;
+    const below = (most: number): number => {
+      last = (last * 48_271) % 2_147_483_647;
+      return last % most;
+    };
+    let aside = 0;
+    for (let round = 0; round < 300; round++) {
+      const kinds = Array.from({ length: 8 }, () => "gmk"[below(3)]!);
+      const places = (): string[] => {
+        // Nine places for eight Lenses.
+        const free = [17, 18, 19, 25, 26, 27, 33, 34, 35];
+        return kinds.map((kind) => {
+          const [o] = free.splice(below(free.length), 1);
+          return `${kind}${o}`;
+        });
+      };
+      const now = places().map(lens);
+      for (const slot of [below(4), 4 + below(4)]) {
+        const under = over(
+          "g-",
+          now[(slot + 1 + below(3)) % 8]!.observation ?? 17
+        );
+        now[slot] = {
+          ...now[slot]!,
+          observation: null,
+          x: under.x + below(5) - 2,
+          y: under.y + below(5) - 2,
+        };
+      }
+      const steps = playPressed(now, places().join(" "), 1);
+      aside += steps.filter(
+        ({ from, to }) => from === null && to === null
+      ).length;
+    }
+    expect(aside).toBeGreaterThan(0);
+  });
+});
+
 describe("where a Lens can lie after a lost drop", () => {
   const release = observationPoint(3);
 

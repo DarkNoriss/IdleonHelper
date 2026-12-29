@@ -51,6 +51,8 @@ export type LensSimOptions = {
   drags?: DragOutcome[];
   /** The game loses every drag of these Lenses, by slot. */
   stuck?: number[];
+  /** Another one puts the Lenses that the game moves itself elsewhere. */
+  seed?: number;
   /** What becomes of the n-th drag (from 1) that takes the Lens of `slot`, in
    *  place of what `drags` says. */
   outcomeOf?: (slot: number, nth: number) => DragOutcome | undefined;
@@ -186,11 +188,29 @@ export const createLensSim = (options: LensSimOptions) => {
       ? o
       : null;
   };
+  let last = options.seed ?? 1;
+  /** The same numbers for a seed, every time. */
+  const below = (most: number): number => {
+    last = (last * 48_271) % 2_147_483_647;
+    return last % most;
+  };
+  /** Where the game puts a Lens that is pushed out, or dropped on an
+   *  Observation that is not found. */
+  const putByChance = (lens: Lens) =>
+    Object.assign(lens, {
+      observation: null,
+      x: 680 + below(221),
+      y: 100 + below(201),
+    });
   const drop = (slot: number, to: Point) => {
     dropped = slot;
     const o = observationAt(to);
     const lens = state.lenses[slot]!;
-    if (o === null || !options.account.observations[o]?.found) {
+    if (o !== null && !options.account.observations[o]?.found) {
+      putByChance(lens);
+      return;
+    }
+    if (o === null) {
       lens.observation = null;
       lens.x = to.x - 18;
       lens.y = to.y - 50;
@@ -198,7 +218,7 @@ export const createLensSim = (options: LensSimOptions) => {
     }
     const others = placedOn(o).filter((other) => other !== lens);
     if (others.length >= capacity) {
-      others[0]!.observation = null;
+      putByChance(others[below(others.length)]!);
       state.pushedOut++;
     }
     lens.observation = o;

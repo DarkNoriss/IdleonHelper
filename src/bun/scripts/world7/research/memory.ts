@@ -49,6 +49,8 @@ export const createTripMemory = (
   let lastRollAt: number | null = null;
   let open: OpenRoll | null = null;
   let character: number | null = null;
+  /** Since this Run began: what it still sees is of the old account. */
+  let isSignedOut = false;
   const at = (state: ResearchTripState, now: number): ResearchTripState => ({
     ...state,
     rolls: state.rolls !== null && state.rolls.until > now ? state.rolls : null,
@@ -63,11 +65,15 @@ export const createTripMemory = (
       ...change(at(state, now)),
     });
     own = next(own);
-    all = next(all);
-    publish(all);
+    if (!isSignedOut) {
+      all = next(all);
+      publish(all);
+    }
   };
   const forget = (): void => {
-    all = own = NOTHING;
+    open = null;
+    lastRollAt = null;
+    all = NOTHING;
     publish(all);
   };
 
@@ -75,6 +81,7 @@ export const createTripMemory = (
     /** A Run begins: what an earlier one saw is for a newer Save to say. */
     newRun: (): void => {
       own = NOTHING;
+      isSignedOut = false;
     },
     /** Whether a Save built at `builtAt` shows every roll that was sent. */
     isSure: (builtAt: number): boolean =>
@@ -89,11 +96,15 @@ export const createTripMemory = (
     belongsTo: (active: number): void => {
       character = active;
     },
-    /** After a Game restart (#457): rolls and finds may be lost. After a
-     *  sign-out: the next account has its own. */
+    /** After a Game restart (#457): rolls and finds may be lost. */
     forgetGame: (): void => {
-      open = null;
-      lastRollAt = null;
+      own = NOTHING;
+      forget();
+    },
+    /** The next account has its own rolls and finds. A Run that still goes on
+     *  keeps what it saw for itself, and leaves nothing of it here (#803). */
+    signedOut: (): void => {
+      isSignedOut = true;
       forget();
     },
     /** The rolls left: the screen's count until a Save can know better. */
@@ -107,8 +118,10 @@ export const createTripMemory = (
      *  before it is, not even in a later Run. */
     openRoll: (): OpenRoll | null => open,
     rollSent: (roll: OpenRoll): void => {
-      open = roll;
-      lastRollAt = roll.sentAt;
+      if (!isSignedOut) {
+        open = roll;
+        lastRollAt = roll.sentAt;
+      }
     },
     rollAnswered: (): void => {
       open = null;

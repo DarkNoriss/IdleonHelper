@@ -177,6 +177,14 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. The answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
 
+**Which place a press goes by at the sparkles** (#803). What is known, and what is not:
+
+- The app sends a press with its place, and no mouse move before it (the app's own code).
+- On the Research screen the game went by the place that came with the press (seen live, 27 of 27, #415), and the panels there by the move before the last one (seen live, #411); see [Lenses on the Research screen](#lenses-on-the-research-screen).
+- At the sparkles neither was tried. That a press elsewhere takes no roll while the mouse was last on them is a `guess`. So is that two moves away take the mouse off them for the game.
+- That the panel is in view only while the game has the mouse on the sparkles is game code. So a Script sends no click that is no roll while it is in view.
+- To settle it: a watched Observations Run, with the rolls left read before and after the first click that follows a roll.
+
 ## Companions
 
 The `companion` document's `l` lists the owned companions, one string a copy. It stays `unknown` in the key index, so the Sample Save carries no purchases.

@@ -1258,6 +1258,38 @@ describe("a drag the game loses", () => {
     );
   });
 
+  test("whose release lands on a full Observation pushes a Lens out, and the next plan places both", async () => {
+    // As above, but the neighbour, 20, has no free place.
+    const slot = RESEARCH.lenses.findIndex(
+      ({ kind }) => kind === "kaleidoscope"
+    );
+    const layout = RESEARCH.lenses.map(({ kind, observation }, i) => ({
+      kind,
+      observation: i === slot ? 12 : observation,
+    }));
+    const wanted = layout
+      .map(({ kind, observation }) => `${kind![0]}${observation}`)
+      .sort();
+    // Where the game puts the one pushed out is by chance. At 519 it lies over
+    // the Kaleidoscope, with its own place still full (#801).
+    for (const seed of [...Array(40).keys(), 519]) {
+      const run = sim({
+        multiplier: MULTIPLIER * 100,
+        layout,
+        drags: ["stalled"],
+        stall: { ms: 700, drew: "target" },
+        seed: seed + 1,
+      });
+      run.saves.push(60_000, 60_000);
+      const ended = await runLenses(run.deps).then(
+        () => "completed",
+        (error: Error) => error.message
+      );
+      expect([seed, ended, run.where()]).toEqual([seed, "completed", wanted]);
+      expect(run.state.pushedOut).toBe(1);
+    }
+  });
+
   test("in both plans still leaves no Lens off every Observation", async () => {
     const run = sim({
       // Until the plans are given up.

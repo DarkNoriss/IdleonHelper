@@ -29,4 +29,17 @@ test("what the trips saw goes when the player signs out: the next account is ano
   });
   expect(trips.openRoll()).toBeNull();
   expect(trips.sentAt()).toBe(0);
+
+  // A Run that still goes on puts nothing of the old account back (#803).
+  trips.sawRolls(1, 0, 1_000_000);
+  trips.foundOne(26, 0);
+  trips.didNotSee(27, 0, 1_000_000);
+  trips.rollSent({ observation: 28, before: 2, sentAt: 5 });
+  expect(getState("researchTrip")).toEqual({
+    rolls: null,
+    notSeen: [],
+    found: [],
+  });
+  expect(trips.openRoll()).toBeNull();
+  expect(trips.sentAt()).toBe(0);
 });

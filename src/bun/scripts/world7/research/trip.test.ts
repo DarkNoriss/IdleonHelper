@@ -79,7 +79,7 @@ describe("a trip", () => {
     expect(run.logs.join("\n")).toContain("AUTO is off already");
   });
 
-  test("has AUTO off whenever it rolls, and clicks the HP bars before each hover", async () => {
+  test("has AUTO off whenever it rolls, and clicks the HP bars before each hover, with the mouse there already", async () => {
     const autoAtHover: string[] = [];
     const run = sim({
       onCall: (op, { auto }) => op === "hover" && autoAtHover.push(auto),
@@ -87,13 +87,18 @@ describe("a trip", () => {
     await runObservationTrip(run.deps);
     expect(new Set(autoAtHover)).toEqual(new Set(["off"]));
     const input = run.input();
-    const hovers = input.flatMap(({ op }, i) => (op === "hover" ? [i] : []));
-    expect(hovers.length).toBeGreaterThan(0);
-    for (const i of hovers) {
-      expect(input[i - 1]).toMatchObject({
-        op: "click",
-        point: { x: 280, y: 540 },
-      });
+    const harmless = { x: 280, y: 540 };
+    const presses = input.flatMap((call, i) =>
+      call.op === "click" &&
+      call.point.x === harmless.x &&
+      call.point.y === harmless.y
+        ? [i]
+        : []
+    );
+    expect(presses.length).toBeGreaterThan(0);
+    for (const i of presses) {
+      expect(input[i - 1]).toMatchObject({ op: "hover", point: harmless });
+      expect(input[i + 1]!.op).toBe("hover");
     }
   });
 
@@ -230,6 +235,20 @@ describe("a roll no Save has answered yet", () => {
       notSeen: [],
       found: [27],
     });
+  });
+
+  test("that was a find is the earlier Run's work: one that then does nothing fails", async () => {
+    const run = sim({
+      missing: [26, 27],
+      outcomes: ["find"],
+      hidden: [311],
+    });
+    await expect(runObservationTrip(run.deps)).rejects.toThrow("no Save said");
+    run.saves.push(1000);
+    await failing(run, "given up until the daily reset: Coralcave Coral");
+    expect(run.state.rolled).toEqual([27]);
+    // It is a find all the same.
+    expect(run.published.trip!.found).toEqual([27]);
   });
 
   test("holds the next Run after a stop as well", async () => {
@@ -585,8 +604,9 @@ describe("the most clicks that a trip can send", () => {
     expect(run.published.trip!.notSeen).toEqual([]);
   });
 
-  test("leaves the Observation due when a daily reset passes during the trip", async () => {
-    const run = sim({ rolls: 2 });
+  /** The rolls are set anew right after the first one. */
+  const withReset = (options: Partial<SimOptions> = {}) => {
+    const run = sim({ rolls: 2, ...options });
     const { log } = run.deps;
     run.deps.log = (level, msg) => {
       if (msg.startsWith("roll 1 for")) {
@@ -594,6 +614,28 @@ describe("the most clicks that a trip can send", () => {
       }
       log(level, msg);
     };
+    return run;
+  };
+
+  // The click before a hover is not counted, so it must take no roll (#803).
+  test.each([
+    ["takes each move", {}],
+    ["goes by the move before the last one", { movesLate: true }],
+    ["takes no move but a scroll's", { ignoresHover: true }],
+    ["shows a find elsewhere", { missing: [26, 27], rolls: 3 }],
+  ])(
+    "gives as many rolls as counted clicks when a reset passes and the game %s",
+    async (_, options) => {
+      const run = withReset(options);
+      const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
+      await runObservationTrip(run.deps);
+      expect(clicks.size).toBeGreaterThan(3);
+      expect(run.state.rolled).toHaveLength(clicks.size);
+    }
+  );
+
+  test("leaves the Observation due when a daily reset passes during the trip", async () => {
+    const run = withReset();
     await runObservationTrip(run.deps);
     const { rolls } = run.state;
     expect(rolls).toBeGreaterThan(0);
@@ -686,6 +728,39 @@ describe("a later Run", () => {
     await failing(run, "Unblinking Eye");
     expect(run.state.teleportedTo.length).toBeGreaterThan(1);
     expect(run.published.trip!.notSeen).toHaveLength(1);
+  });
+});
+
+describe("a sign-out while a Run goes on", () => {
+  test("leaves nothing of it in the memory, and the Run goes by what it saw", async () => {
+    const run = sim({ missing: [26, 27], outcomes: ["find"], hidden: [311] });
+    run.saves.push(1000);
+    const { trips } = run.deps.memories;
+    const { log } = run.deps;
+    let after = 0;
+    run.deps.log = (level, msg) => {
+      if (msg.startsWith("roll 1 for")) {
+        trips.signedOut();
+        after = run.logs.length;
+      }
+      log(level, msg);
+    };
+    await runObservationTrip(run.deps);
+    // It found one and gave the other up, all after the sign-out.
+    expect(run.logs.slice(after).join("\n")).toContain("found Unblinking Eye");
+    expect(run.logs.join()).toContain("given up until the daily reset");
+    expect(run.state.teleportedTo).toEqual([163, 311]);
+    expect(run.published.trip).toEqual({ rolls: null, notSeen: [], found: [] });
+    expect(trips.openRoll()).toBeNull();
+    expect(trips.sentAt()).toBe(0);
+  });
+
+  test("does not hold for the next Run", async () => {
+    const run = sim({ outcomes: ["lost", "lost", "lost"] });
+    run.deps.memories.trips.signedOut();
+    await failing(run, "Coralcave Coral");
+    expect(run.published.trip!.notSeen).toHaveLength(1);
+    expect(run.deps.memories.trips.sentAt()).toBeGreaterThan(0);
   });
 });
 

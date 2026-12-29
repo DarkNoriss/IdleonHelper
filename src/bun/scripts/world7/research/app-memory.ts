@@ -36,4 +36,4 @@ export const researchAfterRestart = createAfterRestart({
 });
 
 // The player signed out: the next Save may be another account's.
-saveHolder.onCleared(() => memories.trips.forgetGame());
+saveHolder.onCleared(() => memories.trips.signedOut());
