@@ -23,6 +23,9 @@ type Snapshot = {
 
 let tell: (snapshot: Snapshot) => void = () => {};
 let tellCompanions: (snapshot: { exists: () => boolean }) => void = () => {};
+/** What the "save" button of the Raw data page reads, and when that comes. */
+let read = Promise.withResolvers<Snapshot>();
+let readCompanions = Promise.withResolvers<{ exists: () => boolean }>();
 type User = { uid: string; email: string; displayName: string } | null;
 let tellUser: (user: User) => void = () => {};
 mock.module("./client", () => ({ auth: {}, database: {}, firestore: {} }));
@@ -38,7 +41,7 @@ mock.module("firebase/auth", () => ({
 }));
 mock.module("firebase/firestore", () => ({
   doc: () => ({}),
-  getDoc: () => Promise.reject(new Error("not asked for here")),
+  getDoc: () => read.promise,
   onSnapshot: (
     _ref: unknown,
     _options: unknown,
@@ -49,7 +52,7 @@ mock.module("firebase/firestore", () => ({
   },
 }));
 mock.module("firebase/database", () => ({
-  get: () => Promise.reject(new Error("not asked for here")),
+  get: () => readCompanions.promise,
   off: () => {},
   onValue: (_ref: unknown, next: typeof tellCompanions) => {
     tellCompanions = next;
@@ -75,7 +78,8 @@ Object.defineProperty(globalThis, "window", {
     },
   },
 });
-const { subscribeToCloudsave } = await import("./cloudsave-subscription");
+const { refreshCloudsave, subscribeToCloudsave } =
+  await import("./cloudsave-subscription");
 const { followUser, signOutFromGoogle } =
   await import("../providers/auth-provider");
 const { startSavePush } = await import("../lib/save-push");
@@ -85,19 +89,20 @@ const { useRawJsonStore } = await import("../store/raw-json");
 const MINUTE = 60_000;
 const START = 1_000 * MINUTE;
 
+type From = "cache" | "server";
 /** What the server or Firestore's cache has: game data by a number. */
-const comes = (game: number, from: "cache" | "server"): void =>
-  tell({
-    metadata: { fromCache: from === "cache" },
-    exists: () => true,
-    data: () => ({ game }),
-  });
-const comesEmpty = (from: "cache" | "server"): void =>
-  tell({
-    metadata: { fromCache: from === "cache" },
-    exists: () => false,
-    data: () => undefined,
-  });
+const has = (game: number, from: From): Snapshot => ({
+  metadata: { fromCache: from === "cache" },
+  exists: () => true,
+  data: () => ({ game }),
+});
+const hasNone = (from: From): Snapshot => ({
+  metadata: { fromCache: from === "cache" },
+  exists: () => false,
+  data: () => undefined,
+});
+const comes = (game: number, from: From): void => tell(has(game, from));
+const comesEmpty = (from: From): void => tell(hasNone(from));
 
 /** Minutes after the start. */
 const at = (minute: number): void => {
@@ -142,6 +147,8 @@ beforeEach(() => {
   at(0);
   sent = [];
   isDiskFull = false;
+  read = Promise.withResolvers();
+  readCompanions = Promise.withResolvers();
   useConnectionStore.getState().reset();
   useRawJsonStore.getState().clearRawJson();
 });
@@ -201,6 +208,20 @@ describe("all that Bun is told", () => {
       "game 1 of -1, kept",
       "game 2 of 1, kept",
       "game 2 of 1, live",
+    ]);
+  });
+
+  test("app start with a full disk, and an update", () => {
+    startApp(1);
+    isDiskFull = true;
+    expect(() => comes(2, "server")).toThrow("quota");
+    at(1);
+    expect(() => comes(3, "server")).toThrow("quota");
+    expect(sent).toEqual([
+      "game 1 of -1, kept",
+      "game 2 of 0, kept",
+      "game 2 of 0, live",
+      "game 3 of 1, live",
     ]);
   });
 
@@ -270,7 +291,7 @@ describe("all that Bun is told", () => {
       comesEmpty("server");
       at(2);
       comes(2, "server");
-      // As at an app start (#808).
+      // As at an app start, on purpose (#808): how old it is, nobody knows.
       expect(sent).toEqual([
         "game 1 of 0, kept",
         "game 2 of 2, kept",
@@ -335,6 +356,77 @@ describe("all that Bun is told", () => {
   });
 });
 
+describe("all that Bun is told by the save button of the Raw data page", () => {
+  /** Pressed, with the game data read and the companions still on their way. */
+  const press = (snapshot: Snapshot): (() => Promise<void>) => {
+    const done = refreshCloudsave("somebody");
+    read.resolve(snapshot);
+    return () => {
+      readCompanions.resolve({ exists: () => false });
+      return done;
+    };
+  };
+
+  beforeEach(() => {
+    startApp();
+    comes(1, "server");
+    sent = [];
+    at(1);
+  });
+
+  test("with nothing else on its way", async () => {
+    await press(has(2, "server"))();
+    expect(sent).toEqual(["game 2 of 1, live"]);
+  });
+
+  test("overtaken by a newer Save", async () => {
+    const ends = press(has(1, "server"));
+    comes(2, "server");
+    at(2);
+    await ends();
+    expect(sent).toEqual(["game 2 of 1, live"]);
+  });
+
+  test("overtaken by a companion update", async () => {
+    const ends = press(has(2, "server"));
+    tellCompanions({ exists: () => false });
+    at(2);
+    await ends();
+    // Firebase tells of game 2 by itself.
+    expect(sent).toEqual(["game 1 of 1, live"]);
+  });
+
+  test("while offline, with the server's Save", async () => {
+    comes(1, "cache");
+    at(2);
+    await press(has(2, "server"))();
+    expect(sent).toEqual([
+      "game 1 of 0, kept",
+      "game 1 of 1, kept",
+      "game 2 of 2, live",
+    ]);
+  });
+
+  test("with what Firestore's cache has", async () => {
+    await press(has(1, "cache"))();
+    expect(sent).toEqual([]);
+  });
+
+  test("with a missing document, and a companion update after it", async () => {
+    await press(hasNone("server"))();
+    at(2);
+    tellCompanions({ exists: () => false });
+    expect(sent).toEqual(["game 1 of 0, kept"]);
+  });
+
+  test("with a read that fails", async () => {
+    const done = refreshCloudsave("somebody");
+    read.reject(new Error("offline"));
+    await expect(done).rejects.toThrow("offline");
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("all that Bun is told as the player signs out", () => {
   const signIn = (uid: string): void =>
     tellUser({ uid, email: `${uid}@example.com`, displayName: uid });
@@ -359,6 +451,25 @@ describe("all that Bun is told as the player signs out", () => {
     comes(1, "cache");
     await signOutFromGoogle();
     expect(sent).toEqual(["game 1 of 0, kept", "game 1 of 1, kept", "none"]);
+  });
+
+  test("while the save button of the Raw data page still reads", async () => {
+    const done = refreshCloudsave("one");
+    read.resolve(has(1, "server"));
+    await signOutFromGoogle();
+    readCompanions.resolve({ exists: () => false });
+    await done;
+    expect(sent).toEqual(["game 1 of 0, kept", "none"]);
+  });
+
+  test("and in as another while the save button still reads", async () => {
+    const done = refreshCloudsave("one");
+    read.resolve(has(1, "server"));
+    await signOutFromGoogle();
+    signIn("two");
+    readCompanions.resolve({ exists: () => false });
+    await done;
+    expect(sent).toEqual(["game 1 of 0, kept", "none"]);
   });
 
   test("and in as another", async () => {
