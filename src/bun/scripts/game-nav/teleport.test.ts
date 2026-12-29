@@ -13,6 +13,7 @@ import {
 import { titleText } from "../_shared/game-text";
 import { createFrameGame } from "../_shared/testing/frame-game";
 import { readMapTitle, shownWorld } from "./teleport";
+import { isWorldMapOpen } from "./world-map";
 
 describe.skipIf(!hasBackend())("the open world map", () => {
   let backend: TestBackend;
@@ -34,6 +35,7 @@ describe.skipIf(!hasBackend())("the open world map", () => {
       );
       expect(await readMapTitle(game)).toEqual({ kind, name });
       expect(await shownWorld({ game, worlds: 7 })).toBe(world);
+      expect(await isWorldMapOpen(game)).toBe(true);
     }
   );
 
@@ -44,6 +46,7 @@ describe.skipIf(!hasBackend())("the open world map", () => {
     );
     expect(await readMapTitle(game)).toBeNull();
     expect(await shownWorld({ game, worlds: 7 })).toBeNull();
+    expect(await isWorldMapOpen(game)).toBe(false);
   });
 });
 

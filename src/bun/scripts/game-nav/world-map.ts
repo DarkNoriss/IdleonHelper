@@ -6,6 +6,7 @@ import type { Game, Point, Sighting, Target } from "../../game/game";
 import { isCancellation } from "../../game/protocol";
 import { type CancellationToken, delay } from "../../utils/cancellation-token";
 import { runContext, type RunContextStore } from "../../utils/run-context";
+import { titleText } from "../_shared/game-text";
 import { closeMenu } from "../keys";
 import { nextKeptFrame } from "../world7/sushi-station/board-reader";
 
@@ -18,6 +19,15 @@ export const GAME_MENU: Target = { image: "ui/menu/change_server" };
 /** On the world map (#209): the WORLD 7 tab, double-clicked, then TELEPORT. */
 export const WORLD_7_TAB: Point = { x: 38, y: 86 };
 export const TELEPORT_BUTTON: Point = { x: 316, y: 464 };
+
+/** Where the open world map names a map. */
+export const MAP_TITLE = titleText({ x: 95, y: 49, width: 330 });
+
+/** Whether the world map lies over the game. It is told also when a letter of
+ *  the map's name does not read, as under a character's icon (#810). */
+export const isWorldMapOpen = async (
+  game: Pick<Game, "readText">
+): Promise<boolean> => (await game.readText(MAP_TITLE)).text.includes("Map:");
 
 /** What was asked for cannot be done under the game menu. */
 export class GameMenuOpen extends Error {
@@ -115,10 +125,49 @@ const closeGameMenu = async (
 };
 
 /**
+ * Closes the world map, seen open, and sees it closed. It can ignore every
+ * Escape (seen live, #810); a click on MAP closed it then. Throws when it stays:
+ * a walk or a click under it does not reach the game.
+ */
+const closeWorldMap = async (
+  game: Game,
+  token: CancellationToken,
+  log: (level: "info" | "warn", msg: string) => void
+): Promise<void> => {
+  const goes = async (): Promise<boolean> => {
+    const deadline = Date.now() + ESCAPE_SHOWS_MS;
+    for (;;) {
+      const isLast = Date.now() >= deadline;
+      if (!(await isWorldMapOpen(game))) {
+        return true;
+      }
+      if (isLast) {
+        return false;
+      }
+      await delay(MENU_POLL_MS, token);
+    }
+  };
+  log("info", "close the world map: it is open");
+  for (let tries = 0; tries < MAX_ESCAPES; tries++) {
+    await closeMenu(game, token);
+    if (await goes()) {
+      return;
+    }
+    log("info", "the world map is still open after Escape: click MAP");
+    await game.clickWhenSeen(MAP_BUTTON);
+    if (await goes()) {
+      return;
+    }
+  }
+  throw new Error("the world map is still open: close it in the game");
+};
+
+/**
  * Escape closes an open panel; with none open it opens the game menu, closed
  * again here. A slow game shows the menu late (#526), so this waits for it,
  * the full time when a panel was open. A menu already open is only closed.
- * An Escape lost with a panel open is not noticed: read your own screen after.
+ * The world map is seen closed first. An Escape lost with another panel open is
+ * not noticed: read your own screen after.
  * False when the game menu is still open: no trip may start from there (#749).
  */
 export const closePanels = async (
@@ -126,6 +175,9 @@ export const closePanels = async (
   token: CancellationToken,
   log: (level: "info" | "warn", msg: string) => void
 ): Promise<boolean> => {
+  if (await isWorldMapOpen(game)) {
+    await closeWorldMap(game, token, log);
+  }
   if ((await game.look(GAME_MENU)).length > 0) {
     log("info", "close the game menu — it was open already");
     return closeGameMenu(game, token, log);
