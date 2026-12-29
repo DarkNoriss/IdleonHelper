@@ -37,6 +37,15 @@ The owner asked for one helper for every **Script**:
 - Research's trip rules import the shared rule; nothing of Research's behaviour was meant to change but those two reads.
 - The Sushi Station, Minehead and Research still go to the town by `goAway`. Moving them onto `createTravel` is not done here.
 
+## Seen live
+
+On 2026-12-29, with the debug **Script** `general.debug.travel` (modes `where`, `isOn` and `goTo`) on one character with all seven worlds, AUTO off:
+
+- `whereAmI` named the World 7 town in 5 s, on the character whose picture covers a letter of the title (#797), and again after another world's tab had been clicked and the world map closed ("Selected Map: Outer World Town" on opening).
+- `isOn` said "here" for the town and "elsewhere" for three other maps, also under that title.
+- `goTo` answered "arrived" 14 times, each seen on the world map afterwards: maps of all seven worlds, among them the six that something else than a portal opens (41, 42, 73, 120, 166, 216) and map 8. A trip took 9 to 14 s. The Save went on naming the map before for minutes; the world map never did.
+- "here" for the map it stood on, with no TELEPORT; "closed" for a map without a point at once, and for each of the 13 maps with a point that the Save's rule has closed for this character, after 16 to 20 s each. The rule and the game agreed on every map tried.
+
 ## Not verified
 
-Built without the game. The world map's behaviour on opening and its title are from the game's code and the Frames of #408; maps 41, 42, 120 and 216 and every map outside Worlds 4, 6 and 7 were never clicked live. Whether the read gives exactly one "?" for a letter that a character's picture covers is from one Frame (#797).
+A character with fewer than seven worlds, one in a form or with the bane, and a TELEPORT with none left were not tried in the game: those are from the game's code and the tests. "unknown" was not seen live: the character was always where the Save or the last TELEPORT had it.

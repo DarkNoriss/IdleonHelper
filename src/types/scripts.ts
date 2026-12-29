@@ -322,6 +322,9 @@ export type WeeklyBattleData = {
   info: WeeklyBattleInfo;
 };
 
+/** What the travel debug Script asks the travel helper. */
+export type TravelDebugMode = "where" | "isOn" | "goTo";
+
 export type ScriptMap = {
   "world6.farming.beanTradingGetTickets": { args: []; result: undefined };
   "world6.farming.beanTradingTradeCrops": { args: []; result: undefined };
@@ -366,6 +369,10 @@ export type ScriptMap = {
     result: undefined;
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
+  "general.debug.travel": {
+    args: [TravelDebugMode, number?];
+    result: undefined;
+  };
   "classSpecific.compass.run": {
     args: [UpgraderStep[]];
     result: undefined;
