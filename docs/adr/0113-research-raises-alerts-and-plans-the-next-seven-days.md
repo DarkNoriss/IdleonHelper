@@ -12,7 +12,7 @@ The owner decided it (#781):
 
 ## Alerts
 
-A **Dashboard alert** is plain data: its id, its words, and the **Runs** that clear it, each as a Script id with its args, in the order to play them, once each. Whoever starts Scripts from alerts later needs to know nothing of Research. The main process works them out in the Research planning worker at every new **Save**, and again when a Script learned something the **Save** does not show. Until then the dashboard says "checking".
+A **Dashboard alert** is plain data: its id, its words, and the **Runs** that clear it, each as a Script id with its args, in the order to play them, once each. Whoever starts Scripts from alerts later needs to know nothing of Research. The main process works them out in the Research planning worker at every new **Save**, and again when a Script learned something the **Save** does not show. Until then the dashboard says "checking". Every look reads the whole **Save** again, but it plans anew only when something the planners read has changed (see [One plan for one input](#one-plan-for-one-input-660)).
 
 1. **Research Points to spend**: a point is free, and a **Grid square** can take it.
 2. **Lenses or Grid shapes need a move**: another layout earns at least 2 % more over the next 7 days. It names the part that moves, or both, and the present gain. Its Runs are the way to that layout, and one job can be in them twice (see below). **Raised at 2 %, it stands until the gain is below 1 %**, so its text can say 1.8 %. A **Loose Lens** raises it whatever it gains (ADR 0114).
@@ -32,6 +32,8 @@ A world map that does not read says nothing of any map, on the way or on arrival
 
 **A Lens outside the Lens panel** is one no Script can take (ADR 0112): only the player can move it. The plan holds it where it is, for the alert, the page and the job alike, so no gain counts on it. The dashboard says it as a **note**, with the kind and the place. A note is not an alert and names no Run, so nothing that plays alerts can go round on it.
 
+**A Save kept from before does not tell the day (#733).** Until the server has sent its **Save**, the app has only the one it kept: from the last app start, or Firestore's own copy. It can be from before the daily reset, whatever time the app gives it. So how many **Observation** rolls are left is then not known, for the alerts and the page alike, also when that **Save** says 0. No alert is raised for them, the page says why, and the dashboard says that its **Save** is a kept one and never "nothing needs you now". Only what a trip read on the panel up to 5 minutes before counts still. The same holds while the connection to the server is gone. The other alerts stand: points and the layout are not of a day. A **Save** can come first and be known as the server's a moment later, so the alerts look again then. The game's own countdown to the reset is not used for this: a **Save** of the server from before the reset still says the rolls of its own day.
+
 ## The best layout
 
 The best layout is the one that earns the most Research EXP in the 7 days from this **Save** when it is **placed once and left alone**, with the **Insight** that grows on the way. The alert and both Scripts take it from one function, with one input, so what a Script places is what the alert measures against. Left alone, and not planned again every day, because nobody moves the **Lenses** in between now.
@@ -41,6 +43,15 @@ It is searched by playing forward: from the present layout and from two planned 
 **The order of the jobs.** Each job places what is best for the other part as it lies, so the **Lenses** once and then the **Grid shapes** once do not always reach the best layout: other **Grid shapes** can want other **Lenses**. The plan therefore walks the jobs in turn, once with the **Lenses** first and once with the **Grid shapes** first, at most four Runs each. It takes the shortest way to the most Research EXP, within 0.1 % of what the present layout earns. The alert's Runs are that way, and its gain is that of the layout at its end. Played once in order, they place it whole.
 
 **One input.** The alert, the page and the jobs plan with the same **Research multiplier**: the parts the app can compute, and nothing for the rest. No rate from the screen and no measured **Additive part** steers a plan, because a Run would then plan by what an earlier one did. A Run still reads both, to check each move by. What it costs is the said gain, not the layout. Modelled on three accounts, the layout and the list of buys were the same as with the true numbers, and the said gain was too high: 6.8 % against 5.8 % on the known account, 36.4 % against 35.5 % with 11 **Observations** found, and 46.2 % against 43.0 % earlier on. So an alert can come somewhat too soon, and the page calls each of these gains an estimate. On another account a layout or a list could differ; none did here.
+
+### One plan for one input (#660)
+
+The view builds a **Save** again with a new time whenever the connection or a companion says something, with the same game data. The planning worker of the alerts and the **Research page** therefore each keep the last plan with its key: all that the planners are given (the account, the places of the **Grid shapes**, the **Research Points** that only the screen shows) as one text. The same key means the same plan, so none is made, and one on its way goes on. Making the key takes about 0.02 ms, and a look with the kept plan about 3 ms instead of 1.4 s (Sample Save, one run).
+
+- The key is exact. A **Save** in which the character earned EXP or **Insight** has another one and is planned anew, so while the game is played most Saves still are.
+- What the planners do not read never hides behind the key: the rolls, the ways, the character and the age of the **Save** are read anew by every look.
+- After a Research **Run** the alerts are still judged anew: the look is made again, and takes the kept plan only when the input is the same.
+- A plan that failed is not kept: the next **Save** is another try.
 
 A prototype on the known account (branch `prototype/research-seven-days`; modelled, not played):
 

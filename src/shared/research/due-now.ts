@@ -58,9 +58,13 @@ export type SeenNow = {
   notSeen: readonly number[];
   /** Found since the Save was written. */
   found: readonly number[];
+  /** The Save is one kept from before, so it says nothing of today. */
+  isKept?: boolean;
 };
 
-/** `now` is null when the Save's age is not known. Which maps a trip can go to
+/** `now` is null when the Save's age is not known. `isKept`: the Save is not
+ *  the server's but one the app kept, which can be from before the daily reset;
+ *  its rolls are then not known. Which maps a trip can go to
  *  is the character's own, so what one did not see says nothing of another; the
  *  rolls and the finds are the account's. */
 export const seenNow = (
@@ -70,7 +74,8 @@ export const seenNow = (
     receivedAt,
   }: Pick<SavedResearch, "saved" | "rollsLeft" | "receivedAt">,
   trip: ResearchTripState | null,
-  now: number | null
+  now: number | null,
+  isKept = false
 ): SeenNow => {
   const isToday = ({ until }: { until: number }) => now === null || now < until;
   const { rolls = null, notSeen = [], found = [] } = trip ?? {};
@@ -78,13 +83,14 @@ export const seenNow = (
     character !== null && saved !== null && character !== saved.character;
   return {
     rollsLeft: newestCount(rolls !== null && isToday(rolls) ? rolls : null, {
-      left: rollsLeft,
+      left: isKept ? null : rollsLeft,
       at: receivedAt,
     }),
     notSeen: notSeen
       .filter((one) => !isOfAnother(one) && isToday(one))
       .map(({ observation }) => observation),
     found,
+    isKept,
   };
 };
 
@@ -108,6 +114,10 @@ export const planAskOf = (
         shapes: shapePlaces,
         hiddenPoints: hiddenPointsOf(hidden, saved),
       };
+
+/** All that a plan goes by, as one text: two asks with the same key have the
+ *  same plan (#660). Well under 1 ms, so any thread may ask. */
+export const planKeyOf = (ask: PlanJobInput): string => JSON.stringify(ask);
 
 /** The account with what the last trips found and the Save lacks. */
 const withFound = (
@@ -134,7 +144,7 @@ export const researchDueNow = (
     reach,
   }: Pick<SavedResearch, "saved" | "shapePlaces" | "reach">,
   plan: DuePlan,
-  { rollsLeft, notSeen, found }: SeenNow,
+  { rollsLeft, notSeen, found, isKept }: SeenNow,
   hidden: ResearchHiddenPoints | null
 ): Verdicts =>
   decideDue({
@@ -144,6 +154,7 @@ export const researchDueNow = (
       rollsLeft,
       reach,
       notSeen,
+      isKept,
       hiddenPoints: hiddenPointsOf(hidden, saved),
     },
     plan,

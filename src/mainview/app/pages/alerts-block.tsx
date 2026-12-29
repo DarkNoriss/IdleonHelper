@@ -42,16 +42,20 @@ export const AlertsBlockView = ({
       </Block>
     );
   }
-  const { alerts, notes, receivedAt, isUpdating } = state;
+  const { alerts, notes, receivedAt, isKeptSave, isUpdating } = state;
   return (
     <Block title="alerts">
       <div className="mb-1 font-mono text-[10px] text-text-muted">
         {`by the Save of ${fmtAge(Math.max(0, now - receivedAt))}`}
+        {isKeptSave &&
+          ", kept from before: how many Observation rolls are left today is not known until a new one comes"}
         {isUpdating && <span data-alerts-updating="">, updating…</span>}
       </div>
       {alerts.length === 0 ? (
         <div className="font-mono text-[10.5px] text-text-dim">
-          nothing needs you now
+          {isKeptSave
+            ? "nothing that this Save can tell"
+            : "nothing needs you now"}
         </div>
       ) : (
         <ul>

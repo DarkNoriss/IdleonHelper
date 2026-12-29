@@ -14,7 +14,7 @@ import {
 import { onMessage, rpc } from "@/lib/rpc";
 import { createSavePush } from "@/lib/save-push";
 import { errorMessage } from "@/shared/error-message";
-import { useConnectionStore } from "@/store/connection";
+import { isSaveKept, useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 
 type AuthProviderProps = { children: React.ReactNode };
@@ -52,13 +52,14 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     };
   }, []);
 
-  // Push each new Save to the main process's Save holder (ADR 0007). The
-  // persisted copy counts as cached until a live snapshot lands.
+  // Push each new Save to the main process's Save holder (ADR 0007).
   useEffect(() => {
     const push = createSavePush((save) => rpc.send.saveChanged(save));
     const update = () => {
-      const { isStale, lastUpdated } = useConnectionStore.getState();
-      push(useRawJsonStore.getState().rawJson, isStale || lastUpdated === null);
+      push(
+        useRawJsonStore.getState().rawJson,
+        isSaveKept(useConnectionStore.getState())
+      );
     };
     update();
     const unsubscribeSave = useRawJsonStore.subscribe(update);

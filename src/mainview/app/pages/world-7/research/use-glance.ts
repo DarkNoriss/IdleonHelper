@@ -16,6 +16,8 @@ export type GlanceState =
       readonly glance: ResearchGlance;
       /** A newer Save is being read; the glance is of the one before. */
       readonly newer: boolean;
+      /** The Save of the glance is one kept from before, not the server's. */
+      readonly isKept: boolean;
       readonly rate: RateWatch;
     };
 
@@ -23,12 +25,13 @@ type Read = {
   readonly rawJson: string;
   readonly result: ResearchGlance | null | "failed";
   readonly rate: RateWatch;
+  readonly isKept: boolean;
 };
 
 /** The last Save read, so coming back to the page shows it at once. */
 let last: Read | null = null;
 
-export const useGlance = (rawJson: string): GlanceState => {
+export const useGlance = (rawJson: string, isKept: boolean): GlanceState => {
   const [read, setRead] = useState<Read | null>(last);
 
   useEffect(() => {
@@ -45,7 +48,12 @@ export const useGlance = (rawJson: string): GlanceState => {
       if (live) {
         const seen = last?.rate ?? NO_RATE;
         const saved = typeof result === "object" ? result?.saved : null;
-        last = { rawJson, result, rate: saved ? watchRate(seen, saved) : seen };
+        last = {
+          rawJson,
+          isKept,
+          result,
+          rate: saved ? watchRate(seen, saved) : seen,
+        };
         setRead(last);
       }
     };
@@ -58,7 +66,7 @@ export const useGlance = (rawJson: string): GlanceState => {
     return () => {
       live = false;
     };
-  }, [rawJson]);
+  }, [rawJson, isKept]);
 
   if (rawJson === "") {
     return { kind: "no-save" };
@@ -72,5 +80,12 @@ export const useGlance = (rawJson: string): GlanceState => {
       ? { kind: "reading" }
       : { kind: read.result === null ? "no-research" : "failed" };
   }
-  return { kind: "ready", glance: read.result, newer, rate: read.rate };
+  return {
+    kind: "ready",
+    glance: read.result,
+    newer,
+    // The view's own word is of the newest Save. It can come after the Save.
+    isKept: newer ? read.isKept : isKept,
+    rate: read.rate,
+  };
 };

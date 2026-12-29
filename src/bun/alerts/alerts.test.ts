@@ -203,6 +203,59 @@ describe("a look", () => {
   });
 });
 
+describe("a Save kept from before", () => {
+  const ROLLS: ResearchLook = {
+    ...NOTHING,
+    observations: { rolls: 8, reachable: [26] },
+  };
+  /** The same text twice: the view says only afterwards that it is live. */
+  const text = JSON.stringify({ data: { n: 0 }, lastUpdated: START });
+  const setUpKept = () => {
+    const t = setUp();
+    t.alerts.start();
+    t.saves.put(text, { fromCache: true });
+    return { ...t, turnLive: () => t.saves.put(text, { fromCache: false }) };
+  };
+
+  test("is asked and shown as such, until the server's comes", async () => {
+    const t = setUpKept();
+    expect(t.asked[0]!.request.isKept).toBe(true);
+    await t.asked[0]!.reply(NOTHING);
+    expect(t.now()).toMatchObject({ kind: "ready", isKeptSave: true });
+    await t.looked(ROLLS);
+    expect(t.asked.at(-1)!.request.isKept).toBe(false);
+    expect(t.now()).toMatchObject({ isKeptSave: false });
+    expect(t.ids()).toEqual(["research.observations"]);
+  });
+
+  test("that turns out to be the server's is looked at again", async () => {
+    const t = setUpKept();
+    await t.asked[0]!.reply(NOTHING);
+    t.turnLive();
+    expect(t.asked).toHaveLength(2);
+    expect(t.asked[1]!.request.isKept).toBe(false);
+    await t.asked[1]!.reply(ROLLS);
+    expect(t.now()).toMatchObject({ isKeptSave: false, isUpdating: false });
+    expect(t.ids()).toEqual(["research.observations"]);
+  });
+
+  test("also when that is told while the look is under way", async () => {
+    const t = setUpKept();
+    t.turnLive();
+    await t.asked[0]!.reply(NOTHING);
+    expect(t.asked).toHaveLength(2);
+    expect(t.asked[1]!.request.isKept).toBe(false);
+  });
+
+  test("the server's own is looked at once", async () => {
+    const t = setUp();
+    t.alerts.start();
+    t.save();
+    await t.asked[0]!.reply(ROLLS);
+    expect(t.asked).toHaveLength(1);
+  });
+});
+
 describe("after a Run sent input", () => {
   test("its alert waits for a Save written after that, and the others stay", async () => {
     const t = setUp();

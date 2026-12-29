@@ -44,7 +44,8 @@ const saveText = (change: (key: Research) => void = () => {}, level = 68) => {
 const rows = (
   rawJson = saveText(),
   plan: LensPlanState = PLANNING,
-  seen: ResearchTripState | null = null
+  seen: ResearchTripState | null = null,
+  isKept = false
 ) => {
   const html = renderToStaticMarkup(
     createElement(ResearchView, {
@@ -52,6 +53,7 @@ const rows = (
         kind: "ready",
         glance: readGlance(rawJson)!,
         newer: false,
+        isKept,
         rate: NO_RATE,
       },
       plan,
@@ -140,6 +142,48 @@ describe("each row says whether its job is due, and why", () => {
     });
     expect(rows(lost).observations).toStartWith(
       "not known: 8 Observation rolls left"
+    );
+  });
+
+  // As the Dashboard alert has it: it goes by all that the trip gave up.
+  it("a trip that could not get anywhere today, though the Save lacks the way", () => {
+    const { data } = JSON.parse(saveText());
+    const lost = JSON.stringify({
+      ...sampleSave,
+      data: { ...data, KLA_2: undefined },
+    });
+    const until = Date.now() + 60_000;
+    const notSeen = [26, 27, 28].map((observation) => ({
+      character: 2,
+      observation,
+      until,
+    }));
+    const seen = { rolls: null, found: [], notSeen };
+    expect(rows(lost, PLANNING, seen).observations).toContain(
+      "not due: a trip today could not get to"
+    );
+  });
+
+  it("no rolls by a Save kept from before, whatever it says of them", () => {
+    const kept = (rolls: number, seen: ResearchTripState | null = null) =>
+      rows(
+        saveText((key) => (key[7]![2] = rolls)),
+        planned(12, 0),
+        seen,
+        true
+      );
+    for (const rolls of [0, 8]) {
+      expect(kept(rolls)).toMatchObject({
+        observations:
+          "not known: the Save is one kept from before, so how many Observation rolls are left today is not known until a new one comes",
+        lenses: "due: the plan has a move worth making",
+      });
+    }
+    // What a trip of today read in the game is known.
+    const now = Date.now();
+    const read = { left: 0, seenAt: now, until: now + 60_000 };
+    expect(kept(8, { rolls: read, notSeen: [], found: [] }).observations).toBe(
+      "not due: no Observation roll is left before the daily reset"
     );
   });
 

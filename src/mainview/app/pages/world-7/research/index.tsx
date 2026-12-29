@@ -1,6 +1,7 @@
 import { PageHead } from "@/components/terminal";
 import { RunBtn } from "@/components/terminal/run-btn";
 import { useMainState } from "@/hooks/use-main-state";
+import { isSaveKept, useConnectionStore } from "@/store/connection";
 import { useRawJsonStore } from "@/store/raw-json";
 import { BUY_LABEL } from "./buy-action";
 import { LENSES_LABEL } from "./lenses-action";
@@ -10,6 +11,7 @@ import { TRIP_LABEL } from "./trip-action";
 
 const Research = () => {
   const rawJson = useRawJsonStore((s) => s.rawJson);
+  const isKept = useConnectionStore(isSaveKept);
   const seen = useMainState("researchTrip");
   const read = useMainState("researchRate");
   const hidden = useMainState("researchHiddenPoints");
@@ -28,6 +30,7 @@ const Research = () => {
           />
         }
         hidden={hidden}
+        isKept={isKept}
         lensesButton={
           <RunBtn
             argsMatch={([mode]) => mode === "lenses"}

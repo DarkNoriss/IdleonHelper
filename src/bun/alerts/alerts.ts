@@ -24,7 +24,10 @@ import {
 import { createCancellationToken } from "../utils/cancellation-token";
 
 export type AlertsDeps = {
-  saves: Pick<SaveHolder, "latest" | "text" | "onSave" | "onCleared">;
+  saves: Pick<
+    SaveHolder,
+    "latest" | "text" | "onSave" | "onLive" | "onCleared"
+  >;
   /** Starts a worker of the alerts' own; asked again after one failed. */
   openThread: () => PlanningThread<ResearchLookRequest, ResearchLook>;
   /** What the Scripts saw, as it is now. */
@@ -42,8 +45,14 @@ export const createAlerts = (deps: AlertsDeps) => {
   const { saves, publish, log, now = Date.now } = deps;
   const ageOf = createSaveAge();
   /** The last answer, with the Save it is by. */
-  let had: { look: ResearchLook; receivedAt: number; builtAt: number } | null =
-    null;
+  let had: {
+    look: ResearchLook;
+    receivedAt: number;
+    builtAt: number;
+    isKept: boolean;
+  } | null = null;
+  /** The Save last asked about, as it was then. */
+  let asked: { text: string; isKept: boolean } | null = null;
   let isFailed = false;
   /** The character the layout alert was raised for; it is up until its gain is
    *  small. Not kept over an app start. */
@@ -73,7 +82,7 @@ export const createAlerts = (deps: AlertsDeps) => {
       tell({ kind: isFailed ? "failed" : "checking" });
       return;
     }
-    const { look, receivedAt, builtAt } = had;
+    const { look, receivedAt, builtAt, isKept } = had;
     const sent = deps.sentAt();
     const isShown = (of: keyof SentAt): boolean =>
       sent[of] === 0 || builtAt > sent[of] + SAVE_TRAVEL_MS;
@@ -86,6 +95,7 @@ export const createAlerts = (deps: AlertsDeps) => {
     tell({
       kind: "ready",
       receivedAt,
+      isKeptSave: isKept,
       isUpdating: isAsking || isDirty,
       alerts: researchAlerts(look, {
         isShown,
@@ -105,16 +115,25 @@ export const createAlerts = (deps: AlertsDeps) => {
     const token = account;
     const builtAt = ageOf(save);
     const receivedAt = receivedAtOf(save, builtAt);
+    const isKept = save.fromCache;
+    asked = { text, isKept };
     try {
       thread ??= deps.openThread();
       const answer = await thread.answer(
-        { job: "look", text, receivedAt, now: now(), seen: deps.seen() },
+        {
+          job: "look",
+          text,
+          receivedAt,
+          isKept,
+          now: now(),
+          seen: deps.seen(),
+        },
         token
       );
       if (token.isCancelled()) {
         return;
       }
-      had = { look: answer, receivedAt, builtAt };
+      had = { look: answer, receivedAt, builtAt, isKept };
       isFailed = false;
     } catch (error) {
       if (token.isCancelled()) {
@@ -161,6 +180,7 @@ export const createAlerts = (deps: AlertsDeps) => {
     account.cancel();
     account = createCancellationToken();
     had = null;
+    asked = null;
     isFailed = false;
     layoutStandsFor = null;
     isDirty = false;
@@ -170,6 +190,12 @@ export const createAlerts = (deps: AlertsDeps) => {
     start: (): void => {
       isOn = true;
       saves.onSave(ask);
+      // One that came as kept from before turned out to be the server's.
+      saves.onLive(() => {
+        if (asked?.isKept && asked.text === saves.text()) {
+          ask();
+        }
+      });
       saves.onCleared(() => {
         forget();
         show();

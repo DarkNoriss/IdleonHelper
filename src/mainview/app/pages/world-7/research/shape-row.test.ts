@@ -38,7 +38,13 @@ const render = (
   renderToStaticMarkup(
     createElement(ResearchView, {
       buyButton: null,
-      state: { kind: "ready", glance, newer: false, rate: NO_RATE },
+      state: {
+        kind: "ready",
+        glance,
+        newer: false,
+        isKept: false,
+        rate: NO_RATE,
+      },
       plan,
       opened: "shapes",
       viewed,

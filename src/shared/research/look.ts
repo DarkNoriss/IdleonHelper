@@ -13,6 +13,7 @@ import { planBuys, pointsToSpend } from "./buy-plan";
 import { wasLensPlaced } from "./due";
 import {
   planAskOf,
+  planKeyOf,
   researchDueNow,
   type SavedResearch,
   savedResearch,
@@ -20,9 +21,10 @@ import {
 } from "./due-now";
 import { isOutOfReach, middleOf } from "./lens-moves";
 import { PLAN_MULTIPLIER } from "./lens-plan";
+import type { PlanJobInput } from "./plan";
 import { owned } from "./rules";
 import { canGetToDesk } from "./trip";
-import { type LayoutPart, planWeek } from "./week-plan";
+import { type LayoutPart, planWeek, type WeekPlan } from "./week-plan";
 
 /** What the Scripts saw in the game and a Save does not say. */
 export type ResearchSeen = {
@@ -53,8 +55,44 @@ export type ResearchLookRequest = {
   text: string;
   /** When the app got it, by our clock. */
   receivedAt: number;
+  /** One the app kept from before, not the server's: what it says of the day
+   *  may be of an earlier one. Left out: it is the server's. */
+  isKept?: boolean;
   now: number;
   seen: ResearchSeen;
+};
+
+/** What a look takes from the planners: seconds of work. */
+type LookPlans = {
+  week: () => WeekPlan;
+  /** Whether a Grid square takes a Research Point. */
+  canBuy: () => boolean;
+};
+
+const plansOf = (ask: PlanJobInput): LookPlans => ({
+  week: () => planWeek({ ...ask, multiplier: PLAN_MULTIPLIER }),
+  canBuy: () =>
+    planBuys({ ...ask, multiplier: PLAN_MULTIPLIER, points: 1 }).buys.length >
+    0,
+});
+
+/** Works out once; one that throws is tried again. */
+const once = <T>(work: () => T): (() => T) => {
+  let made: { value: T } | null = null;
+  return () => (made ??= { value: work() }).value;
+};
+
+/** Plans each input once, for as long as the next one is the same (#660). */
+const keptPlans = (): typeof plansOf => {
+  let last: { key: string; plans: LookPlans } | null = null;
+  return (ask) => {
+    const key = planKeyOf(ask);
+    if (last?.key !== key) {
+      const { week, canBuy } = plansOf(ask);
+      last = { key, plans: { week: once(week), canBuy: once(canBuy) } };
+    }
+    return last.plans;
+  };
 };
 
 const NOTHING: ResearchLook = {
@@ -71,17 +109,20 @@ export const lookAt = (
   save: SavedResearch,
   whereabouts: Whereabouts | null,
   { hidden, trip }: ResearchSeen,
-  now: number
+  now: number,
+  isKept = false,
+  plansFor = plansOf
 ): ResearchLook => {
   const ask = planAskOf(save, hidden);
   if (save.saved === null || ask === null) {
     return NOTHING;
   }
   const { account, character } = save.saved;
+  const plans = plansFor(ask);
   const due = researchDueNow(
     save,
     "failed",
-    seenNow(save, trip, now),
+    seenNow(save, trip, now, isKept),
     hidden
   ).observations;
   // The other three jobs work in the World 7 town.
@@ -92,18 +133,13 @@ export const lookAt = (
     if (!count || !isTownOpen || !wasLensPlaced(account)) {
       return null;
     }
-    const { buys } = planBuys({
-      ...ask,
-      multiplier: PLAN_MULTIPLIER,
-      points: 1,
-    });
-    return buys.length === 0
-      ? null
-      : {
+    return plans.canBuy()
+      ? {
           count,
           isLeast:
             ask.hiddenPoints === null && owned(account).missing.length > 0,
-        };
+        }
+      : null;
   };
   const layoutNow = (): Pick<ResearchLook, "layout" | "loose"> => {
     if (!isTownOpen) {
@@ -112,7 +148,7 @@ export const lookAt = (
     const {
       whole: { order, in7Days },
       lenses: planned,
-    } = planWeek({ ...ask, multiplier: PLAN_MULTIPLIER });
+    } = plans.week();
     // As many of a kind as have a free place, by the plan of the `lenses` job.
     const still = planned.lenses
       .filter(({ observation }) => observation === null)
@@ -149,12 +185,10 @@ export const lookAt = (
   };
 };
 
-export const researchLook = ({
-  text,
-  receivedAt,
-  now,
-  seen,
-}: ResearchLookRequest): ResearchLook => {
+export const researchLook = (
+  { text, receivedAt, isKept, now, seen }: ResearchLookRequest,
+  plansFor = plansOf
+): ResearchLook => {
   const save = JSON.parse(text) as RawJson;
   const research = parseResearch(save);
   if (research === null) {
@@ -165,6 +199,16 @@ export const researchLook = ({
     savedResearch(research, whereabouts, receivedAt),
     whereabouts,
     seen,
-    now
+    now,
+    isKept,
+    plansFor
   );
+};
+
+/** The look of one worker at Save after Save. */
+export const createResearchLook = (): ((
+  request: ResearchLookRequest
+) => ResearchLook) => {
+  const plansFor = keptPlans();
+  return (request) => researchLook(request, plansFor);
 };

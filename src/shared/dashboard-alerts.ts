@@ -38,6 +38,9 @@ export type DashboardAlertsState =
       readonly kind: "ready";
       /** When the app got the Save they are by, by our clock. */
       readonly receivedAt: number;
+      /** It is one the app kept from before: it does not tell what holds for the
+       *  day only, such as the Observation rolls left. */
+      readonly isKeptSave: boolean;
       /** A newer Save, or what a Run learned, is being looked at. */
       readonly isUpdating: boolean;
       readonly alerts: readonly DashboardAlert[];

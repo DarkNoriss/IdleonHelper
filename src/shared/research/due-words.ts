@@ -42,6 +42,8 @@ const PLAIN: Record<Plain, string> = {
   levelUnknown:
     "the Save does not say which character is active, or the Research level",
   rollsUnknown: "the Save does not say how many Observation rolls are left",
+  keptSave:
+    "the Save is one kept from before, so how many Observation rolls are left today is not known until a new one comes",
   planning: "it waits for the plan",
   noPlan: "there is no plan",
 };

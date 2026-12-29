@@ -38,11 +38,13 @@ const Rate = ({
 const Status = ({
   glance,
   newer,
+  isKept,
   rate,
   screen,
 }: {
   glance: ResearchGlance;
   newer: boolean;
+  isKept: boolean;
   rate: RateWatch;
   screen: ScreenRate | null;
 }) => {
@@ -66,6 +68,7 @@ const Status = ({
         {age === null
           ? "as of the Save, age unknown"
           : `as of the Save, written ${fmtAge(Math.max(0, age))} by the game's clock`}
+        {isKept && ", and kept from before: a new one is on its way"}
         {newer && " · reading a newer one…"}
       </div>
     </Block>
@@ -100,16 +103,22 @@ export const ResearchView = ({
   if (state.kind !== "ready") {
     return <Alert>{MESSAGES[state.kind]}</Alert>;
   }
-  const { glance, newer, rate } = state;
+  const { glance, newer, isKept, rate } = state;
   return (
     <div className="flex flex-col gap-3">
-      <Status glance={glance} newer={newer} rate={rate} screen={screen} />
+      <Status
+        glance={glance}
+        isKept={isKept}
+        newer={newer}
+        rate={rate}
+        screen={screen}
+      />
       <Notes glance={glance} />
       <Jobs
         glance={glance}
         onOpen={setOpen}
         open={open}
-        planned={{ lenses: plan, view, onView: setView }}
+        planned={{ lenses: plan, view, onView: setView, isKept }}
         {...main}
       />
     </div>
@@ -121,15 +130,18 @@ const NO_SHAPES: readonly GridShape[] = [];
 /** The Research page of a Save's text; "" for no Save. */
 export const ResearchPage = ({
   rawJson,
+  isKept = false,
   read = null,
   hidden = null,
   ...main
 }: {
   rawJson: string;
+  /** The Save is one kept from before, not the server's. */
+  isKept?: boolean;
   /** The rate a Run read last; null until one has. */
   read?: ResearchRate | null;
 } & MainProps) => {
-  const state = useGlance(rawJson);
+  const state = useGlance(rawJson, isKept);
   const glance = state.kind === "ready" ? state.glance : null;
   const screen = screenRate(read, glance?.saved ?? null);
   const plan = useLensPlan(

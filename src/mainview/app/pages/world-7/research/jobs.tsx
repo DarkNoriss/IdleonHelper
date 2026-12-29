@@ -26,8 +26,17 @@ import { count, lensName, resetText } from "./words";
 
 export type JobKey = ResearchJob;
 
-const Rolls = ({ glance }: { glance: ResearchGlance }) => {
+const Rolls = ({
+  glance,
+  isKept,
+}: {
+  glance: ResearchGlance;
+  isKept: boolean;
+}) => {
   const saveAgeMs = useTickingAge(glance.savedAt);
+  if (isKept && glance.rollsLeft === null) {
+    return "Observation rolls left today: not known until a new Save comes";
+  }
   return (
     <>
       {glance.rollsLeft === null
@@ -79,6 +88,8 @@ export type Planned = {
   /** One choice for every board with a layout. */
   view: LayoutView;
   onView: (view: LayoutView) => void;
+  /** The Save is one kept from before: it says nothing of today. */
+  isKept: boolean;
 };
 
 type Buttons = {
@@ -109,7 +120,7 @@ const JOBS: readonly Job[] = [
     key: "observations",
     title: "Observation trip",
     now: missingText,
-    more: (glance) => <Rolls glance={glance} />,
+    more: (glance, { isKept }) => <Rolls glance={glance} isKept={isKept} />,
     action: ({ trip, tripButton }) => (
       <TripAction button={tripButton} trip={trip} />
     ),
@@ -216,7 +227,8 @@ export const Jobs = ({
     seen,
     saved.receivedAt === null || saveAgeMs === null
       ? null
-      : saved.receivedAt + saveAgeMs
+      : saved.receivedAt + saveAgeMs,
+    planned.isKept
   );
   const glance = { ...saved, rollsLeft: trip.rollsLeft, missing: trip.missing };
   const verdicts = dueNow(glance, planned.lenses, trip, hidden);
