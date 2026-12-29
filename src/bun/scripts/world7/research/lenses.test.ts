@@ -720,7 +720,7 @@ describe("the log of the end proof", () => {
     expect(reads).toHaveLength(2);
     for (const line of reads) {
       expect(line).toMatch(
-        /^info: the end check: the Insight rate of .+ reads [\d,]+, expected [\d,]+$/
+        /^info: the end check: the Insight rate of .+ reads [\d,]+, expected [\d,]+, after \d+ mouse moves to \d+, \d+; the line there says ".+"$/
       );
     }
     expect(proofs(run)).toHaveLength(1);
@@ -743,6 +743,113 @@ test("one mouse move the game misses at the end costs no wait for a Save", async
   expect(after).toBeGreaterThan(4);
   expect(run.where()).toEqual(PLANNED);
   expect(warnings(run)).toEqual([]);
+});
+
+describe("a hover the game does not take", () => {
+  test("is sent again until the line shows, with no drag and no Save more", async () => {
+    const run = sim({ mergesMoves: true });
+    await runLenses(run.deps);
+    expect(run.where()).toEqual(PLANNED);
+    expect(run.drags()).toHaveLength(4);
+    expect(warnings(run)).toEqual([]);
+    expect(run.keptFrames).toEqual([]);
+    expect(run.logs).toContain(
+      "info: proven in place: 14 Lenses by a line on screen, 0 by a Save"
+    );
+    expect(run.logs).toContain(
+      "info: the end check: the Research rate of Stalagtite showed after 4 mouse moves"
+    );
+  });
+
+  test("with a line that never shows, says what was read and where, and a Save proves the Lenses", async () => {
+    const run = sim({ noPanel: [20] });
+    run.saves.push(60_000);
+    await runLenses(run.deps);
+    expect(run.drags()).toHaveLength(4);
+    const reads = run.logs.filter((line) => line.includes("the end check"));
+    expect(reads).toHaveLength(2);
+    for (const line of reads) {
+      expect(line).toMatch(
+        /^info: the end check: the Research rate of Stalagtite reads no number, expected [\d,]+, after 12 mouse moves to 813, 171; the line there says ""$/
+      );
+    }
+    expect(run.keptFrames).toEqual(["lens-end-check", "lens-end-check"]);
+    expect(run.logs.filter((line) => line.includes("proven in place"))).toEqual(
+      ["info: proven in place: 0 Lenses by a line on screen, 14 by a Save"]
+    );
+  });
+});
+
+describe("the panel of the Observation read before that stays up", () => {
+  /** The Monocles on 1 and on 25 give the same Insight rate, and 25 is read
+   *  right after 1. From the end check of 1 on, the game draws nothing for
+   *  `ms` after each click, until a Save comes. */
+  const staysFor = (ms: number, onRead: (lenses: Lens[]) => void) => {
+    let isRead = false;
+    let saves = 0;
+    const run = sim({
+      drawsNothing: () => (isRead && run.saves.length === saves ? ms : 0),
+    });
+    run.saves.push(60_000, 60_000);
+    const { hover } = run.deps.game;
+    run.deps.game.hover = async (point) => {
+      await hover(point);
+      // On Observation 1, after the last move of the plan.
+      if (
+        !isRead &&
+        run.drags().length === 4 &&
+        point.x === 699 &&
+        point.y === 91
+      ) {
+        isRead = true;
+        saves = run.saves.length;
+        onRead(run.state.lenses);
+      }
+      isRead &&= run.drags().length === 4;
+    };
+    return run;
+  };
+
+  test("proves no Lens of the next one by its line", async () => {
+    const run = staysFor(1000, (lenses) => {
+      const off = lenses.find(({ observation }) => observation === 25)!;
+      Object.assign(off, { observation: null, x: 800, y: 290 });
+    });
+    await runLenses(run.deps);
+    expect(run.logs.join()).toContain(
+      "the end check: the Insight rate of Space Drip reads"
+    );
+    expect(run.logs.join()).toContain("plan again");
+    expect(run.where()).toEqual(PLANNED);
+  });
+
+  test("for a second costs no Save when every Lens is there", async () => {
+    const run = staysFor(1000, () => {});
+    await runLenses(run.deps);
+    expect(warnings(run)).toEqual([]);
+    expect(run.logs).toContain(
+      "info: proven in place: 14 Lenses by a line on screen, 0 by a Save"
+    );
+  });
+
+  test("for longer fails the read by name, with no mouse move, and a Save proves the Lenses", async () => {
+    const run = staysFor(5000, () => {});
+    await runLenses(run.deps);
+    expect(
+      run.logs.filter((line) =>
+        line.includes(
+          "the Insight rate of Space Drip is not read: after 11 looks the total rate does not show, so an older panel may still be up"
+        )
+      )
+    ).toHaveLength(2);
+    expect(run.logs.join()).toMatch(
+      /Insight rate of Space Drip reads no number, expected [\d,]+, after 0 mouse moves/
+    );
+    expect(run.logs).toContain(
+      "info: proven in place: 0 Lenses by a line on screen, 14 by a Save"
+    );
+    expect(run.drags()).toHaveLength(4);
+  });
 });
 
 describe("one Lens move, with a layout that is given", () => {

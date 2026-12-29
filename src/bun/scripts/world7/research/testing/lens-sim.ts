@@ -65,6 +65,14 @@ export type LensSimOptions = {
   /** The Lens that the n-th drag of the Run (from 1) takes, wherever it is
    *  pressed. */
   takes?: (nth: number) => number | undefined;
+  /** The game gets two mouse moves of one moment as one, the last (a guess at
+   *  what loses a hover, #817). */
+  mergesMoves?: boolean;
+  /** Observations whose panel never shows: the total rate stays in view. */
+  noPanel?: readonly number[];
+  /** How long the game draws nothing new after this click on the open screen,
+   *  in ms: what it showed last stays. */
+  drawsNothing?: () => number;
   map?: number;
   auto?: "on" | "off";
   teleports?: number;
@@ -128,6 +136,8 @@ export const createLensSim = (options: LensSimOptions) => {
   let mouse: Point = { x: 0, y: 0 };
   /** The game goes by the move before the last one (seen live). */
   let lastMove = mouse;
+  let movedAt = -1;
+  let stillUntil = 0;
   let frame = 0;
   let frozen = false;
   let stalled: {
@@ -262,7 +272,9 @@ export const createLensSim = (options: LensSimOptions) => {
   const text = (y: number): string => {
     const over = observationAt(mouse);
     const found =
-      over !== null && Boolean(options.account.observations[over]?.found);
+      over !== null &&
+      !options.noPanel?.includes(over) &&
+      Boolean(options.account.observations[over]?.found);
     const show = (value: number) =>
       value * state.multiplier < 1e9
         ? Math.round(value * state.multiplier).toLocaleString("en-US")
@@ -330,6 +342,7 @@ export const createLensSim = (options: LensSimOptions) => {
         if (state.open && point.y !== EXIT_Y) {
           state.pointed.push(point);
           state.clickedLenses += slotAt(point) < 0 ? 0 : 1;
+          stillUntil = base.deps.now() + (options.drawsNothing?.() ?? 0);
         }
         if (state.open && point.y === EXIT_Y && --lostExitClicks < 0) {
           state.open = false;
@@ -361,8 +374,11 @@ export const createLensSim = (options: LensSimOptions) => {
         if (state.open) {
           state.pointed.push(point);
         }
+        const isMerged =
+          options.mergesMoves === true && movedAt === base.deps.now();
+        movedAt = base.deps.now();
         if (point.x !== lastMove.x || point.y !== lastMove.y) {
-          mouse = lastMove;
+          mouse = isMerged ? mouse : lastMove;
           lastMove = point;
         }
       },
@@ -413,7 +429,8 @@ export const createLensSim = (options: LensSimOptions) => {
         if (!state.open || y === 49) {
           return inner.readText(request, o);
         }
-        if ((frozen || stalled !== null) && shown) {
+        const isStill = base.deps.now() < stillUntil;
+        if ((frozen || stalled !== null || isStill) && shown) {
           return { text: shown.text.get(y) ?? "", places: [], frame: shown.id };
         }
         shown = {
