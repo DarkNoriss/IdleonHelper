@@ -79,7 +79,7 @@ describe("a trip", () => {
     expect(run.logs.join("\n")).toContain("AUTO is off already");
   });
 
-  test("has AUTO off whenever it rolls, and clicks the HP bars before each hover, with the mouse there already", async () => {
+  test("has AUTO off whenever it rolls, and clicks the HP bars before each hover", async () => {
     const autoAtHover: string[] = [];
     const run = sim({
       onCall: (op, { auto }) => op === "hover" && autoAtHover.push(auto),
@@ -87,25 +87,13 @@ describe("a trip", () => {
     await runObservationTrip(run.deps);
     expect(new Set(autoAtHover)).toEqual(new Set(["off"]));
     const input = run.input();
-    const harmless = { x: 280, y: 540 };
-    const presses = input.flatMap((call, i) =>
-      call.op === "click" &&
-      call.point.x === harmless.x &&
-      call.point.y === harmless.y
-        ? [i]
-        : []
-    );
-    expect(presses.length).toBeGreaterThan(0);
-    for (const i of presses) {
-      expect(input[i - 1]).toMatchObject({ op: "hover", point: harmless });
-    }
-    // The game takes only the first move after a click (#394).
-    const onSparkles = input.flatMap((call, i) =>
-      call.op === "hover" && call.point.y < 500 ? [i] : []
-    );
-    expect(onSparkles.length).toBeGreaterThan(0);
-    for (const i of onSparkles) {
-      expect(input[i - 1]).toMatchObject({ op: "click", point: harmless });
+    const hovers = input.flatMap(({ op }, i) => (op === "hover" ? [i] : []));
+    expect(hovers.length).toBeGreaterThan(0);
+    for (const i of hovers) {
+      expect(input[i - 1]).toMatchObject({
+        op: "click",
+        point: { x: 280, y: 540 },
+      });
     }
   });
 
@@ -362,8 +350,7 @@ describe("switching AUTO", () => {
     const run = sim({ lostAutoClicks: 3, lookMs: 500 });
     const start = run.deps.now();
     await expect(runObservationTrip(run.deps)).rejects.toThrow("3 clicks");
-    // Two of them are the three looks for a panel before the first click.
-    expect(run.deps.now() - start).toBeLessThan(18_000);
+    expect(run.deps.now() - start).toBeLessThan(16_000);
   });
 
   test("AUTO that is right already gets no click", async () => {
@@ -612,9 +599,8 @@ describe("the most clicks that a trip can send", () => {
     expect(run.published.trip!.notSeen).toEqual([]);
   });
 
-  /** The rolls are set anew right after the first one. */
-  const withReset = (options: Partial<SimOptions> = {}) => {
-    const run = sim({ rolls: 2, ...options });
+  test("leaves the Observation due when a daily reset passes during the trip", async () => {
+    const run = sim({ rolls: 2 });
     const { log } = run.deps;
     run.deps.log = (level, msg) => {
       if (msg.startsWith("roll 1 for")) {
@@ -622,175 +608,6 @@ describe("the most clicks that a trip can send", () => {
       }
       log(level, msg);
     };
-    return run;
-  };
-
-  // The click before a hover is not counted, so it must take no roll (#803).
-  test.each([
-    ["takes each move", {}],
-    ["goes by the move before the last one", { movesLate: true }],
-    ["takes only the first move after a click", { oneMoveAClick: true }],
-    ["takes no move but a scroll's", { ignoresHover: true }],
-    ["shows a find elsewhere", { missing: [26, 27], rolls: 3 }],
-  ])(
-    "gives as many rolls as counted clicks when a reset passes and the game %s",
-    async (_, options) => {
-      const run = withReset(options);
-      const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
-      await runObservationTrip(run.deps);
-      expect(clicks.size).toBeGreaterThan(3);
-      expect(run.state.rolled).toHaveLength(clicks.size);
-    }
-  );
-
-  test("one that never lets go of the sparkles gets no click on the way to another map", async () => {
-    // Rolls are left at the first, and the mouse cannot be moved off it.
-    const run = sim({
-      missing: [26, 27],
-      ignoresHover: true,
-      outcomes: ["lost", "lost", "lost", "lost"],
-    });
-    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
-    const { click, scroll } = run.deps.game;
-    run.deps.game.scroll = async (point, ...rest) => {
-      if (point.y < 500) {
-        await scroll(point, ...rest);
-      }
-    };
-    run.deps.game.click = async (point, o) => {
-      // Nor does the one click that is to free it.
-      if (clicks.size < 4) {
-        await click(point, o);
-      }
-    };
-    await failing(run, "the panel stays in view with the mouse moved off");
-    // Three that were lost, and the one that was to free the mouse.
-    expect(clicks.size).toBe(4);
-    expect(run.state.rolled).toEqual([]);
-    expect(run.state.teleportedTo).toEqual([163]);
-    expect(run.published.trip!.notSeen).toHaveLength(1);
-  });
-
-  // Observation 27 is tried first. Its panel is in view, but no line of it.
-  test.each([
-    ["takes each move", {}, []],
-    ["takes no move but a scroll's", { ignoresHover: true }, []],
-    // Only a click frees the mouse, and it is counted: it may roll.
-    ["takes only the first move after a click", { oneMoveAClick: true }, [27]],
-  ])(
-    "a panel that does not read leaves out its Observation alone, when the game %s",
-    async (_, options, freed) => {
-      const run = sim({ missing: [26, 27], ...options });
-      const clicks = withSaves(run, () => ({ left: 2, reset: 4000 }));
-      const { readText } = run.deps.game;
-      run.deps.game.readText = async (request, o) => {
-        const read = await readText(request, o);
-        return read.text === "OBSERVATION#28" ? { ...read, text: "" } : read;
-      };
-      await runObservationTrip(run.deps);
-      expect(run.state.teleportedTo).toEqual([163, 311]);
-      expect(run.state.rolled.slice(0, freed.length)).toEqual(freed);
-      expect(run.state.rolled.slice(freed.length)).toEqual(
-        Array.from({ length: 3 - freed.length }, () => 26)
-      );
-      expect(clicks.size).toBe(3);
-      expect(
-        run.published.trip!.notSeen.map(({ observation }) => observation)
-      ).toEqual([27]);
-    }
-  );
-
-  test.each([
-    ["ended by itself", false],
-    ["was stopped after a roll", true],
-  ])(
-    "a Run after the reset takes no roll uncounted where one that %s left the mouse",
-    async (_, isStopped) => {
-      let stops = isStopped;
-      const run = sim({
-        oneMoveAClick: true,
-        onCall: (op, { rolled }) => {
-          if (stops && op === "look" && rolled.length === 1) {
-            stops = false;
-            throw new OperationCancelledError();
-          }
-        },
-      });
-      await runObservationTrip(run.deps).catch(() => {});
-      const before = run.state.rolled.length;
-      expect(before).toBe(isStopped ? 1 : 3);
-      run.state.rolls = 4;
-      run.appRestarted();
-      run.saveSays({});
-      const clicks = withSaves(run, () => ({ left: 4, reset: 4000 }));
-      await runObservationTrip(run.deps);
-      expect(run.state.rolled).toHaveLength(before + clicks.size);
-      expect(run.state.rolls).toBe(0);
-    }
-  );
-
-  test("a panel that is out of view for one look gets no click that is no roll", async () => {
-    // The mouse stays on the sparkles, and the second look sees no panel.
-    const run = withReset({ ignoresHover: true });
-    const clicks = withSaves(run, () => ({ left: 3, reset: 4000 }));
-    const { look, hover } = run.deps.game;
-    let looks = 0;
-    run.deps.game.hover = async (point) => {
-      looks = 0;
-      await hover(point);
-    };
-    run.deps.game.look = (async (target: never, o?: never) => {
-      const seen = await look(target, o);
-      const isPanel = JSON.stringify(target).includes("observation_panel");
-      return isPanel && ++looks % 3 === 1 ? [] : seen;
-    }) as typeof look;
-    await runObservationTrip(run.deps).catch(() => {});
-    expect(clicks.size).toBeGreaterThan(0);
-    expect(run.state.rolled).toHaveLength(clicks.size);
-  });
-
-  test("the clicks that are no roll have a cap of their own", async () => {
-    // 27 is not in view, so the end names it.
-    const run = sim({ rolls: 9, missing: [26, 27], hidden: [163] });
-    const clicks = withSaves(run, () => ({ left: 9, reset: 4000 }));
-    // The sparkles answer only right of the arrival's point, the last place
-    // tried, and the look before each roll reads another count, two times.
-    const { hover, scroll, readText } = run.deps.game;
-    const away = { x: 1, y: 1 };
-    let tries = 0;
-    run.deps.game.hover = async (point) => {
-      if (point.y > 500) {
-        return hover(point);
-      }
-      tries = (tries + 1) % 5;
-      await hover(tries === 0 ? { x: point.x - 40, y: point.y } : away);
-    };
-    run.deps.game.scroll = (_, ...rest) => scroll(away, ...rest);
-    let reads = -1;
-    let lastClicks = 0;
-    run.deps.game.readText = async (request, o) => {
-      const read = await readText(request, o);
-      if (!read.text.startsWith("ROLLSLEFT")) {
-        return read;
-      }
-      if (clicks.size > lastClicks) {
-        lastClicks = clicks.size;
-        reads = -1;
-      }
-      return ++reads === 1 || reads === 3
-        ? { ...read, text: "ROLLSLEFT:99" }
-        : read;
-    };
-    await expect(runObservationTrip(run.deps)).rejects.toThrow(
-      /clicked 90 times beside the sparkles.*given up until the daily reset: Unblinking Eye/
-    );
-    // Six for each of nine rolls, and three for each Observation.
-    expect(clicksOn(run, { x: 280, y: 540 })).toBe(90);
-    expect(run.state.rolled).toHaveLength(clicks.size);
-  });
-
-  test("leaves the Observation due when a daily reset passes during the trip", async () => {
-    const run = withReset();
     await runObservationTrip(run.deps);
     const { rolls } = run.state;
     expect(rolls).toBeGreaterThan(0);

@@ -177,16 +177,13 @@ Not in the Save: which map an Observation is on is in `src/shared/research/table
 
 **A roll and its answer** (game code, and seen live 2026-12-23, #408): the click takes 1 off `[7][2]` at once, whatever the roll gives. The answer comes later: a miss shows its number, and a find shows "OBSERVATION FOUND!" while the panel stays for about 4 s more and takes no other click. So a count that dropped does not tell a miss from a find; the panel going does, or `[2][o]` in a Save. At 0 a miss leaves the panel there, with "COME BACK TOMORROW" under it.
 
-**Which place a press goes by at the sparkles** (#803). What is known, and what is not:
+**The mouse and the sparkles** (#803). What is known, and what is not:
 
-- The game takes only the first mouse move after a click (seen live, #394). So the Observations Script clicks at Frame point 280, 540 before it moves the mouse to the sparkles, and the first of its two moves away counts after a roll click.
+- The game takes only the first mouse move after a click (seen live, #394). So the Observations Script clicks at Frame point 280, 540 before each move to the sparkles.
 - At 280, 540 are the HP bars. The clicks there in #394 and in the trips since showed no effect; that a click there never does anything is a `guess`. What the game has there by its code was not looked up, so no hitbox is mapped.
 - No sparkles reach that point, by the places worked out for an arrival (`arrivals.ts`; most not seen live): the nearest are Observation 8's, at 195, 454, and the lowest at 611, 490. They answer about 44 pixels to each side and 42 up and down (#394). Sparkles that left their place after the arrival could be nearer: that they never reach it is a `guess`.
-- The app sends a press with its place, and no mouse move before it (the app's own code).
-- On the Research screen the game went by the place that came with the press (seen live, 27 of 27, #415), and the panels there by the move before the last one (seen live, #411); see [Lenses on the Research screen](#lenses-on-the-research-screen).
-- At the sparkles neither was tried. That a press elsewhere takes no roll while the mouse was last on them is a `guess`. So is that two moves away take the mouse off them for the game.
-- That the panel is in view only while the game has the mouse on the sparkles is game code. So a Script sends no click that is no roll while it is in view.
-- To settle it: a watched Observations Run, with the rolls left read before and after the first click that follows a roll.
+- The app sends a press with its place, and no mouse move before it (the app's own code). On the Research screen the game went by the place that came with the press (seen live, 27 of 27, #415).
+- Whether a press there takes a roll while the mouse was last on the sparkles is `unknown`, and so is whether a move off them hides the panel. A watched Observations Run has to tell.
 
 ## Companions
 

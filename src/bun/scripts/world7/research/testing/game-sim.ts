@@ -60,11 +60,6 @@ export type SimOptions = {
   hidden?: readonly number[];
   /** The game takes only a scroll for a hover, as #394 saw. */
   ignoresHover?: boolean;
-  /** The game goes by the move before the last one, as #411 saw on the Research
-   *  screen. */
-  movesLate?: boolean;
-  /** Only the first move after a click counts, as #394 saw; a scroll's too. */
-  oneMoveAClick?: boolean;
   /** How long each look at the game takes. */
   lookMs?: number;
   /** Called before every call to the game. */
@@ -104,8 +99,6 @@ export const createSim = (
   let shown = 1;
   let selected: number | null = null;
   let mouse: Point | null = null;
-  let lastMove: Point | null = null;
-  let hasMovedMouse = false;
   let panelBackAt = 0;
   let hasMoved = false;
 
@@ -202,12 +195,9 @@ export const createSim = (
   let autoShown: { was: "on" | "off"; until: number } | null = null;
   const autoButton = (): "on" | "off" =>
     autoShown !== null && clock < autoShown.until ? autoShown.was : state.auto;
-  /** A press goes by where the mouse was before it, the worse of the two ways
-   *  the game can take it: no move is sent with it (#803). */
   const clickWorld = (point: Point) => {
     const sparkles = panel();
-    mouse = lastMove = point;
-    hasMovedMouse = false;
+    mouse = point;
     if (point.y > 505 && point.x > 415 && point.x < 470) {
       if (lostAutoClicks > 0) {
         lostAutoClicks--;
@@ -297,9 +287,6 @@ export const createSim = (
     }) as typeof game.look,
     clickWhenSeen: async (target, o) => {
       called("clickWhenSeen");
-      if (!isMapOpen) {
-        clickWorld({ x: 780, y: 540 });
-      }
       isMapOpen = true;
       shown = worldOf(state.map);
       selected = null;
@@ -317,24 +304,11 @@ export const createSim = (
     hover: async (point) => {
       called("hover");
       await game.hover(point);
-      if (options.movesLate) {
-        const isMove = point.x !== lastMove?.x || point.y !== lastMove.y;
-        mouse = isMove ? lastMove : mouse;
-        lastMove = point;
-      } else if (
-        !options.ignoresHover &&
-        !(options.oneMoveAClick && hasMovedMouse)
-      ) {
-        mouse = lastMove = point;
-        hasMovedMouse = true;
-      }
+      mouse = options.ignoresHover ? mouse : point;
     },
     scroll: async (point, ...rest) => {
       await game.scroll(point, ...rest);
-      if (!(options.oneMoveAClick && hasMovedMouse)) {
-        mouse = lastMove = point;
-        hasMovedMouse = true;
-      }
+      mouse = point;
     },
     classify: async (request) => {
       await game.classify(request);
