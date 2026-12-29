@@ -743,8 +743,11 @@ export const createTrip = (deps: TripWorkDeps, research: ResearchNow) => {
         observation: next.observation,
         at: way.at,
       });
-      await leaveSparkles();
-      isAtSparkles = true;
+      if (result !== "no-rolls") {
+        // With none left no click can be a roll.
+        await leaveSparkles();
+        isAtSparkles = true;
+      }
       if (result === "found") {
         deadEnds = 0;
         log("info", `found ${name}, ${rollsLeft()} rolls left`);
