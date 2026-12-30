@@ -35,6 +35,7 @@ mock.module("./google-device-flow", () => ({
 
 // Never the real one of this PC.
 mock.module("./app-sign-in-file", () => ({ appSignInFile: {} }));
+mock.module("./app-sign-out-mark", () => ({ appSignOutMark: {} }));
 
 mock.module("../utils/index", () => ({
   logger: { log: () => {}, warn: () => {}, error: () => {} },

@@ -7,6 +7,7 @@ import type {
 import { getViewRpc } from "../main-window";
 import { logger } from "../utils/index";
 import { appSignInFile } from "./app-sign-in-file";
+import { appSignOutMark } from "./app-sign-out-mark";
 import {
   DeviceFlowError,
   pollForToken,
@@ -23,8 +24,14 @@ let inflight: AbortController | null = null;
 /** Goes up with each sign-out: an answer from before one signs nobody in. */
 let signOutCount = 0;
 
-/** The last write of the shared sign-in, done or not: a sign-out waits for it. */
-let keeping: Promise<unknown> = Promise.resolve();
+let lastFileWork: Promise<unknown> = Promise.resolve();
+/** Writes and removes of the shared sign-in go one after the other: a sign-out
+ *  removes what a sign-in under way still wrote. */
+const inTurn = <T>(act: () => Promise<T>): Promise<T> => {
+  const work = lastFileWork.then(act);
+  lastFileWork = work.catch(() => {});
+  return work;
+};
 
 /** Never the message of such an error: it holds the path, and so the user's name. */
 const codeForLog = (err: unknown): string => String(codeOf(err) ?? "no code");
@@ -32,6 +39,58 @@ const codeForLog = (err: unknown): string => String(codeOf(err) ?? "no code");
 const throwIfCancelled = (signal: AbortSignal): void => {
   if (signal.aborted) {
     throw new DeviceFlowError("aborted", "sign-in cancelled");
+  }
+};
+
+/** Ends a sign-out that could not remove the file before. `held`: it still
+ *  cannot. `none`: there is none, or another build has signed in anew since. */
+const endPendingSignOut = async (): Promise<"none" | "done" | "held"> => {
+  const pending = await appSignOutMark.read();
+  if (pending === null) {
+    return "none";
+  }
+  const changedAt = await appSignInFile.changedAt();
+  const isNewer =
+    changedAt !== null &&
+    pending.changedAt !== null &&
+    changedAt !== pending.changedAt;
+  if (!isNewer) {
+    try {
+      await appSignInFile.remove();
+    } catch {
+      return "held";
+    }
+    logger.log("the shared sign-in is gone, as signed out before");
+  }
+  await appSignOutMark.clear();
+  return isNewer ? "none" : "done";
+};
+
+const REMOVE_EVERY_MS = 1000;
+const REMOVE_FOR_MS = 120_000;
+let removeUntil = 0;
+let isRemoving = false;
+
+/** After that the next start of this build goes on. */
+const goOnRemoving = async (): Promise<void> => {
+  removeUntil = Date.now() + REMOVE_FOR_MS;
+  if (isRemoving) {
+    return;
+  }
+  isRemoving = true;
+  try {
+    do {
+      // Never what keeps the app from closing.
+      await new Promise((resolve) => {
+        setTimeout(resolve, REMOVE_EVERY_MS).unref();
+      });
+      if ((await inTurn(endPendingSignOut)) !== "held") {
+        return;
+      }
+    } while (Date.now() < removeUntil);
+    logger.warn("the shared sign-in is still held: the next start goes on");
+  } finally {
+    isRemoving = false;
   }
 };
 
@@ -44,12 +103,14 @@ const keepForAll = async (
     if (!refreshToken) {
       throw new DeviceFlowError("no_refresh_token", "none in google's reply");
     }
-    await appSignInFile.keep(refreshToken, signal);
+    await endPendingSignOut();
+    const takeBack = await appSignInFile.keep(refreshToken, signal);
     if (signal.aborted) {
-      // Too late to leave the file as it was.
-      await appSignInFile.blank(refreshToken).catch((err) => {
+      await takeBack().catch((err) => {
         logger.warn("a cancelled sign-in stays for others", codeForLog(err));
       });
+    } else {
+      await appSignOutMark.clear();
     }
     return true;
   } catch (err) {
@@ -73,7 +134,8 @@ export const signIn = async (): Promise<SignInResult> => {
   const signal = controller.signal;
 
   try {
-    const dc = await requestDeviceCode(GOOGLE_OAUTH_CLIENT_ID);
+    const dc = await requestDeviceCode(GOOGLE_OAUTH_CLIENT_ID, signal);
+    throwIfCancelled(signal);
     getViewRpc()?.send.authAwaitingConsent({
       userCode: dc.user_code,
       verificationUrl: dc.verification_url,
@@ -88,9 +150,7 @@ export const signIn = async (): Promise<SignInResult> => {
       signal,
     });
     throwIfCancelled(signal);
-    const write = keepForAll(token.refresh_token, signal);
-    keeping = write;
-    const kept = await write;
+    const kept = await inTurn(() => keepForAll(token.refresh_token, signal));
     throwIfCancelled(signal);
     logger.log("authSignIn success");
     return { ok: true as const, idToken: token.id_token, kept };
@@ -120,6 +180,13 @@ const RESTORE_TRIES = 3;
 /** Signs in from what any build kept, with no consent step. */
 export const restoreSignIn = async (): Promise<RestoreResult> => {
   const signOutsBefore = signOutCount;
+  const pending = await inTurn(endPendingSignOut);
+  if (pending !== "none") {
+    if (pending === "held") {
+      void goOnRemoving();
+    }
+    return { state: "signed-out" };
+  }
   await appSignInFile.removeLeftBehind();
   let revoked: string | null = null;
   // Again only after a revoked token: another build can have put a new one there.
@@ -127,6 +194,9 @@ export const restoreSignIn = async (): Promise<RestoreResult> => {
     const kept = await appSignInFile.read();
     if (kept.state === "none") {
       return { state: "signed-out" };
+    }
+    if (kept.state === "never") {
+      return { state: "never-shared" };
     }
     // A revoked token stays in the file: the next build to start would take a
     // file that is gone for a sign-out.
@@ -169,17 +239,25 @@ export const restoreSignIn = async (): Promise<RestoreResult> => {
 export const signOut = async (): Promise<SignOutResult> => {
   signOutCount++;
   cancelSignIn();
-  // Last, so that nothing is written after it.
-  await keeping;
-  try {
-    await appSignInFile.remove();
-    logger.log("authSignOut: the shared sign-in is gone");
-    return { ok: true };
-  } catch (err) {
-    logger.error("authSignOut failed", codeForLog(err));
+  return await inTurn(async () => {
+    try {
+      await appSignInFile.remove();
+      await appSignOutMark.clear();
+      logger.log("authSignOut: the shared sign-in is gone");
+      return { ok: true };
+    } catch (err) {
+      logger.error("authSignOut failed", codeForLog(err));
+    }
+    await appSignOutMark
+      .write({ changedAt: await appSignInFile.changedAt() })
+      .catch((err) => {
+        logger.warn("the next start will not know of it", codeForLog(err));
+      });
+    void goOnRemoving();
     return {
       ok: false,
-      message: "the kept sign-in could not be removed - sign out again",
+      message:
+        "signed out here, but the sign-in the other builds use could not be removed yet - the app keeps trying, and tries again at its next start",
     };
-  }
+  });
 };

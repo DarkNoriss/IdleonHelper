@@ -33,8 +33,11 @@ export const followUser = (): (() => void) => {
         email: user.email,
         displayName: user.displayName ?? user.email?.split("@")[0] ?? "user",
       });
-      conn.setStatus("connected");
-      conn.clearConsent();
+      // The shared account can come while the player consents: the dialog stays.
+      if (conn.status !== "awaiting-consent") {
+        conn.setStatus("connected");
+        conn.clearConsent();
+      }
       conn.resetErrors();
       unsubscribeSnapshot = subscribeToCloudsave(user.uid);
     } else {
@@ -70,6 +73,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     return onMessage(
       "authAwaitingConsent",
       ({ userCode, verificationUrl, expiresAt }) => {
+        isAskingForCode = false;
         useConnectionStore
           .getState()
           .setConsent({ userCode, verificationUrl, expiresAt });
@@ -103,11 +107,49 @@ let signOutCount = 0;
 /** Goes up with each press of the sign-in or the sign-out button: what was
  *  asked for before then no longer counts. */
 let pressCount = 0;
+/** The press whose consent was asked for last: an open dialog is of that one. */
+let consentPress = 0;
+/** A signed-out window asked for consent, and has no code to show yet. */
+let isAskingForCode = false;
+
+let lastExchange: Promise<unknown> = Promise.resolve();
+/** Signs in to Firebase, one after the other: of two at once the slower would
+ *  stay, not the newer. False when a press or a sign-out came between. */
+const signInToFirebase = (
+  idToken: string,
+  isShared: boolean,
+  press: number
+): Promise<boolean> => {
+  const exchange = lastExchange.then(async () => {
+    if (press !== pressCount) {
+      return false;
+    }
+    const signOutsBefore = signOutCount;
+    const uidBefore = auth.currentUser?.uid;
+    const { user } = await signInWithCredential(
+      auth,
+      GoogleAuthProvider.credential(idToken)
+    );
+    if (signOutCount !== signOutsBefore) {
+      await signOut(auth);
+      return false;
+    }
+    markShared(isShared);
+    if (uidBefore !== undefined && uidBefore !== user.uid) {
+      // The Save of the account before.
+      useRawJsonStore.getState().clearRawJson();
+    }
+    return true;
+  });
+  lastExchange = exchange.catch(() => {});
+  return exchange;
+};
 
 const signOutHere = async (): Promise<void> => {
   signOutCount++;
-  markShared(false);
   await signOut(auth);
+  // Not before: a window closed between the two would stay signed in for good.
+  markShared(false);
   // Also clear the locally cached raw-json so stale data doesn't linger.
   useRawJsonStore.getState().clearRawJson();
 };
@@ -118,7 +160,6 @@ const RESTORE_TIMEOUT_MS = 60_000;
 /** Signs this window in as the shared sign-in says, or out. Gives why it could
  *  not tell, or null. */
 const followSharedSignIn = async (): Promise<string | null> => {
-  const signOutsBefore = signOutCount;
   const pressesBefore = pressCount;
   try {
     const result = await rpc.request.authRestore(undefined, {
@@ -130,7 +171,7 @@ const followSharedSignIn = async (): Promise<string | null> => {
     if (result.state === "unknown") {
       return result.message;
     }
-    if (result.state === "lost") {
+    if (result.state === "lost" || result.state === "never-shared") {
       // Nobody signed out: a sign-in of this window's own stays.
       return null;
     }
@@ -140,19 +181,13 @@ const followSharedSignIn = async (): Promise<string | null> => {
       }
       return null;
     }
-    const uidBefore = auth.currentUser?.uid;
-    const { user } = await signInWithCredential(
-      auth,
-      GoogleAuthProvider.credential(result.idToken)
-    );
-    if (signOutCount !== signOutsBefore) {
-      await signOut(auth);
-      return null;
-    }
-    markShared(true);
-    if (uidBefore !== undefined && uidBefore !== user.uid) {
-      // The Save of the account before.
-      useRawJsonStore.getState().clearRawJson();
+    if (
+      (await signInToFirebase(result.idToken, true, pressesBefore)) &&
+      isAskingForCode
+    ) {
+      // The player pressed meanwhile, and needs to consent to nothing now.
+      isAskingForCode = false;
+      await rpc.request.authCancel();
     }
     return null;
   } catch (err) {
@@ -178,6 +213,18 @@ export const restoreSharedSignIn = async (): Promise<void> => {
 };
 
 // ─── Imperative actions exposed to UI ─────────────────────────────
+/** Closes what the consent of this press left open, not that of a newer one. */
+const leaveConsent = (press: number): void => {
+  if (consentPress !== press) {
+    return;
+  }
+  const conn = useConnectionStore.getState();
+  conn.clearConsent();
+  if (conn.status === "awaiting-consent") {
+    conn.setStatus(auth.currentUser ? "connected" : "idle");
+  }
+};
+
 export const signInWithGoogle = async (): Promise<void> => {
   const conn = useConnectionStore.getState();
   const isRestoring = conn.status === "restoring";
@@ -194,12 +241,18 @@ export const signInWithGoogle = async (): Promise<void> => {
     }
   }
   conn.setStatus("connecting");
+  consentPress = press;
+  isAskingForCode = wasSignedOut;
   // The device flow waits for the user's consent, however long it takes.
   const result = await rpc.request.authSignIn(undefined, {
     maxRequestTime: Infinity,
   });
+  if (consentPress === press) {
+    isAskingForCode = false;
+  }
   if (press !== pressCount) {
     // The player signed out meanwhile, or pressed again.
+    leaveConsent(press);
     return;
   }
   if (!result.ok && wasSignedOut && auth.currentUser) {
@@ -214,21 +267,15 @@ export const signInWithGoogle = async (): Promise<void> => {
     conn.clearConsent();
     return;
   }
-  const signOutsBefore = signOutCount;
   try {
-    const credential = GoogleAuthProvider.credential(result.idToken);
-    await signInWithCredential(auth, credential);
-    if (signOutCount !== signOutsBefore) {
-      await signOut(auth);
-      return;
-    }
-    markShared(result.kept);
-    // onAuthStateChanged will flip status to "connected".
+    await signInToFirebase(result.idToken, result.kept, press);
   } catch (err) {
-    conn.setStatus("error");
-    conn.setError(errorMessage(err, "sign-in failed"));
+    if (press === pressCount) {
+      conn.setStatus("error");
+      conn.setError(errorMessage(err, "sign-in failed"));
+    }
   } finally {
-    conn.clearConsent();
+    leaveConsent(press);
   }
 };
 
@@ -240,8 +287,9 @@ export const signOutFromGoogle = async (): Promise<void> => {
   try {
     const result = await rpc.request.authSignOut();
     problem = result.ok ? null : result.message;
-  } catch (err) {
-    problem = errorMessage(err, "sign-out failed");
+  } catch {
+    problem =
+      "signed out here, but the app did not say whether the other builds are too";
   }
   await signOutHere();
   useConnectionStore.getState().setError(problem);
@@ -257,7 +305,7 @@ export const reopenConsentUrl = (): void => {
 export const cancelSignIn = async (): Promise<void> => {
   await rpc.request.authCancel();
   const conn = useConnectionStore.getState();
-  conn.setStatus("idle");
+  conn.setStatus(auth.currentUser ? "connected" : "idle");
   conn.clearConsent();
 };
 

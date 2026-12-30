@@ -5,6 +5,7 @@ import {
   readFile,
   rename,
   rm,
+  rmdir,
   stat,
   truncate,
   unlink,
@@ -15,14 +16,16 @@ import type { SecretBox } from "./secret-box";
 
 export type SignInRead =
   | { state: "kept"; refreshToken: string }
-  /** Not there: the player signed out, or never signed in. */
+  /** Not in its folder: the player signed out. */
   | { state: "none" }
+  /** No folder of it either: no build kept one here. Not a sign-out. */
+  | { state: "never" }
   /** No place for it, or nothing this Windows user can open. Not a sign-out. */
   | { state: "lost" }
   /** There, but it could not be read now: no word on who is signed in. */
   | { state: "unknown" };
 
-/** The writes of `keep`, a seam for the tests. */
+/** The writes and the remove, a seam for the tests. */
 export type SignInDisk = {
   writeFile: (
     to: string,
@@ -30,6 +33,7 @@ export type SignInDisk = {
     options: { mode: number }
   ) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
+  unlink: (file: string) => Promise<void>;
 };
 
 export type SignInFile = ReturnType<typeof createSignInFile>;
@@ -73,7 +77,7 @@ const ignoreMissing = (error: unknown): void => {
 export const createSignInFile = ({
   fileOf,
   box,
-  disk = { writeFile, rename },
+  disk = { writeFile, rename, unlink },
 }: {
   fileOf: () => string | null;
   box: SecretBox;
@@ -96,7 +100,7 @@ export const createSignInFile = ({
         () => true,
         () => false
       );
-      return { state: hasFolder ? "none" : "lost" };
+      return { state: hasFolder ? "none" : "never" };
     }
     try {
       const { refreshToken } = JSON.parse(
@@ -111,11 +115,11 @@ export const createSignInFile = ({
   };
 
   /** Throws, and leaves the file as it was, when `signal` aborts before the new
-   *  one is in place. */
+   *  one is in place. Gives what takes this write back. */
   const keep = async (
     refreshToken: string,
     signal?: AbortSignal
-  ): Promise<void> => {
+  ): Promise<() => Promise<void>> => {
     const file = fileOf();
     if (file === null) {
       throw Object.assign(new Error("no home folder"), { code: "NO_HOME" });
@@ -123,13 +127,19 @@ export const createSignInFile = ({
     const sealed = box.seal(
       new TextEncoder().encode(JSON.stringify({ refreshToken }))
     );
-    await mkdir(path.dirname(file), { recursive: true });
+    const dir = path.dirname(file);
+    const madeFolder = (await mkdir(dir, { recursive: true })) !== undefined;
+    let hadFile = true;
     // A name of its own, so that two builds never write the same one, and
     // renamed into place, so that no build reads half a file.
     const written = `${file}.${randomUUID()}.tmp`;
     try {
       await disk.writeFile(written, sealed, { mode: 0o600 });
       await whenNotBusy(async () => {
+        hadFile = await stat(file).then(
+          () => true,
+          (error) => codeOf(error) !== "ENOENT"
+        );
         signal?.throwIfAborted();
         await disk.rename(written, file);
       });
@@ -137,6 +147,33 @@ export const createSignInFile = ({
       await rm(written, { force: true }).catch(() => {});
       throw error;
     }
+    return async () => {
+      const now = await read();
+      if (now.state !== "kept" || now.refreshToken !== refreshToken) {
+        return;
+      }
+      if (hadFile) {
+        // The older one is lost. A file that is gone would be a sign-out.
+        await blank();
+        return;
+      }
+      // An empty file would hide the sign-out from before this write.
+      await whenNotBusy(() => disk.unlink(file)).catch(ignoreMissing);
+      if (madeFolder) {
+        await rmdir(dir).catch(() => {});
+      }
+    };
+  };
+
+  /** Of the file that is there now: another one has another. */
+  const changedAt = async (): Promise<number | null> => {
+    const file = fileOf();
+    return file === null
+      ? null
+      : await stat(file).then(
+          ({ mtimeMs }) => mtimeMs,
+          () => null
+        );
   };
 
   /** Takes away what a build that died left: it holds a sealed token too. */
@@ -161,31 +198,34 @@ export const createSignInFile = ({
     }
   };
 
-  /** Signs out every build: a file that is gone means that and nothing else. */
+  /** Signs out every build: a file that is gone from its folder means that and
+   *  nothing else. */
   const remove = async (): Promise<void> => {
     const file = fileOf();
     if (file === null) {
       return;
     }
-    await whenNotBusy(() => unlink(file)).catch(ignoreMissing);
+    await whenNotBusy(() => disk.unlink(file)).catch(ignoreMissing);
+    await mkdir(path.dirname(file), { recursive: true });
     await removeLeftBehind();
   };
 
   /** Takes the token out of the file, and signs nobody out: it then reads as
-   *  lost. With a token given, only when the file holds that one. */
-  const blank = async (onlyToken?: string): Promise<void> => {
+   *  lost. */
+  const blank = async (): Promise<void> => {
     const file = fileOf();
     if (file === null) {
       return;
     }
-    if (onlyToken !== undefined) {
-      const now = await read();
-      if (now.state !== "kept" || now.refreshToken !== onlyToken) {
-        return;
-      }
-    }
     await whenNotBusy(() => truncate(file)).catch(ignoreMissing);
   };
 
-  return { read, keep, remove, blank, removeLeftBehind } as const;
+  return {
+    read,
+    keep,
+    changedAt,
+    remove,
+    blank,
+    removeLeftBehind,
+  } as const;
 };

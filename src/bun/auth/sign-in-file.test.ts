@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { rename, writeFile } from "node:fs/promises";
+import { rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fakeSecretBox } from "./fake-secret-box";
@@ -29,7 +29,7 @@ const signInFile = (user = 1, disk?: Partial<SignInDisk>) =>
   createSignInFile({
     fileOf: () => file,
     box: fakeSecretBox(user),
-    disk: { writeFile, rename, ...disk },
+    disk: { writeFile, rename, unlink, ...disk },
   });
 
 const full = () =>
@@ -54,8 +54,44 @@ describe("the sign-in file", () => {
     expect(await signInFile().read()).toEqual({ state: "none" });
   });
 
-  it("does not call a folder that is not there a sign-out, which leaves it", async () => {
-    expect(await signInFile().read()).toEqual({ state: "lost" });
+  it("does not call a folder that is not there a sign-out, which makes it", async () => {
+    expect(await signInFile().read()).toEqual({ state: "never" });
+    await signInFile().remove();
+    expect(await signInFile().read()).toEqual({ state: "none" });
+  });
+
+  it.each([
+    ["no folder", () => {}, "never"],
+    ["no file", () => mkdirSync(path.dirname(file)), "none"],
+    // The older token is gone, and only a sign-out may take a file away.
+    ["an older file", () => signInFile().keep("token-old"), "lost"],
+  ])(
+    "is as before a write that is taken back, with %s",
+    async (_name, before, state) => {
+      await before();
+      const takeBack = await signInFile().keep("token-a");
+      await takeBack();
+      expect(await signInFile().read()).toEqual({ state } as never);
+    }
+  );
+
+  it("takes back no token of another build", async () => {
+    const takeBack = await signInFile().keep("token-a");
+    await signInFile().keep("token-b");
+    await takeBack();
+    expect(await signInFile().read()).toMatchObject({
+      refreshToken: "token-b",
+    });
+  });
+
+  it("tells one write of it from the next", async () => {
+    expect(await signInFile().changedAt()).toBeNull();
+    await signInFile().keep("token-a");
+    const first = await signInFile().changedAt();
+    expect(await signInFile().changedAt()).toBe(first);
+    await Bun.sleep(20);
+    await signInFile().keep("token-b");
+    expect(await signInFile().changedAt()).not.toBe(first);
   });
 
   it("reads as lost for another Windows user, who can replace it", async () => {
@@ -226,11 +262,7 @@ describe("the sign-in file", () => {
 
   it("is lost, not signed out, once it is blanked", async () => {
     await signInFile().keep("token-a");
-    await signInFile().blank("token-of-before");
-    expect(await signInFile().read()).toMatchObject({
-      refreshToken: "token-a",
-    });
-    await signInFile().blank("token-a");
+    await signInFile().blank();
     expect(await signInFile().read()).toEqual({ state: "lost" });
     expect(readFileSync(file)).toHaveLength(0);
   });

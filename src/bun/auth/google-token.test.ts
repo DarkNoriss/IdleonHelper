@@ -6,18 +6,19 @@ const log = (...args: unknown[]) => logged.push(logMessage(args));
 mock.module("../utils/index", () => ({
   logger: { log, warn: log, error: log },
 }));
-const { pollForToken, refreshIdToken } = await import("./google-device-flow");
+const { pollForToken, refreshIdToken, requestDeviceCode } =
+  await import("./google-device-flow");
 
 const ownFetch = globalThis.fetch;
 let asked: { url: string; body: string }[] = [];
-let answer: () => Promise<Response>;
+let answer: (signal?: AbortSignal | null) => Promise<Response>;
 
 beforeEach(() => {
   logged.length = 0;
   asked = [];
   globalThis.fetch = (async (url: string, init: RequestInit) => {
     asked.push({ url, body: String(init.body) });
-    return answer();
+    return answer(init.signal);
   }) as unknown as typeof fetch;
 });
 afterEach(() => {
@@ -56,6 +57,35 @@ describe("refreshIdToken", () => {
     answer = async () => Response.json({ access_token: "access-1" });
     await expect(refresh()).rejects.toMatchObject({ code: "no_id_token" });
     expect(JSON.stringify(logged)).not.toContain("access-1");
+  });
+});
+
+describe("requestDeviceCode", () => {
+  /** A dead connection: only the signal ends it. */
+  const hangs = (signal?: AbortSignal | null) =>
+    new Promise<Response>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason));
+    });
+
+  it("ends with the sign-in", async () => {
+    answer = hangs;
+    const cancel = new AbortController();
+    const asking = requestDeviceCode("client", cancel.signal);
+    cancel.abort();
+    await expect(asking).rejects.toMatchObject({ code: "aborted" });
+  });
+
+  it("does not wait on a dead connection for ever", async () => {
+    const ownTimeout = AbortSignal.timeout;
+    AbortSignal.timeout = () => ownTimeout.call(AbortSignal, 1);
+    try {
+      answer = hangs;
+      await expect(
+        requestDeviceCode("client", new AbortController().signal)
+      ).rejects.toMatchObject({ code: "network" });
+    } finally {
+      AbortSignal.timeout = ownTimeout;
+    }
   });
 });
 

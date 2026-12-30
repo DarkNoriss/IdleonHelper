@@ -9,12 +9,13 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { rename, writeFile } from "node:fs/promises";
+import { rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { logMessage } from "../utils/logger";
 import { fakeSecretBox } from "./fake-secret-box";
 import { createSignInFile } from "./sign-in-file";
+import { createSignOutMark } from "./sign-out-mark";
 
 class FakeDeviceFlowError extends Error {
   constructor(
@@ -26,10 +27,13 @@ class FakeDeviceFlowError extends Error {
 }
 
 const root = mkdtempSync(path.join(tmpdir(), "shared-sign-in-"));
-const file = path.join(root, "sign-in.dat");
+const file = path.join(root, "home", "sign-in.dat");
+const markFile = path.join(root, "data", "sign-out-pending.json");
 let onWrite: () => Promise<void> = async () => {};
 let onRename: () => Promise<void> = async () => {};
 let onRenamed: () => void = () => {};
+/** Another program holds the file. */
+let isHeld = false;
 const signInFile = createSignInFile({
   fileOf: () => file,
   box: fakeSecretBox(1),
@@ -43,21 +47,42 @@ const signInFile = createSignInFile({
       await rename(from, to);
       onRenamed();
     },
+    unlink: async (from) => {
+      if (isHeld) {
+        throw Object.assign(new Error(from), { code: "EBUSY" });
+      }
+      await unlink(from);
+    },
   },
 });
 
 let consents = 0;
 let granted: { id_token: string; refresh_token?: string };
+let onDeviceCode: () => void = () => {};
+let sent = 0;
 let onPoll: () => void = () => {};
+let mark = createSignOutMark(() => markFile);
 let refresh: (refreshToken: string) => Promise<string>;
 const logged: string[] = [];
 const log = (...args: unknown[]) => logged.push(logMessage(args));
 
 mock.module("./app-sign-in-file", () => ({ appSignInFile: signInFile }));
+mock.module("./app-sign-out-mark", () => ({
+  // A new one each time knows only what is on disk, as after a restart.
+  appSignOutMark: {
+    read: () => mark.read(),
+    write: (...args: Parameters<typeof mark.write>) => mark.write(...args),
+    clear: () => mark.clear(),
+  },
+}));
+mock.module("../main-window", () => ({
+  getViewRpc: () => ({ send: { authAwaitingConsent: () => sent++ } }),
+}));
 mock.module("./google-device-flow", () => ({
   DeviceFlowError: FakeDeviceFlowError,
   requestDeviceCode: async () => {
     consents++;
+    onDeviceCode();
     return {
       device_code: "device",
       user_code: "USER-CODE",
@@ -83,7 +108,14 @@ const { cancelSignIn, restoreSignIn, signIn, signOut } =
 const revoked = () => new FakeDeviceFlowError("invalid_grant", "revoked");
 
 beforeEach(() => {
-  rmSync(file, { recursive: true, force: true });
+  rmSync(path.join(root, "data"), { recursive: true, force: true });
+  rmSync(path.dirname(file), { recursive: true, force: true });
+  // As after a sign-out.
+  mkdirSync(path.dirname(file));
+  mark = createSignOutMark(() => markFile);
+  isHeld = false;
+  sent = 0;
+  onDeviceCode = () => {};
   consents = 0;
   logged.length = 0;
   granted = { id_token: "id-1", refresh_token: "refresh-1" };
@@ -109,6 +141,12 @@ describe("a start of a build", () => {
   it("is signed out with no file, and asks Google nothing", async () => {
     refresh = () => Promise.reject(new Error("not asked for here"));
     expect(await restoreSignIn()).toEqual({ state: "signed-out" });
+  });
+
+  it("warns of nothing on a PC that never had a shared sign-in", async () => {
+    rmSync(path.dirname(file), { recursive: true });
+    expect(await restoreSignIn()).toEqual({ state: "never-shared" });
+    expect(logged).toEqual([]);
   });
 
   it("does not call a token that Google revoked a sign-out, at any start", async () => {
@@ -189,10 +227,65 @@ describe("a sign-out", () => {
     expect(await restoreSignIn()).toEqual({ state: "signed-out" });
   });
 
-  it("says when the file could not be removed", async () => {
-    mkdirSync(path.join(file, "in-the-way"), { recursive: true });
-    expect(await signOut()).toMatchObject({ ok: false });
-    expect(logged.join("\n")).not.toContain(path.basename(root));
+  it("is seen by every build with the folder of the file gone", async () => {
+    rmSync(path.dirname(file), { recursive: true });
+    expect(await signOut()).toEqual({ ok: true });
+    expect(await restoreSignIn()).toEqual({ state: "signed-out" });
+  });
+
+  describe("while another program holds the file", () => {
+    beforeEach(async () => {
+      await signIn();
+      isHeld = true;
+      expect(await signOut()).toMatchObject({ ok: false });
+      expect(existsSync(file)).toBe(true);
+    });
+    const restarts = () => {
+      mark = createSignOutMark(() => markFile);
+    };
+
+    it("logs no path", () => {
+      expect(logged.join("\n")).toContain("EBUSY");
+      expect(logged.join("\n")).not.toContain(path.basename(root));
+    });
+
+    it("goes on until the file is gone, with no word of the view", async () => {
+      isHeld = false;
+      for (let waited = 0; existsSync(file) && waited < 5000; waited += 50) {
+        await Bun.sleep(50);
+      }
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it("signs nobody in at the next start, held or not", async () => {
+      restarts();
+      expect(await restoreSignIn()).toEqual({ state: "signed-out" });
+      isHeld = false;
+      restarts();
+      expect(await restoreSignIn()).toEqual({ state: "signed-out" });
+      expect(existsSync(file)).toBe(false);
+      expect(existsSync(markFile)).toBe(false);
+    });
+
+    it("takes no sign-in away that another build made since", async () => {
+      await Bun.sleep(20);
+      await signInFile.keep("refresh-2");
+      isHeld = false;
+      restarts();
+      expect(await restoreSignIn()).toMatchObject({
+        idToken: "id of refresh-2",
+      });
+      expect(existsSync(markFile)).toBe(false);
+    });
+
+    it("ends with the next sign-in here", async () => {
+      await Bun.sleep(20);
+      expect(await signIn()).toMatchObject({ ok: true, kept: true });
+      expect(existsSync(markFile)).toBe(false);
+      isHeld = false;
+      restarts();
+      expect(await restoreSignIn()).toMatchObject({ state: "signed-in" });
+    });
   });
 
   it("ends a sign-in that waits for consent", async () => {
@@ -258,10 +351,25 @@ describe("a sign-in", () => {
     });
   });
 
-  it("is not kept when it was cancelled just as it was", async () => {
+  it("leaves an earlier sign-out as it was when it is cancelled just as it was kept", async () => {
+    await signInFile.keep("refresh-before");
+    await signOut();
+    onRenamed = () => cancelSignIn();
+    expect(await signIn()).toMatchObject({ ok: false, code: "aborted" });
+    expect(await restoreSignIn()).toEqual({ state: "signed-out" });
+  });
+
+  it("signs nobody out when it is cancelled just as it took an older one's place", async () => {
+    await signInFile.keep("refresh-before");
     onRenamed = () => cancelSignIn();
     expect(await signIn()).toMatchObject({ ok: false, code: "aborted" });
     expect(await restoreSignIn()).toEqual({ state: "lost" });
+  });
+
+  it("asks for no consent when it was cancelled before Google gave the code", async () => {
+    onDeviceCode = () => cancelSignIn();
+    expect(await signIn()).toMatchObject({ ok: false, code: "aborted" });
+    expect(sent).toBe(0);
   });
 
   it("logs why nothing was kept, without the path", async () => {

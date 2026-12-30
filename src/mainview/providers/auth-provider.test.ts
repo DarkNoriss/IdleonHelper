@@ -2,7 +2,11 @@
 // main process made up.
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import * as React from "react";
-import type { RestoreResult, SignInResult } from "../../shared/rpc-schema";
+import type {
+  AwaitingConsent,
+  RestoreResult,
+  SignInResult,
+} from "../../shared/rpc-schema";
 
 type User = { uid: string; email: string; displayName: string } | null;
 const userOf = (uid: string) => ({
@@ -23,11 +27,14 @@ const become = (user: User): void => {
     tellUser(user);
   }
 };
-let onCredential: () => Promise<void> = async () => {};
+let onCredential: (uid: string) => Promise<void> = async () => {};
+let onFirebaseSignOut: () => void = () => {};
 let asked: string[] = [];
 let restored: () => Promise<RestoreResult>;
 let consented: SignInResult;
 let onConsent: () => Promise<void>;
+let onCancel: () => void;
+let tellConsent: (consent: AwaitingConsent) => void = () => {};
 let signedOut: { ok: true } | { ok: false; message: string };
 
 mock.module("../firebase/client", () => ({ auth }));
@@ -43,11 +50,14 @@ mock.module("firebase/auth", () => ({
   },
   // The made-up ID token is the account's uid.
   signInWithCredential: async (_auth: unknown, uid: string) => {
-    await onCredential();
+    await onCredential(uid);
     become(userOf(uid));
     return { user: userOf(uid) };
   },
-  signOut: async () => become(null),
+  signOut: async () => {
+    onFirebaseSignOut();
+    become(null);
+  },
 }));
 // Effects run at once: a component is called here, never mounted.
 const endings: unknown[] = [];
@@ -57,7 +67,10 @@ mock.module("react", () => ({
 }));
 mock.module("../lib/save-push", () => ({ startSavePush: () => () => {} }));
 mock.module("../lib/rpc", () => ({
-  onMessage: () => () => {},
+  onMessage: (_name: string, next: typeof tellConsent) => {
+    tellConsent = next;
+    return () => {};
+  },
   rpc: {
     request: {
       authRestore: () => {
@@ -68,6 +81,11 @@ mock.module("../lib/rpc", () => ({
         asked.push("consent");
         await onConsent();
         return consented;
+      },
+      authCancel: async () => {
+        asked.push("cancel");
+        onCancel();
+        return { ok: true };
       },
       authSignOut: async () => {
         asked.push("sign out");
@@ -99,6 +117,7 @@ afterAll(() => {
 
 const {
   AuthProvider,
+  cancelSignIn,
   followUser,
   restoreSharedSignIn,
   signInWithGoogle,
@@ -121,6 +140,8 @@ beforeEach(() => {
   kept.clear();
   asked = [];
   onCredential = async () => {};
+  onFirebaseSignOut = () => {};
+  onCancel = () => {};
   restored = async () => ({ state: "signed-out" });
   consented = { ok: true, idToken: "one", kept: true };
   onConsent = async () => {};
@@ -279,6 +300,148 @@ describe("the sign-in button", () => {
     }
   );
 
+  /** The main process shows the code; the player answers when told to. */
+  const codeIsShown = () => {
+    const shown = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
+    onConsent = () => {
+      tellConsent({ userCode: "CODE", verificationUrl: "url", expiresAt: 1 });
+      shown.resolve();
+      return answered.promise;
+    };
+    return { shown: shown.promise, answer: answered.resolve };
+  };
+  const code = () => useConnectionStore.getState().userCode;
+  /** Firebase waits with this account until told to go on. */
+  const firebaseHolds = (held: string) => {
+    const reached = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    onCredential = async (next) => {
+      if (next === held) {
+        reached.resolve();
+        await goOn.promise;
+      }
+    };
+    return { reached: reached.promise, goOn: goOn.resolve };
+  };
+
+  describe("with the listener of the window", () => {
+    beforeEach(async () => {
+      auth.currentUser = null;
+      restored = async () => ({ state: "never-shared" });
+      AuthProvider({ children: null });
+      await Bun.sleep(0);
+      asked = [];
+      useRawJsonStore.getState().setRawJson("{}");
+    });
+
+    test("wins over the shared account that Firebase still takes", async () => {
+      restored = async () => ({ state: "signed-in", idToken: "two" });
+      const firebase = firebaseHolds("two");
+      const consent = codeIsShown();
+      const start = restoreSharedSignIn();
+      await firebase.reached;
+      expect(status()).toBe("restoring");
+      const press = signInWithGoogle();
+      await consent.shown;
+      consent.answer();
+      await Bun.sleep(5);
+      firebase.goOn();
+      await Promise.all([start, press]);
+      expect(uid()).toBe("one");
+      expect(status()).toBe("connected");
+      expect(code()).toBeNull();
+      // It was the other account's.
+      expect(useRawJsonStore.getState().rawJson).toBe("");
+      expect(asked).not.toContain("cancel");
+    });
+
+    test("keeps its dialog when Firebase takes the shared account meanwhile", async () => {
+      restored = async () => ({ state: "signed-in", idToken: "two" });
+      const firebase = firebaseHolds("two");
+      const consent = codeIsShown();
+      const start = restoreSharedSignIn();
+      await firebase.reached;
+      const press = signInWithGoogle();
+      await consent.shown;
+      firebase.goOn();
+      await start;
+      expect(uid()).toBe("two");
+      expect(status()).toBe("awaiting-consent");
+      expect(code()).toBe("CODE");
+      consent.answer();
+      await press;
+      expect(uid()).toBe("one");
+      expect(status()).toBe("connected");
+    });
+
+    test.each<[string, RestoreResult]>([
+      ["is away", { state: "unknown", message: "away" }],
+      ["has another account", { state: "signed-in", idToken: "two" }],
+      ["is signed out", { state: "signed-out" }],
+    ])(
+      "keeps its dialog through a late answer that %s",
+      async (_name, late) => {
+        const answer = hangs();
+        const consent = codeIsShown();
+        const start = restoreSharedSignIn();
+        await Bun.sleep(0);
+        const press = signInWithGoogle();
+        await consent.shown;
+        answer.resolve(late);
+        await start;
+        expect(status()).toBe("awaiting-consent");
+        expect(code()).toBe("CODE");
+        expect(useConnectionStore.getState().lastError).toBeNull();
+        consent.answer();
+        await press;
+        expect(uid()).toBe("one");
+      }
+    );
+
+    test("is not needed when the shared one comes before the code", async () => {
+      restored = async () => ({ state: "signed-in", idToken: "two" });
+      const firebase = firebaseHolds("two");
+      const aborted = Promise.withResolvers<void>();
+      onConsent = () => aborted.promise;
+      onCancel = () => {
+        // Sent just before the cancel came.
+        tellConsent({ userCode: "CODE", verificationUrl: "url", expiresAt: 1 });
+        aborted.resolve();
+      };
+      consented = { ok: false, code: "aborted", message: "sign-in cancelled" };
+      const start = restoreSharedSignIn();
+      await firebase.reached;
+      const press = signInWithGoogle();
+      await Bun.sleep(0);
+      firebase.goOn();
+      await Promise.all([start, press]);
+      expect(asked).toEqual(["restore", "consent", "cancel"]);
+      expect(uid()).toBe("two");
+      expect(status()).toBe("connected");
+      expect(code()).toBeNull();
+      expect(useConnectionStore.getState().lastError).toBeNull();
+    });
+
+    test("leaves no dialog open after a sign-out ended it", async () => {
+      onConsent = async () => {
+        await signOutFromGoogle();
+        // Sent before the main process was told of the sign-out.
+        tellConsent({ userCode: "CODE", verificationUrl: "url", expiresAt: 1 });
+      };
+      consented = { ok: false, code: "aborted", message: "sign-in cancelled" };
+      await signInWithGoogle();
+      expect(code()).toBeNull();
+      expect(status()).toBe("idle");
+    });
+
+    test("stays connected when a signed-in window's dialog is closed", async () => {
+      starts(userOf("two"));
+      await cancelSignIn();
+      expect(status()).toBe("connected");
+    });
+  });
+
   test("goes to consent on a second press while the first still looks", async () => {
     starts(null);
     const answer = hangs();
@@ -359,6 +522,17 @@ describe("the sign-out", () => {
     await signOutFromGoogle();
     expect(asked).toEqual(["sign out"]);
     expect(uid()).toBeNull();
+  });
+
+  test("keeps the mark until Firebase has signed out", async () => {
+    // Else a window closed between the two stays signed in for good.
+    starts(null);
+    await signInWithGoogle();
+    onFirebaseSignOut = () => {
+      expect(kept.has("sign-in-is-shared")).toBe(true);
+    };
+    await signOutFromGoogle();
+    expect(kept.has("sign-in-is-shared")).toBe(false);
   });
 
   test("says when the shared sign-in could not be removed", async () => {

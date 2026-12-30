@@ -39,12 +39,13 @@ export type SignInResult =
   | { ok: true; idToken: string; kept: boolean }
   | { ok: false; code: string; message: string };
 
-/** The sign-in all builds share. `signed-out`: the player signed out, or never
- *  signed in. `lost`: it is of no use any more, with no sign-out. `unknown`: it
- *  could not be asked for now. */
+/** The sign-in all builds share. `signed-out`: the player signed out.
+ *  `never-shared`: no build kept one on this PC. `lost`: it is of no use any
+ *  more, with no sign-out. `unknown`: it could not be asked for now. */
 export type RestoreResult =
   | { state: "signed-in"; idToken: string }
   | { state: "signed-out" }
+  | { state: "never-shared" }
   | { state: "lost" }
   | { state: "unknown"; message: string };
 

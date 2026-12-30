@@ -29,23 +29,40 @@ export class DeviceFlowError extends Error {
   }
 }
 
+/** So that nothing waits for ever on a dead connection. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
 export const requestDeviceCode = async (
-  clientId: string
+  clientId: string,
+  signal: AbortSignal
 ): Promise<DeviceCodeResponse> => {
-  const res = await fetch(DEVICE_CODE_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: clientId, scope: SCOPES }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    logger.error("device-code request failed", res.status, body);
-    throw new DeviceFlowError(
-      "network",
-      `device code request failed (${res.status})`
-    );
+  try {
+    const res = await fetch(DEVICE_CODE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: clientId, scope: SCOPES }),
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ]),
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      logger.error("device-code request failed", res.status, body);
+      throw new DeviceFlowError(
+        "network",
+        `device code request failed (${res.status})`
+      );
+    }
+    return (await res.json()) as DeviceCodeResponse;
+  } catch (err) {
+    if (signal.aborted) {
+      throw new DeviceFlowError("aborted", "sign-in cancelled");
+    }
+    throw err instanceof DeviceFlowError
+      ? err
+      : new DeviceFlowError("network", "could not reach google");
   }
-  return (await res.json()) as DeviceCodeResponse;
 };
 
 type PollOptions = {
@@ -112,9 +129,6 @@ export const pollForToken = async ({
   throw new DeviceFlowError("expired_token", "sign-in timed out - try again");
 };
 
-/** So that a start of the app never waits on a dead connection. */
-const REFRESH_TIMEOUT_MS = 15_000;
-
 /**
  * A fresh ID token for a sign-in kept from before, with no consent step.
  * Throws `invalid_grant` when Google no longer takes the refresh token.
@@ -139,7 +153,7 @@ export const refreshIdToken = async ({
         refresh_token: refreshToken,
         grant_type: "refresh_token",
       }),
-      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     body = (await res.json()) as Record<string, unknown>;
   } catch {
