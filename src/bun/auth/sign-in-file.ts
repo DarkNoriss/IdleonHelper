@@ -44,7 +44,7 @@ export const codeOf = (error: unknown): unknown =>
 
 /** Windows refuses these while another build has the file open for a moment. */
 const BUSY_CODES: ReadonlySet<unknown> = new Set(["EBUSY", "EPERM", "EACCES"]);
-const BUSY_TRIES = 10;
+const BUSY_TRIES = 25;
 const BUSY_WAIT_MS = 20;
 
 /** A write takes moments: a temporary file this old is of a build that died. */
@@ -135,11 +135,12 @@ export const createSignInFile = ({
     const written = `${file}.${randomUUID()}.tmp`;
     try {
       await disk.writeFile(written, sealed, { mode: 0o600 });
+      // Not in the tries below: a look at the file can hold up another build.
+      hadFile = await stat(file).then(
+        () => true,
+        (error) => codeOf(error) !== "ENOENT"
+      );
       await whenNotBusy(async () => {
-        hadFile = await stat(file).then(
-          () => true,
-          (error) => codeOf(error) !== "ENOENT"
-        );
         signal?.throwIfAborted();
         await disk.rename(written, file);
       });
