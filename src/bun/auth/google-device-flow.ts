@@ -17,6 +17,7 @@ export type TokenResponse = {
   id_token: string;
   access_token: string;
   expires_in: number;
+  refresh_token?: string;
 };
 
 export class DeviceFlowError extends Error {
@@ -104,10 +105,51 @@ export const pollForToken = async ({
         "sign-in timed out - try again"
       );
     }
-    logger.error("device-code poll error", err, body);
+    // Never the body: it can hold tokens.
+    logger.error("device-code poll error", err);
     throw new DeviceFlowError(err, `sign-in failed: ${err}`);
   }
   throw new DeviceFlowError("expired_token", "sign-in timed out - try again");
+};
+
+/** So that a start of the app never waits on a dead connection. */
+const REFRESH_TIMEOUT_MS = 15_000;
+
+/**
+ * A fresh ID token for a sign-in kept from before, with no consent step.
+ * Throws `invalid_grant` when Google no longer takes the refresh token.
+ */
+export const refreshIdToken = async ({
+  clientId,
+  clientSecret,
+  refreshToken,
+}: {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}): Promise<string> => {
+  let body: Record<string, unknown>;
+  try {
+    const res = await fetch(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
+      }),
+      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+    });
+    body = (await res.json()) as Record<string, unknown>;
+  } catch {
+    throw new DeviceFlowError("network", "could not reach google");
+  }
+  if (typeof body.id_token === "string") {
+    return body.id_token;
+  }
+  const code = typeof body.error === "string" ? body.error : "no_id_token";
+  throw new DeviceFlowError(code, `sign-in failed: ${code}`);
 };
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>

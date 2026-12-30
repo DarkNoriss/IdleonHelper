@@ -1,10 +1,16 @@
 import { errorMessage } from "../../shared/error-message";
-import type { SignInResult } from "../../shared/rpc-schema";
+import type {
+  RestoreResult,
+  SignInResult,
+  SignOutResult,
+} from "../../shared/rpc-schema";
 import { getViewRpc } from "../main-window";
 import { logger } from "../utils/index";
+import { appSignInFile } from "./app-sign-in-file";
 import {
   DeviceFlowError,
   pollForToken,
+  refreshIdToken,
   requestDeviceCode,
 } from "./google-device-flow";
 import {
@@ -13,6 +19,26 @@ import {
 } from "./oauth-config";
 
 let inflight: AbortController | null = null;
+/** Goes up with each sign-out: an answer from before one signs nobody in. */
+let signOutCount = 0;
+
+/** Keeps the sign-in for every build (ADR 0122); false when it could not. */
+const keepForAll = async (
+  refreshToken: string | undefined
+): Promise<boolean> => {
+  try {
+    if (!refreshToken) {
+      throw new Error("google gave no refresh token");
+    }
+    await appSignInFile.keep(refreshToken);
+    return true;
+  } catch (err) {
+    logger.warn(`sign-in not kept for the other builds - ${errorMessage(err)}`);
+    // What is there is of the sign-in before, maybe of another account.
+    await appSignInFile.remove().catch(() => {});
+    return false;
+  }
+};
 
 /** Runs the Google device flow; resolves once the user consents or it fails. */
 export const signIn = async (): Promise<SignInResult> => {
@@ -39,8 +65,13 @@ export const signIn = async (): Promise<SignInResult> => {
       expiresInSec: dc.expires_in,
       signal,
     });
+    // Cancelled while Google answered.
+    if (signal.aborted) {
+      throw new DeviceFlowError("aborted", "sign-in cancelled");
+    }
+    const kept = await keepForAll(token.refresh_token);
     logger.log("authSignIn success");
-    return { ok: true as const, idToken: token.id_token };
+    return { ok: true as const, idToken: token.id_token, kept };
   } catch (err) {
     const code = err instanceof DeviceFlowError ? err.code : "unknown";
     const message = errorMessage(err, "sign-in failed");
@@ -60,4 +91,63 @@ export const cancelSignIn = (): { ok: true } => {
     inflight = null;
   }
   return { ok: true as const };
+};
+
+const RESTORE_TRIES = 3;
+
+/** Signs in from what any build kept, with no consent step. */
+export const restoreSignIn = async (): Promise<RestoreResult> => {
+  const signOutsBefore = signOutCount;
+  // Again only after a revoked token: another build can have put a new one there.
+  for (let tried = 1; ; tried++) {
+    const kept = await appSignInFile.read();
+    if (kept.state === "none") {
+      return { state: "signed-out" };
+    }
+    if (kept.state === "unknown") {
+      logger.warn("the shared sign-in could not be read");
+      return { state: "unknown", message: "could not read the kept sign-in" };
+    }
+    const { refreshToken } = kept;
+    try {
+      const idToken = await refreshIdToken({
+        clientId: GOOGLE_OAUTH_CLIENT_ID,
+        clientSecret: GOOGLE_OAUTH_CLIENT_SECRET,
+        refreshToken,
+      });
+      if (signOutCount !== signOutsBefore) {
+        return { state: "signed-out" };
+      }
+      logger.log("signed in from the shared sign-in");
+      return { state: "signed-in", idToken };
+    } catch (err) {
+      const code = err instanceof DeviceFlowError ? err.code : "unknown";
+      logger.warn("the shared sign-in was not taken", code);
+      if (code === "invalid_grant") {
+        await appSignInFile.removeIfHolds(refreshToken).catch(() => {
+          logger.warn("the revoked sign-in could not be removed");
+        });
+        if (tried < RESTORE_TRIES) {
+          continue;
+        }
+      }
+      return { state: "unknown", message: errorMessage(err, "sign-in failed") };
+    }
+  }
+};
+
+/** Signs out every build: none finds a sign-in at its next start. */
+export const signOut = async (): Promise<SignOutResult> => {
+  signOutCount++;
+  try {
+    await appSignInFile.remove();
+    logger.log("authSignOut: the shared sign-in is gone");
+    return { ok: true };
+  } catch (err) {
+    logger.error(`authSignOut failed - ${errorMessage(err)}`);
+    return {
+      ok: false,
+      message: "the kept sign-in could not be removed - sign out again",
+    };
+  }
 };

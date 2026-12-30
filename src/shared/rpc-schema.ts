@@ -35,8 +35,17 @@ export type StateChanged = {
 }[keyof AppState];
 
 export type SignInResult =
-  | { ok: true; idToken: string }
+  /** `kept`: every build finds this sign-in at its start (ADR 0122). */
+  | { ok: true; idToken: string; kept: boolean }
   | { ok: false; code: string; message: string };
+
+/** The sign-in all builds share. `unknown`: it could not be asked for now. */
+export type RestoreResult =
+  | { state: "signed-in"; idToken: string }
+  | { state: "signed-out" }
+  | { state: "unknown"; message: string };
+
+export type SignOutResult = { ok: true } | { ok: false; message: string };
 
 export type AwaitingConsent = {
   userCode: string;
@@ -115,6 +124,10 @@ export type AppRPC = {
       appIsDev: { params: void; response: boolean };
       authSignIn: { params: void; response: SignInResult };
       authCancel: { params: void; response: { ok: true } };
+      /** Signs in from what any build kept, with no consent step (#825). */
+      authRestore: { params: void; response: RestoreResult };
+      /** Removes the kept sign-in, for every build (#825). */
+      authSignOut: { params: void; response: SignOutResult };
       /** The last Minehead Cycles kept on disk, newest first (#572). */
       mineheadCyclesList: { params: void; response: MineheadCycleLine[] };
       /** The last Construction Cycles kept on disk, by session (#522). */

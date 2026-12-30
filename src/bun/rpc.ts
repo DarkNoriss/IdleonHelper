@@ -2,7 +2,7 @@ import { BrowserView } from "electrobun/bun";
 import { errorMessage } from "../shared/error-message";
 import type { AppRPC } from "../shared/rpc-schema";
 import { appAlerts } from "./alerts/index";
-import { cancelSignIn, signIn } from "./auth/auth-rpc";
+import { cancelSignIn, restoreSignIn, signIn, signOut } from "./auth/auth-rpc";
 import { isDevBuild } from "./build-info";
 import { getMainWindow } from "./main-window";
 import {
@@ -107,6 +107,8 @@ export const createAppRpc = () =>
         appIsDev: () => isDevBuild(),
         authSignIn: () => signIn(),
         authCancel: () => cancelSignIn(),
+        authRestore: () => restoreSignIn(),
+        authSignOut: () => signOut(),
         mineheadCyclesList: () => pastMineheadCycles(mineheadCycles()),
         constructionCyclesList: () => pastSessions(constructionCycles()),
       },

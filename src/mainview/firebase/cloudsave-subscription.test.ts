@@ -29,7 +29,10 @@ let readCompanions = Promise.withResolvers<{ exists: () => boolean }>();
 type User = { uid: string; email: string; displayName: string } | null;
 let tellUser: (user: User) => void = () => {};
 mock.module("./client", () => ({ auth: {}, database: {}, firestore: {} }));
-mock.module("../lib/rpc", () => ({ onMessage: () => () => {}, rpc: {} }));
+mock.module("../lib/rpc", () => ({
+  onMessage: () => () => {},
+  rpc: { request: { authSignOut: async () => ({ ok: true }) } },
+}));
 mock.module("firebase/auth", () => ({
   GoogleAuthProvider: {},
   onAuthStateChanged: (_auth: unknown, next: typeof tellUser) => {

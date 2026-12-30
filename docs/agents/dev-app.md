@@ -6,7 +6,8 @@ Several checkouts of this repo can run a dev app on one machine at the same time
 
 - **The app that runs the Autos keeps port 5173 and the default data folder.** Both are the defaults, so that app sets nothing.
 - **Every other dev app sets its own port** in `IDLEON_HELPER_VIEW_PORT`, on every command that starts it. Pick a free port from 1024 to 65535 that no other session uses, such as 5174 and up.
-- **A second dev app uses its own data folder.** The app has no setting of its own for it: the folder is `%LOCALAPPDATA%\com.idleon.helper\<channel>`, so set `LOCALAPPDATA` to an empty folder of yours for that one process. The sign-in, the settings and what the Autos remember are not there.
+- **A second dev app uses its own data folder.** The app has no setting of its own for it: the folder is `%LOCALAPPDATA%\com.idleon.helper\<channel>`, so set `LOCALAPPDATA` to an empty folder of yours for that one process. The settings and what the Autos remember are not there.
+- **The sign-in is one for all of them** (ADR 0122). It is in the user's profile folder, so your own data folder has it too: the app starts signed in, on any port. **Never sign out in your dev app**: that signs out every build on the PC, the one that runs the Autos too, at its next start. A build from before ADR 0122 keeps a sign-in of its own.
 
 ```bash
 LOCALAPPDATA="C:/path/to/your/own/folder" IDLEON_HELPER_VIEW_PORT=5180 bun run start
@@ -42,4 +43,4 @@ On Windows, 2026-12-25 (#719), with `IDLEON_HELPER_VIEW_PORT=5180` and `LOCALAPP
 - With `bun run dev:view` running first (Vite said `Local: http://localhost:5180/`), `bun run start` logged `Loading the view from the Vite dev server: http://localhost:5180`.
 - The app made `com.idleon.helper\dev` in the folder `LOCALAPPDATA` named.
 
-So both env vars reach the main process through `electrobun dev`. Not tried: `bun dev` as one command, macOS or Linux, and signing in from a second data folder.
+So both env vars reach the main process through `electrobun dev`. Not tried: `bun dev` as one command, macOS or Linux, and a start from a second data folder that takes the shared sign-in.

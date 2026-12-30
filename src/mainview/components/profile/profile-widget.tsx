@@ -12,18 +12,23 @@ export const ProfileWidget = () => {
   const displayName = useConnectionStore((s) => s.displayName);
   const lastUpdated = useConnectionStore((s) => s.lastUpdated);
   const isStale = useConnectionStore((s) => s.isStale);
+  const lastError = useConnectionStore((s) => s.lastError);
   const ageMs = useTickingAge(lastUpdated);
   const [open, setOpen] = useState(false);
 
   if (status === "idle" || status === "error") {
     return (
       <button
-        className="flex h-[18px] cursor-pointer items-center gap-1.5 rounded-[3px] border border-border bg-surface px-2 font-mono text-[10px] font-medium text-foreground"
+        className={cn(
+          "flex h-[18px] cursor-pointer items-center gap-1.5 rounded-[3px] border bg-surface px-2 font-mono text-[10px] font-medium text-foreground",
+          lastError === null ? "border-border" : "border-destructive"
+        )}
         onClick={() => {
           signInWithGoogle().catch(() => {
             // errors surface via the connection store
           });
         }}
+        title={lastError ?? undefined}
         type="button"
       >
         <GoogleG />

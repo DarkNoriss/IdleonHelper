@@ -139,6 +139,10 @@ _Avoid_: Daily job, daily task (that is one of the game's own), daily
 The game's own copy of the account on the PC it runs on (`mySave` in its LevelDB), written every few minutes. The app turns it into the **Save**'s shape with the game's own cloud-save builder, read from the installed game.
 _Avoid_: mySave, local file, LevelDB save
 
+**Shared sign-in**:
+The one Google sign-in of the player that every build of the app on this PC starts from. Signing out in one build ends it for all.
+_Avoid_: Session, login, account
+
 **Companion cache**:
 The last companion list the app fetched from Firebase, kept on disk until the player refetches it. Companions are in neither the **Local save** nor the cloud save.
 _Avoid_: Companion doc, comp data
