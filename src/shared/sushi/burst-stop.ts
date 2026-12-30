@@ -11,7 +11,12 @@
  */
 import { arrangementOrder } from "./arrange";
 import type { Board, SushiContext } from "./board";
-import { type BurstForecast, cookedFull, highestFirstBurst } from "./hold";
+import {
+  type BurstForecast,
+  type CookBand,
+  cookedFull,
+  highestFirstBurst,
+} from "./hold";
 import { liftProgress } from "./planner";
 import { planPark } from "./sort";
 
@@ -60,13 +65,13 @@ export const planEndsOf = (
  */
 export const nextBurstProgress = (
   end: Pick<PlanEnd, "board" | "context">,
-  cookTier: number
+  band: CookBand
 ): number => {
-  const filled = cookedFull(end.board, cookTier);
+  const filled = cookedFull(end.board, band.tier);
   const arranged =
     planPark(filled, end.context, arrangementOrder(filled, "descending")).at(-1)
       ?.prediction ?? filled;
-  return liftProgress(highestFirstBurst(arranged, end.context, cookTier).steps);
+  return liftProgress(highestFirstBurst(arranged, end.context, band).steps);
 };
 
 /** One plan end as the stop weighs it. */
@@ -91,7 +96,7 @@ export type BurstStop = {
 export type BurstStopInputs = {
   /** The forecast Burst's plan ends, in order (`planEndsOf`). */
   readonly ends: readonly PlanEnd[];
-  readonly cookTier: number;
+  readonly band: CookBand;
 };
 
 /**
@@ -102,8 +107,7 @@ export type BurstStopInputs = {
  */
 export const burstStop = (
   inputs: BurstStopInputs,
-  next: (end: PlanEnd) => number = (end) =>
-    nextBurstProgress(end, inputs.cookTier)
+  next: (end: PlanEnd) => number = (end) => nextBurstProgress(end, inputs.band)
 ): BurstStop | null => {
   const ends = inputs.ends.slice(-STOP_PLAN_ENDS);
   const last = ends.at(-1);

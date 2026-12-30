@@ -22,7 +22,13 @@ import type { ShakerKind } from "@/shared/sushi/shakers";
 import type { HsvColor } from "./hsv";
 import type { UpgraderStep } from "./upgrader";
 
-/** What Cook ranks first: Progress, the highest Tier, or the Combo record. */
+/**
+ * What Cook ranks first: Progress, the highest Tier, or the Combo record. With
+ * Heat of the East Wind every Burst Merges the highest pair first, whatever the
+ * Priority (ADR 0121). There "push-tier" only Merges the pairs above the Tier
+ * limit before each Burst, not after it, and plays each Burst to its end;
+ * "combo-record" plays as "auto" does.
+ */
 export type SushiPriority = "auto" | "push-tier" | "combo-record";
 
 /**

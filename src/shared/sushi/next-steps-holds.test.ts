@@ -86,18 +86,51 @@ describe("nextSteps: the Record hold (#252)", () => {
 });
 
 describe("nextSteps: no fodder for the Wind (ADR 0121)", () => {
-  it("a full Board of Tier 40s and no sushi of the Cook band: no Merge, no Consolidation, and it says why", () => {
-    const { steps } = run({}, (sushi) => {
-      sushi[0] = (sushi[0] as number[]).map((t, at) =>
-        Number(sushi[1]![at]) < 0 ? t : 39
-      );
-    });
-    const burst = step(steps, "burst")!;
-    expect(burst.decision).toBe("Burst on the full Board: 0 Merges");
-    expect(burst.reason).toContain(
-      "is there as fodder: no Merge is made, and any pair is kept"
+  /** Every owned Slot holds the sushi `tierAt` names, 1-based, by its place. */
+  const fullOf = (tierAt: (n: number) => number) => (sushi: Sushi) => {
+    let n = 0;
+    sushi[0] = (sushi[0] as number[]).map((t, at) =>
+      Number(sushi[1]![at]) < 0 ? t : tierAt(n++) - 1
     );
-    expect(step(steps, "consolidation")).toBeUndefined();
+  };
+
+  it("a full Board of pairs and no fodder: one Merge frees the Slot the Cook step waits for", () => {
+    const { steps } = run(
+      {},
+      fullOf(() => 40)
+    );
+    expect(step(steps, "cook")!.decision).toBe(
+      "Cook nothing until a Merge frees a Slot"
+    );
+    expect(step(steps, "burst")!.decision).toBe(
+      "Burst on the full Board: 1 Merge"
+    );
+  });
+
+  it("a full Board with pairs above the Tier limit and no fodder: those Merge first", () => {
+    const { steps } = run(
+      {},
+      fullOf((n) => (n < 4 ? 63 : 40))
+    );
+    const at = kinds(steps);
+    expect(at.indexOf("consolidation")).toBe(at.indexOf("burst") - 1);
+    expect(step(steps, "consolidation")!.decision).toBe(
+      "Consolidation: 2 Merges of Stranded sushi"
+    );
+  });
+
+  it("a full Board with no pair to Merge: neither step promises one", () => {
+    // More Slots than Tiers: the rest hold the Top Tier, which never Merges.
+    const { steps } = run(
+      {},
+      fullOf((n) => (n < 25 ? 63 - n : 64))
+    );
+    expect(step(steps, "cook")!.decision).toBe(
+      "Cook nothing: the Board is full, with no pair to Merge"
+    );
+    expect(step(steps, "burst")!.decision).toBe(
+      "Burst on the full Board: 0 Merges"
+    );
   });
 });
 
@@ -172,7 +205,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
   });
 
-  it("fuel for 10 Cooks: the Burst is played on the Board as it is (ADR 0119)", () => {
+  it("fuel for 10 Cooks of 61: no Burst yet, the pairs are kept (ADR 0121)", () => {
     // Fires left green and no Shake N' Bake fuel: the Save's fuel generation alone.
     const { steps } = run(
       {
@@ -187,13 +220,13 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
       "Cook Tier 32 into 10 empty Slots"
     );
     const burst = step(steps, "burst")!;
-    expect(burst.decision).toMatch(
-      /^Burst on the Board with 51 empty Slots: \d+ Merges$/
+    expect(burst.decision).toBe("no Burst yet: keep the pairs for more Cooks");
+    expect(burst.reason).toMatch(
+      /Heat of the East Wind .*; the Board has \d+ empty Slots, and a Burst on it now is worth \d+ % of one on the full Board, under 75 %$/
     );
-    expect(burst.reason).toContain("Heat of the East Wind");
   });
 
-  it("Push tier Bursts every Cycle as before, at the Wind's Cook tier", () => {
+  it("Push tier has no Fill hold, and Bursts on the Board its Cooks fill, at the Wind's Cook tier", () => {
     const steps = run({ ...LIMITED, priority: "push-tier" }).steps;
     expect(step(steps, "burst")!.decision).toMatch(/^Burst of \d+ Merges/);
     expect(step(steps, "cook")!.decision).toBe(

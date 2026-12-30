@@ -19,7 +19,10 @@ import {
 } from "./burst-stop";
 import {
   burstHold,
+  type BurstStart,
+  burstStart,
   comboRecordTerm,
+  type CookBand,
   type Hold,
   type HoldInputs,
   highestFirstBurst,
@@ -133,10 +136,18 @@ export type HighestFirstRequest = {
   readonly kind: "highest-first";
   readonly board: Board;
   readonly context: SushiContext;
-  readonly cookTier: number;
+  readonly band: CookBand;
   readonly merges: number;
   /** As `Budget.msSinceLastMerge`: set inside a Burst. */
   readonly msSinceLastMerge?: number;
+};
+
+/** Whether a Burst with the Wind starts on the Board now (ADR 0121). */
+export type BurstStartRequest = {
+  readonly kind: "burst-start";
+  readonly board: Board;
+  readonly context: SushiContext;
+  readonly band: CookBand;
 };
 
 export type PlanRequest = {
@@ -168,7 +179,7 @@ export type ArrangeRequest = {
   readonly only?: "descending";
   /** Set with the Wind: every forecast merges the highest pair first (ADR
    *  0121). Absent, the planner's own. */
-  readonly highestFirst?: { readonly cookTier: number };
+  readonly highestFirst?: CookBand;
 };
 
 export type NextStepsRequest = {
@@ -182,7 +193,7 @@ export type NextStepsRequest = {
  */
 export type BurstStopRequest = {
   readonly kind: "burst-stop";
-  readonly cookTier: number;
+  readonly band: CookBand;
   readonly burst:
     | { readonly kind: "ends"; readonly ends: readonly PlanEnd[] }
     | {
@@ -195,6 +206,7 @@ export type BurstStopRequest = {
 export type PlanningRequest =
   | PlanRequest
   | HighestFirstRequest
+  | BurstStartRequest
   | HoldRequest
   | ArrangeRequest
   | NextStepsRequest
@@ -209,21 +221,23 @@ export type PlanningAnswer<R extends PlanningRequest> = R extends
     ? Hold | null
     : R extends ArrangeRequest
       ? ArrangementPick
-      : R extends BurstStopRequest
-        ? BurstStop | null
-        : R extends SushiLookRequest
-          ? SushiLook
-          : NextSteps;
+      : R extends BurstStartRequest
+        ? BurstStart
+        : R extends BurstStopRequest
+          ? BurstStop | null
+          : R extends SushiLookRequest
+            ? SushiLook
+            : NextSteps;
 
 const burstStopOf = (r: BurstStopRequest): BurstStop | null => {
   const ends =
     r.burst.kind === "ends"
       ? r.burst.ends
       : planEndsOf(
-          highestFirstBurst(r.burst.board, r.burst.context, r.cookTier),
+          highestFirstBurst(r.burst.board, r.burst.context, r.band),
           r.burst.context
         );
-  return burstStop({ ends, cookTier: r.cookTier });
+  return burstStop({ ends, band: r.band });
 };
 
 const highestFirstOf = (r: HighestFirstRequest): Plan | BurstEnded => {
@@ -236,7 +250,7 @@ const highestFirstOf = (r: HighestFirstRequest): Plan | BurstEnded => {
   const { steps, comboScore } = highestFirstBurst(
     r.board,
     r.context,
-    r.cookTier,
+    r.band,
     r.merges
   );
   return {
@@ -263,6 +277,8 @@ export const answerPlanning = <R extends PlanningRequest>(
       ) as PlanningAnswer<R>;
     case "highest-first":
       return highestFirstOf(r) as PlanningAnswer<R>;
+    case "burst-start":
+      return burstStart(r.board, r.context, r.band) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
     case "arrange": {

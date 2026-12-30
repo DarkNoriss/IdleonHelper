@@ -67,9 +67,9 @@ export type CycleSummary = {
    */
   readonly arrangement?: "as it is" | "descending" | "sawtooth" | null;
   /**
-   * The Consolidation after the Cycle's last held Burst (#275, ADR 0019):
-   * the Merges of Stranded sushi and the Tier limit before and after. Null
-   * when no held Burst played; absent in summaries kept before #275.
+   * The Consolidations of the Cycle (#275, ADR 0019, 0121): the Merges of
+   * Stranded sushi and the Tier limit before and after. Null when none was
+   * made or looked for; absent in summaries kept before #275.
    */
   readonly consolidation?: {
     readonly merges: number;
@@ -107,8 +107,7 @@ export type CycleSummary = {
    * absent in summaries kept before #374.
    */
   readonly fillWaitMs?: number | null;
-  /** The pairs left on the Board as there was no fodder for the Wind (ADR
-   *  0121). */
+  /** The pairs kept as the Board was not full enough for a Burst (ADR 0121). */
   readonly pairsKept?: number;
 };
 

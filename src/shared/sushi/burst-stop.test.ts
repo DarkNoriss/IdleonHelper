@@ -11,6 +11,7 @@ import { liftProgress, type PlanStep } from "./planner";
 
 const context = defaultContext(60, { wind: true, comboMeter: true });
 const board = parseBoard(["35 35"]);
+const BAND = { tier: 35, top: 36 };
 
 /** Plan ends with this Burst's lift Progress so far at each. */
 const endsOf = (progress: readonly number[]): PlanEnd[] =>
@@ -26,7 +27,7 @@ describe("burstStop (ADR 0048)", () => {
   it("cuts the Burst where playing on leaves the next Burst no staircase", () => {
     // Plans 4 and 5 add little now and leave the next Burst low.
     const stop = burstStop(
-      { ends: endsOf([1e17, 8e17, 1.15e18, 1.16e18, 1.16e18]), cookTier: 35 },
+      { ends: endsOf([1e17, 8e17, 1.15e18, 1.16e18, 1.16e18]), band: BAND },
       nextOf([1e18, 1.2e18, 1.7e18, 5e15, 5e15])
     );
     expect(stop).toEqual({
@@ -39,7 +40,7 @@ describe("burstStop (ADR 0048)", () => {
 
   it("plays the whole Burst when its last plan end is best", () => {
     const stop = burstStop(
-      { ends: endsOf([1e17, 8e17, 1.2e18]), cookTier: 35 },
+      { ends: endsOf([1e17, 8e17, 1.2e18]), band: BAND },
       nextOf([1e18, 1e18, 1e18])
     );
     expect(stop?.plans).toBe(3);
@@ -48,7 +49,7 @@ describe("burstStop (ADR 0048)", () => {
 
   it("gives a tie to the longer Burst", () => {
     const stop = burstStop(
-      { ends: endsOf([1e18, 1e18, 1e18, 5e17]), cookTier: 35 },
+      { ends: endsOf([1e18, 1e18, 1e18, 5e17]), band: BAND },
       nextOf([1e18, 1e18, 1e18, 1e18])
     );
     // Plans 1 to 3 tie at 2e18; the longest of them stands.
@@ -60,7 +61,7 @@ describe("burstStop (ADR 0048)", () => {
     const stop = burstStop(
       {
         ends: endsOf([...Array(11).keys()].map((n) => n * 1e17)),
-        cookTier: 35,
+        band: BAND,
       },
       (end) => {
         weighed.push(end.plans);
@@ -73,10 +74,8 @@ describe("burstStop (ADR 0048)", () => {
   });
 
   it("has nothing to cut in a Burst of one plan", () => {
-    expect(burstStop({ ends: endsOf([1e18]), cookTier: 35 }, () => 0)).toBe(
-      null
-    );
-    expect(burstStop({ ends: [], cookTier: 35 }, () => 0)).toBe(null);
+    expect(burstStop({ ends: endsOf([1e18]), band: BAND }, () => 0)).toBe(null);
+    expect(burstStop({ ends: [], band: BAND }, () => 0)).toBe(null);
   });
 });
 
@@ -116,8 +115,8 @@ describe("planEndsOf", () => {
 describe("burstStop on the real Bursts", () => {
   /** The Burst forecast as Cook plays it. */
   const stopOn = (rows: readonly string[]) => {
-    const forecast = highestFirstBurst(parseBoard(rows), context, 35);
-    return burstStop({ ends: planEndsOf(forecast, context), cookTier: 35 });
+    const forecast = highestFirstBurst(parseBoard(rows), context, BAND);
+    return burstStop({ ends: planEndsOf(forecast, context), band: BAND });
   };
 
   it("cuts a Burst whose last plans Merge the staircase's pairs into singles", () => {

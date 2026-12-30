@@ -1407,6 +1407,9 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
 
   /** 10 Merges, so two plans: 14 sushi in order and one Slot to Cook into. */
   const LONG = "6 5 4 4 4 4 4 4 4 4 4 4 4 4 .";
+  /** Quality Freshness Lv 1: a Cook may come out one Tier higher, so the Cook
+   *  band is Tier 4 and 5. */
+  const BONUS = { ...WIND, 7: 1 };
   const mergesOf = (inputs: readonly string[]) =>
     inputs.filter((i) => kindOf(i) === "merge").length;
 
@@ -1436,7 +1439,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     ) =>
       onStation(
         LONG,
-        { fuel: 60 },
+        { fuel: 60, upgrades: BONUS },
         barTier,
         planning,
         { forecasting },
@@ -1451,7 +1454,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       expect(asked).toHaveLength(1);
       expect(asked[0]).toMatchObject({
         kind: "burst-stop",
-        cookTier: 4,
+        band: { tier: 4, top: 5 },
         burst: { kind: "ends" },
       });
       expect(lines).toContainEqual(
@@ -1546,14 +1549,14 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       const { planning, requests } = keptPlanning();
       const { inputs } = await onStation(
         LONG,
-        { fuel: 60, upgrades: { ...WIND, 39: 1 }, bestCombo: 3 },
+        { fuel: 60, upgrades: { ...BONUS, 39: 1 }, bestCombo: 3 },
         { ...barTier, priority },
         planning
       );
       expect(requests.map((r) => r.kind)).toContain("highest-first");
       expect(requests.map((r) => r.kind)).not.toContain("plan");
       expect(requests.find((r) => r.kind === "arrange")).toMatchObject({
-        highestFirst: { cookTier: 4 },
+        highestFirst: { tier: 4, top: 5 },
       });
       expect(inputs.find((i) => kindOf(i) === "merge")).toBe("merge 2>3");
     }
@@ -1573,7 +1576,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     };
     const { inputs, lines } = await onStation(
       LONG,
-      { fuel: 60, upgrades: { ...WIND, 39: 1 }, bestCombo: 3 },
+      { fuel: 60, upgrades: { ...BONUS, 39: 1 }, bestCombo: 3 },
       barTier,
       planning
     );
@@ -1787,7 +1790,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
               fuel: 60,
               cookTier: 4,
               highestTierEver: 63,
-              upgrades: FAST,
+              upgrades: { ...FAST, 7: 1 },
               fires: ORANGE,
             })
           ),

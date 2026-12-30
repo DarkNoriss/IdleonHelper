@@ -7,7 +7,7 @@ import sampleSave from "../../../docs/game-data/sample-save.json";
 import { defaultContext, parseBoard } from "./board";
 import { FIRE, fuelWorth, type StationModel } from "./optimizer";
 import { plan } from "./planner";
-import { type ObjectiveSpec, objectiveOf } from "./planning";
+import { answerPlanning, type ObjectiveSpec, objectiveOf } from "./planning";
 
 const model: StationModel = {
   maxCookTier: 36,
@@ -63,5 +63,35 @@ describe("the Priority objective as data (ADR 0035)", () => {
     // in it: 19 Tiers of Charcoal, 1 % of the fuel generation each, an hour.
     const charge = 19 * (model.fuelGenBase / 100) * fuelWorth(10);
     expect(score(true) - score(false)).toBeCloseTo(charge, 6);
+  });
+});
+
+describe("the next Merges of a Burst with the Wind (ADR 0121)", () => {
+  const ask = (comboMeter: boolean, msSinceLastMerge?: number) =>
+    answerPlanning({
+      kind: "highest-first",
+      board: parseBoard(["8 7 6 6 5 4 4"]),
+      context: defaultContext(63, { wind: true, comboMeter }),
+      band: { tier: 4, top: 5 },
+      merges: 8,
+      ...(msSinceLastMerge === undefined ? {} : { msSinceLastMerge }),
+    });
+
+  it("a Burst whose Combo window has run out has ended; without Combo Meter there is no window", () => {
+    expect(ask(true, 60_000).kind).toBe("burst-ended");
+    expect(ask(false, 60_000).kind).toBe("plan");
+    expect(ask(true, 0).kind).toBe("plan");
+    expect(ask(true).kind).toBe("plan");
+  });
+
+  it("tells whether a Burst starts on the Board now", () => {
+    expect(
+      answerPlanning({
+        kind: "burst-start",
+        board: parseBoard(["8 7 6 6 5 4 4"]),
+        context: defaultContext(63, { wind: true, comboMeter: false }),
+        band: { tier: 4, top: 5 },
+      })
+    ).toEqual({ starts: true, empty: 0, worth: null });
   });
 });

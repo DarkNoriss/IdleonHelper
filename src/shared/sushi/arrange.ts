@@ -8,7 +8,12 @@
  * into the next row's column 0.
  */
 import type { Board, SushiContext } from "./board";
-import { type BurstForecast, highestFirstBurst, planBurst } from "./hold";
+import {
+  type BurstForecast,
+  type CookBand,
+  highestFirstBurst,
+  planBurst,
+} from "./hold";
 import {
   boardProgress,
   type Budget,
@@ -152,7 +157,7 @@ export const pickArrangement = (
   objective: (board: Board) => Objective,
   budget: Budget,
   only?: "descending",
-  highestFirst?: { readonly cookTier: number }
+  highestFirst?: CookBand
 ): ArrangementPick => {
   const yardstick = objective(board);
   const kinds: readonly ArrangementKind[] =
@@ -164,7 +169,7 @@ export const pickArrangement = (
     const forecast =
       highestFirst === undefined
         ? planBurst(start, context, objective, budget)
-        : highestFirstBurst(start, context, highestFirst.cookTier);
+        : highestFirstBurst(start, context, highestFirst);
     const burst: readonly PlanStep[] = forecast.steps;
     const progressGained = boardProgress(forecast.board) - boardProgress(start);
     const score = yardstick.score({

@@ -71,7 +71,7 @@ const holdRequest: HoldRequest = {
   inputs: {
     board,
     context,
-    cookTier,
+    band: { tier: cookTier, top: cookTier + 1 },
     record: 100,
     priority: "auto",
     budget: SMALL,
@@ -84,7 +84,7 @@ const arrangeRequest: ArrangeRequest = {
   context,
   objective: planRequest.objective,
   budget: SMALL,
-  highestFirst: { cookTier },
+  highestFirst: { tier: cookTier, top: cookTier + 1 },
 };
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
 const noWindStation = station(noWind);
@@ -96,7 +96,7 @@ const nextStepsRequest: NextStepsRequest = {
 /** A held Burst's stop (ADR 0048): its forecast and a next Burst per plan end. */
 const burstStopRequest: BurstStopRequest = {
   kind: "burst-stop",
-  cookTier,
+  band: { tier: cookTier, top: cookTier + 1 },
   burst: { kind: "forecast", board, context },
 };
 

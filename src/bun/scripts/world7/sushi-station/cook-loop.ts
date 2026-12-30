@@ -37,7 +37,7 @@ export const runCook = async (run: CookRun): Promise<CookResult> => {
     log(
       "info",
       pairsKept > 0
-        ? `nothing more to Cook — ${plural(rounds, "round")}, ${made()}; ${pairsText(pairsKept)} kept, as there is no fodder for Heat of the East Wind to lift`
+        ? `nothing more to Cook — ${plural(rounds, "round")}, ${made()}; ${pairsText(pairsKept)} kept for a Burst on a fuller Board`
         : `nothing more to Cook or Merge — ${plural(rounds, "round")}, ${made()}`
     );
     isOrganizing = true;

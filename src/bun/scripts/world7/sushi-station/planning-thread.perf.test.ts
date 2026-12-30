@@ -45,6 +45,7 @@ const context = {
 };
 const model = stationModelFromSave(station);
 const cookTier = pickCookTier(model);
+const band = { tier: cookTier, top: cookTier + 1 };
 
 const planRequest: PlanRequest = {
   kind: "plan",
@@ -65,7 +66,7 @@ const planRequest: PlanRequest = {
 };
 const holdRequest: HoldRequest = {
   kind: "hold",
-  inputs: { board, context, cookTier, record: 100, priority: "auto" },
+  inputs: { board, context, band, record: 100, priority: "auto" },
 };
 
 /** The Fill hold's Arrangement (#272): whole-Burst forecasts, the highest pair first (ADR 0121). */
@@ -75,13 +76,13 @@ const arrangeRequest: ArrangeRequest = {
   context,
   objective: planRequest.objective,
   budget: HOLD_BUDGET,
-  highestFirst: { cookTier },
+  highestFirst: band,
 };
 
 /** A held Burst's stop (ADR 0048): its forecast and 8 next-Burst forecasts. */
 const burstStopRequest: BurstStopRequest = {
   kind: "burst-stop",
-  cookTier,
+  band,
   burst: { kind: "forecast", board, context },
 };
 

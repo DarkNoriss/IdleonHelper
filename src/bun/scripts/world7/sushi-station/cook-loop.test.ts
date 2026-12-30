@@ -232,19 +232,33 @@ describe("the loop (ADR 0119)", () => {
       settings: { ...at.run.settings, limitGameWindow: true },
     });
     expect(at.waits).toEqual([]);
-    expect(at.row()).not.toMatch(PAIR);
+    // Its one Cook leaves a Slot empty: the pairs are kept for the next Run.
+    expect(at.row()).toBe("4 4 3 2 1 .");
+    expect(at.lines).toContain(
+      "sushi-cook: nothing more to Cook — 2 rounds, 1 Cook, 0 Merges; 1 pair is kept for a Burst on a fuller Board"
+    );
   });
 
   test.each([
-    ["the Wind", { 29: 1 }, {}],
-    ["Push tier", { 29: 1 }, { priority: "push-tier" }],
-    ["no Heat of the East Wind", {}, {}],
-    ["Combo record without Combo Meter", {}, { priority: "combo-record" }],
+    ["a full Board, the Wind", "5 3 3 2 1 1", { 29: 1 }, {}],
+    [
+      "a full Board, Push tier",
+      "5 3 3 2 1 1",
+      { 29: 1 },
+      { priority: "push-tier" },
+    ],
+    ["no Heat of the East Wind", "5 3 3 2 1 1 .", {}, {}],
+    [
+      "Combo record without Combo Meter",
+      "5 3 3 2 1 1 .",
+      {},
+      { priority: "combo-record" },
+    ],
   ] as const)(
     "%s: no end with a pair the Board can still Merge",
-    async (_, owned, settings) => {
+    async (_, row, owned, settings) => {
       // No fuel comes: a Slot freed now is worth nothing to the planner.
-      const at = station("5 3 3 2 1 1 .", {
+      const at = station(row, {
         fuel: 0,
         upgrades: { 43: 1, 6: 3, ...owned },
       });
@@ -336,7 +350,8 @@ describe("the highest pair first, and no sweep without fodder (ADR 0121)", () =>
   /** The Tiers each Merge joins, in the order sent, on a row already sorted. */
   const merges = (at: ReturnType<typeof station>): string[] =>
     at.inputs.filter((i) => i.startsWith("merge"));
-  const WITH_METER = { 43: 1, 6: 3, 29: 1, 39: 1 };
+  /** The Cook bonus (7) makes the Cook band Tier 4 and 5. */
+  const WITH_METER = { 43: 1, 6: 3, 7: 1, 29: 1, 39: 1 };
 
   test.each([
     ["Priority Auto", {}],
@@ -374,34 +389,126 @@ describe("the highest pair first, and no sweep without fodder (ADR 0121)", () =>
     ]);
   });
 
-  test.each([
+  const PRIORITIES = [
     ["Priority Auto", {}],
     ["Push tier", { priority: "push-tier" }],
     ["a refused Priority", { priority: "combo-record" }],
-  ] as const)(
-    "%s: no fodder on the Board, no fuel: nothing is sorted or merged, and the end says that pairs are kept",
+  ] as const;
+
+  test.each(PRIORITIES)(
+    "%s: no fodder, a Slot empty and no fuel: the pairs the Wind could chain from are kept, one above the Tier limit is merged",
     async (_, settings) => {
-      // The Cook band is Tier 4 and 5; the 63s are Stranded sushi.
+      // The 63s are Stranded sushi: their Merge spends no sweep.
       const at = station("9 7 8 8 7 63 63 .", { fuel: 0 });
       const total = await runCook({
         ...at.run,
         settings: { ...at.run.settings, ...settings },
       });
-      expect(total).toEqual({ rounds: 1, cooks: 0, merges: 0 });
-      expect(merges(at)).toEqual([]);
+      expect(total).toEqual({ rounds: 2, cooks: 0, merges: 1 });
+      expect(merges(at)).toEqual(["merge 6>5"]);
       expect(stepsOf(at.lines)).not.toContain("sort");
-      expect(at.lines).toContain(
-        "sushi-cook: no fodder — no sushi at or under the Cook band (Tier 5) for Heat of the East Wind to lift: no Merge this round, 3 pairs are kept"
+      expect(at.lines.join("\n")).toContain(
+        "no Burst yet — the Board has 2 empty Slots"
       );
       expect(at.lines).toContain(
-        "sushi-cook: nothing more to Cook — 1 round, 0 Cooks, 0 Merges; 3 pairs are kept, as there is no fodder for Heat of the East Wind to lift"
+        "sushi-cook: nothing more to Cook — 2 rounds, 0 Cooks, 1 Merge; 2 pairs are kept for a Burst on a fuller Board"
       );
     }
   );
 
+  test.each(PRIORITIES)(
+    "%s: a full Board of pairs with no fodder merges to free a Slot, and Cooks go on",
+    async (_, settings) => {
+      const at = station("9 8 8 7 7 6 6", { fuel: 400 });
+      const total = await runCook({
+        ...at.run,
+        settings: { ...at.run.settings, ...settings },
+      });
+      expect(merges(at)[0]).toBe("merge 1>2");
+      // Until the Board is one staircase, with no pair left to Merge.
+      expect(total.cooks).toBe(3);
+      expect(at.row()).toBe("10 9 8 7 6 5 4");
+    }
+  );
+
+  test.each(PRIORITIES)(
+    "%s: a full Board with pairs above the Tier limit merges those first, and Cooks into their Slots",
+    async (_, settings) => {
+      const at = station("63 63 62 62 9 8 7", { fuel: 200 });
+      const total = await runCook({
+        ...at.run,
+        settings: { ...at.run.settings, ...settings },
+      });
+      expect(at.row()).toMatch(/\b64\b/);
+      expect(merges(at).slice(0, 2)).toEqual(["merge 3>2", "merge 1>0"]);
+      expect(total.cooks).toBeGreaterThanOrEqual(3);
+    }
+  );
+
+  test("Push tier merges the pair above the Tier limit before any Burst, while the fuel comes", async () => {
+    const at = station("63 63 9 8 4 4 . .", {
+      fuel: ONE_COOK,
+      upgrades: { 43: 1, 6: 3, 29: 1, 11: 2 },
+    });
+    const played = stopAfterRounds(at, 2, { priority: "push-tier" });
+    await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(merges(at)[0]).toBe("merge 1>0");
+    expect(at.row()).toMatch(/\b64\b/);
+  });
+
+  test("one Cook and many empty Slots, with no more fuel: no Burst, though that Cook is fodder", async () => {
+    const at = station("12 11 10 9 8 7 6 6 6 . . . . . .", {
+      fuel: ONE_COOK,
+    });
+    const total = await runCook(at.run);
+    expect(total).toEqual({ rounds: 2, cooks: 1, merges: 0 });
+    expect(at.lines.join("\n")).toMatch(
+      /no Burst yet — the Board has 5 empty Slots, and a Burst on it now is worth \d+ % of one on the full Board/
+    );
+  });
+
+  test("the fuel is out with one Slot left of a Board of fodder: the Burst is worth it, and is played", async () => {
+    const at = station("9 8 7 6 6 5 5 4 4 4 .", { fuel: 0 });
+    const total = await runCook(at.run);
+    expect(total.merges).toBeGreaterThan(2);
+  });
+
+  test("a refused Priority merges the highest pair first too", async () => {
+    const at = station("8 7 6 6 5 4 4", {
+      fuel: 0,
+      upgrades: { 43: 1, 6: 3, 7: 1, 29: 1 },
+    });
+    await runCook({
+      ...at.run,
+      settings: { ...at.run.settings, priority: "combo-record" },
+    });
+    expect(merges(at).slice(0, 3)).toEqual([
+      "merge 2>3",
+      "merge 1>3",
+      "merge 0>3",
+    ]);
+  });
+
+  test("fodder goes as high as the Cook bonus: up to the Cook tier without one, two Tiers over it past 100 %", async () => {
+    const lastLine = async (level: number) => {
+      const at = station("9 8 8 7 6 5", {
+        fuel: 0,
+        upgrades: { 43: 1, 6: 3, 29: 1, 7: level },
+      });
+      await runCook(at.run);
+      return at.lines.join("\n");
+    };
+    expect(await lastLine(0)).toContain("Cook band (Tier 4)");
+    expect(await lastLine(60)).toContain("Cook band (Tier 5)");
+    expect(await lastLine(200)).toContain("Cook band (Tier 6)");
+  });
+
   test("the Burst stops when a Merge lifts the last fodder: the pairs left are kept", async () => {
     // 8 + 8 makes a second 9 and lifts the 7, the 6 and the 5, the last fodder.
-    const at = station("9 8 8 7 6 5", { fuel: 0 });
+    const at = station("9 8 8 7 6 5", {
+      fuel: 0,
+      upgrades: { 43: 1, 6: 3, 29: 1, 7: 1 },
+    });
     const total = await runCook(at.run);
     expect(merges(at)).toEqual(["merge 1>2"]);
     expect(total.merges).toBe(1);
@@ -483,7 +590,7 @@ describe("Frozen Frames in a later round, or while the Board is organized", () =
 
   test("the Organize at the end freezes: no input after it", async () => {
     const { at, ended, inputs } = await freezes("7h . 5 4 .h", (lines) =>
-      lines.some((l) => l.includes("nothing more to Cook or Merge"))
+      lines.some((l) => l.includes("nothing more to Cook"))
     );
     expect(at.lines.join("\n")).toContain("MOVE mode did not turn on");
     expect(ended).toBeInstanceOf(FrozenFrames);

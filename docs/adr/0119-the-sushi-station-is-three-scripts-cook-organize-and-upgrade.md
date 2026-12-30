@@ -2,7 +2,7 @@
 
 _#821. Supersedes ADR 0012 for the Sushi Station (one Cycle a Run, and the time of the next), the pick by forecast of ADR 0018, and what ADR 0111 and 0117 left of "stop after this Cycle". Amends ADR 0013, 0015 and 0052 (no Burst is held for a later Run, no shopping and no Shakers between Cooks), 0092 (no Sushi step) and 0118 (the station goes by the travel helper)._
 
-_Amended by ADR 0121: with Heat of the East Wind the loop may end with pairs on the **Board**, when there is no **Fodder**._
+_Amended by ADR 0121: with Heat of the East Wind the loop may end with pairs on a **Board** that is not full, when a **Burst** on it is worth too little. A full **Board** with a pair always **Merges**, so while fuel comes the loop still does not end by itself._
 
 _ADR 0120 adds a fourth **Script**, Spice, for the Shakers, and **Dashboard alerts**._
 

@@ -54,6 +54,16 @@ const PRIORITY_OPTIONS: { value: SushiPriority; label: string }[] = [
   { value: "combo-record", label: "Combo record" },
 ];
 
+/** What each Priority does, without Heat of the East Wind and with it (ADR
+ *  0121). */
+const PRIORITY_NOTES: Record<SushiPriority, string> = {
+  auto: "the Merges worth the most Progress; with Heat of the East Wind, the highest pair first",
+  "push-tier":
+    "the highest Tier first; with Heat of the East Wind as Auto, but pairs above the Tier limit Merge before each Burst, and each Burst is played to its end",
+  "combo-record":
+    "the highest Combo first, with Combo Meter; with Heat of the East Wind it Merges as Auto does",
+};
+
 const SourceChip = ({ source, age }: { source: AnswerSource; age: string }) => (
   <span
     className={cn(
@@ -101,6 +111,9 @@ const SettingsPanel = ({
           />
         </div>
       </div>
+      <span className="text-text-muted">
+        {PRIORITY_NOTES[settings.priority]}
+      </span>
       <div className="flex items-center gap-2">
         <span className="w-[110px] text-text-dim">bucks reserve</span>
         <div className="w-[70px]">
