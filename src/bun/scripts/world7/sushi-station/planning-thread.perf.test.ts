@@ -68,21 +68,21 @@ const holdRequest: HoldRequest = {
   inputs: { board, context, cookTier, record: 100, priority: "auto" },
 };
 
-/** The Fill hold's Arrangement (#272): three whole-Burst forecasts, and two of other staircase starts (ADR 0060). */
+/** The Fill hold's Arrangement (#272): whole-Burst forecasts, the highest pair first (ADR 0121). */
 const arrangeRequest: ArrangeRequest = {
   kind: "arrange",
   board,
   context,
   objective: planRequest.objective,
   budget: HOLD_BUDGET,
-  staircase: { cookTier },
+  highestFirst: { cookTier },
 };
 
 /** A held Burst's stop (ADR 0048): its forecast and 8 next-Burst forecasts. */
 const burstStopRequest: BurstStopRequest = {
   kind: "burst-stop",
   cookTier,
-  burst: { kind: "forecast", board, context, objective: planRequest.objective },
+  burst: { kind: "forecast", board, context },
 };
 
 const planning = createSushiPlanning({

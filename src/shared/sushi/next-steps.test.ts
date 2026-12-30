@@ -69,8 +69,7 @@ describe("nextSteps on the Sample Save", () => {
     // fuel of every empty Slot rather than staying for it.
     const { steps } = run({ limitGameWindow: true });
     const c = step(steps, "consolidation")!;
-    // The held Burst is played Combo first (ADR 0039); on the Sample Save it
-    // leaves 11 pairs of Stranded sushi (3 with Priority Auto's objective).
+    // On the Sample Save the held Burst leaves 11 pairs of Stranded sushi.
     expect(c.decision).toBe("Consolidation: 11 Merges of Stranded sushi");
     expect(c.reason).toEndWith(": 11 Slots freed, Tier limit 54 -> 57");
   });

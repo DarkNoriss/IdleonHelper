@@ -1,5 +1,7 @@
 # A held Burst stops where it and the next Burst gain the most
 
+_Amended by ADR 0121: the **Burst** and the next one's forecast both Merge the highest pair first; the stop stays._
+
 _Amends ADR 0039, which plays a held **Burst** until a plan makes no **Merge**. #354 of map #323._
 
 Under the **Fill hold**, **Auto** plays each held **Burst** Combo first (ADR 0039), but no longer to its last plan. Before the **Burst** starts, the forecast that picked the **Arrangement** splits it into plans. For the end of each of the last 8 plans, **Auto** forecasts the next **Burst**. That forecast runs on the **Board** the plan leaves, cooked full at the **Cook tier**, in the descending **Arrangement**, Combo first. The **Burst** stops at the plan end where its own lift **Progress** so far plus the next **Burst**'s forecast lift **Progress** is highest. A tie goes to the longer **Burst**. The forecasts run in a worker while the **Burst** plays (ADR 0014). Everything else stays: the **Consolidation**, the park and the Cooks.

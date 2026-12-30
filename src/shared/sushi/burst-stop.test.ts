@@ -6,8 +6,8 @@ import {
   planEndsOf,
   STOP_PLAN_ENDS,
 } from "./burst-stop";
-import { HOLD_BUDGET, planBurst } from "./hold";
-import { comboObjective, liftProgress, type PlanStep } from "./planner";
+import { highestFirstBurst } from "./hold";
+import { liftProgress, type PlanStep } from "./planner";
 
 const context = defaultContext(60, { wind: true, comboMeter: true });
 const board = parseBoard(["35 35"]);
@@ -113,28 +113,23 @@ describe("planEndsOf", () => {
   });
 });
 
-describe("burstStop on the real planner", () => {
-  /** The Burst forecast Combo first, as the Arrangement's pick plans it. */
+describe("burstStop on the real Bursts", () => {
+  /** The Burst forecast as Cook plays it. */
   const stopOn = (rows: readonly string[]) => {
-    const forecast = planBurst(
-      parseBoard(rows),
-      context,
-      () => comboObjective(),
-      HOLD_BUDGET
-    );
+    const forecast = highestFirstBurst(parseBoard(rows), context, 35);
     return burstStop({ ends: planEndsOf(forecast, context), cookTier: 35 });
   };
 
   it("cuts a Burst whose last plans Merge the staircase's pairs into singles", () => {
-    // Played to its end, the Burst leaves one sushi of each high Tier and
-    // nothing to climb them: the next Burst lifts about 6e14.
     const stop = stopOn([
-      "57 57 56 56 55 55 54 54 53 53 52 52 51 51 50",
-      "50 49 49 48 48 47 47 46 46 45 45 44 44 43 43",
-      "42 41 40 39 38 37 36 35 35 35 35 35 35 35 35",
+      "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44",
+      "43 42 41 40 39 38 37 36 35 35 35 35 35 35 35",
+      "35 35 35 35 35 35 35 35 35 35 35 35 35 35 35",
+      "35 35 35 35 35 35 35 35 35 35 35 35 35 35 35",
+      "35 35 35 35 35 35 35 35 35 35 35 35 35 35 35",
     ]);
-    expect(stop?.of).toBe(5);
-    expect(stop?.plans).toBeLessThan(5);
+    expect(stop?.of).toBe(6);
+    expect(stop?.plans).toBeLessThan(6);
     expect(stop!.picked.now + stop!.picked.next).toBeGreaterThan(
       stop!.full.now + stop!.full.next
     );
@@ -142,9 +137,9 @@ describe("burstStop on the real planner", () => {
 
   it("plays the whole Burst when its end leaves the next Burst as much", () => {
     const stop = stopOn([
-      "58 57 56 55 54 53 52 51 50 49 48 47 46 45 44",
-      "43 42 41 40 39 38 37 36 35 35 35 35 35 35 35",
-      "35 35 35 35 35 35 35 35 35 35 35 35 35 35 35",
+      "57 57 56 56 55 55 54 54 53 53 52 52 51 51 50",
+      "50 49 49 48 48 47 47 46 46 45 45 44 44 43 43",
+      "42 41 40 39 38 37 36 35 35 35 35 35 35 35 35",
     ]);
     expect(stop?.plans).toBe(stop?.of);
   });

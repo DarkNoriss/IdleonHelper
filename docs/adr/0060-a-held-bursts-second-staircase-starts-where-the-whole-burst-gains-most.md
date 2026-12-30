@@ -1,5 +1,7 @@
 # A held Burst's second Staircase starts where the whole Burst gains the most Progress
 
+_Superseded by ADR 0121 for every **Burst** with Heat of the East Wind: the highest pair goes first, and no start is picked._
+
 _Amends ADR 0039: under **Priority** Auto the **Combo** no longer decides where a held **Burst**'s second **Staircase** starts. #397 of map #323._
 
 Under **Priority** Auto, the forecast that picked the **Arrangement** gets one more look before the **Burst** starts. The second **Staircase** is the first **Merge** onto a **Cook band** sushi other than the first one's target. Its start is compared with two others:

@@ -41,7 +41,11 @@ const ROW = "1 2 3 4 .";
 
 const gloveOn = gloveLook("on") as Extract<RecordedLook, { op: "readSlots" }>;
 
-const station = (row: string, spec: Partial<SaveSpec> = {}) => {
+const station = (
+  row: string,
+  spec: Partial<SaveSpec> = {},
+  takesDrag?: (n: number) => boolean
+) => {
   const token = createCancellationToken();
   const save: SaveSpec = {
     rows: [row],
@@ -56,9 +60,10 @@ const station = (row: string, spec: Partial<SaveSpec> = {}) => {
   const sim = stationSim(replay.game, {
     board: parseBoard([row]),
     cookTier: COOK_TIER,
+    ...(takesDrag === undefined ? {} : { takesDrag }),
     context: defaultContext(63, {
       wind: (save.upgrades?.[29] ?? 0) > 0,
-      comboMeter: false,
+      comboMeter: (save.upgrades?.[39] ?? 0) > 0,
     }),
   });
   const lines: string[] = [];
@@ -162,9 +167,9 @@ describe("the loop (ADR 0119)", () => {
 
     expect(stepsOf(at.lines)).toEqual(["cook", "sort", "plan", "organize"]);
     // The second round found nothing to do, and that ended it.
-    expect(total).toEqual({ rounds: 2, cooks: 1, merges: 2 });
+    expect(total).toEqual({ rounds: 2, cooks: 1, merges: 1 });
     expect(at.inputs.slice(0, 3)).toEqual(["cook", "swap 0>4", "swap 1>3"]);
-    expect(at.row()).toBe("5 4 3 . .");
+    expect(at.row()).toBe("5 4 3 2 .");
   });
 
   test("a Board with nothing to Cook or Merge from the start is organized too", async () => {
@@ -266,15 +271,14 @@ describe("the loop (ADR 0119)", () => {
   });
 
   test("a stop in the middle of a round counts what the round did", async () => {
-    const at = station(ROW, { fuel: ONE_COOK });
-    let drags = 0;
+    const at = station("5 4 4 4 4 .", { fuel: ONE_COOK });
     const played = runCook({
       ...at.run,
       game: {
         ...at.run.game,
         drag: async (...args) => {
-          // The sort's two Swaps, a Move, the first Merge, and then the stop.
-          if (drags++ === 4) {
+          // The first Merge, and then the stop.
+          if (at.inputs.some((i) => i.startsWith("merge"))) {
             at.token.cancel();
             throw new OperationCancelledError();
           }
@@ -325,6 +329,102 @@ describe("the loop (ADR 0119)", () => {
     await runCook(at.run);
     // Every input is a Cook or a drag on the Board: no tab, no button.
     expect(at.inputs.filter((i) => i.startsWith("click"))).toEqual([]);
+  });
+});
+
+describe("the highest pair first, and no sweep without fodder (ADR 0121)", () => {
+  /** The Tiers each Merge joins, in the order sent, on a row already sorted. */
+  const merges = (at: ReturnType<typeof station>): string[] =>
+    at.inputs.filter((i) => i.startsWith("merge"));
+  const WITH_METER = { 43: 1, 6: 3, 29: 1, 39: 1 };
+
+  test.each([
+    ["Priority Auto", {}],
+    ["the Combo record Priority", { priority: "combo-record" }],
+    ["Push tier", { priority: "push-tier" }],
+  ] as const)(
+    "%s: the Burst opens with the highest pair, and goes on with the pair that makes",
+    async (_, settings) => {
+      // The planner would open with the 4s, or lift the 5 first.
+      const at = station("8 7 6 6 5 4 4", { fuel: 0, upgrades: WITH_METER });
+      await runCook({
+        ...at.run,
+        settings: { ...at.run.settings, ...settings },
+      });
+      // 6 + 6 makes a 7, 7 + 7 an 8, 8 + 8 a 9.
+      expect(merges(at).slice(0, 3)).toEqual([
+        "merge 2>3",
+        "merge 1>3",
+        "merge 0>3",
+      ]);
+    }
+  );
+
+  test("a lost drag does not change the order: the Merge is planned again from the Board as read", async () => {
+    const at = station(
+      "8 7 6 6 5 4 4",
+      { fuel: 0, upgrades: WITH_METER },
+      (n) => n > 3
+    );
+    await runCook(at.run);
+    expect(merges(at).slice(0, 3)).toEqual([
+      "merge 2>3",
+      "merge 1>3",
+      "merge 0>3",
+    ]);
+  });
+
+  test.each([
+    ["Priority Auto", {}],
+    ["Push tier", { priority: "push-tier" }],
+    ["a refused Priority", { priority: "combo-record" }],
+  ] as const)(
+    "%s: no fodder on the Board, no fuel: nothing is sorted or merged, and the end says that pairs are kept",
+    async (_, settings) => {
+      // The Cook band is Tier 4 and 5; the 63s are Stranded sushi.
+      const at = station("9 7 8 8 7 63 63 .", { fuel: 0 });
+      const total = await runCook({
+        ...at.run,
+        settings: { ...at.run.settings, ...settings },
+      });
+      expect(total).toEqual({ rounds: 1, cooks: 0, merges: 0 });
+      expect(merges(at)).toEqual([]);
+      expect(stepsOf(at.lines)).not.toContain("sort");
+      expect(at.lines).toContain(
+        "sushi-cook: no fodder — no sushi at or under the Cook band (Tier 5) for Heat of the East Wind to lift: no Merge this round, 3 pairs are kept"
+      );
+      expect(at.lines).toContain(
+        "sushi-cook: nothing more to Cook — 1 round, 0 Cooks, 0 Merges; 3 pairs are kept, as there is no fodder for Heat of the East Wind to lift"
+      );
+    }
+  );
+
+  test("the Burst stops when a Merge lifts the last fodder: the pairs left are kept", async () => {
+    // 8 + 8 makes a second 9 and lifts the 7, the 6 and the 5, the last fodder.
+    const at = station("9 8 8 7 6 5", { fuel: 0 });
+    const total = await runCook(at.run);
+    expect(merges(at)).toEqual(["merge 1>2"]);
+    expect(total.merges).toBe(1);
+    expect(at.lines.join("\n")).toContain("no fodder is left");
+    expect(at.lines.join("\n")).toContain("; 1 pair is kept");
+  });
+
+  test("no fodder yet, and a Cook's fuel comes: it waits for it, Cooks, and merges then", async () => {
+    const at = station("9 8 8 7 7 .", {
+      fuel: 0,
+      upgrades: { 43: 1, 6: 3, 29: 1, 11: 2 },
+    });
+    const played = stopAfterRounds(at, 1);
+    await expect(played).rejects.toBeInstanceOf(OperationCancelledError);
+    expect(at.waits.length).toBeGreaterThan(0);
+    expect(at.inputs[0]).toBe("cook");
+    expect(merges(at)[0]).toBe("merge 1>2");
+  });
+
+  test("without the Wind there is no sweep to waste: the pairs are merged with no fodder too", async () => {
+    const at = station("9 8 8 7 7 .", { fuel: 0, upgrades: { 43: 1, 6: 3 } });
+    await runCook(at.run);
+    expect(at.row()).not.toMatch(PAIR);
   });
 });
 

@@ -9,11 +9,7 @@
  */
 import type { SushiPriority } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
-import {
-  type ArrangementPick,
-  pickArrangement,
-  withStaircase,
-} from "./arrange";
+import { type ArrangementPick, pickArrangement } from "./arrange";
 import type { Board, SushiContext } from "./board";
 import {
   type BurstStop,
@@ -24,10 +20,9 @@ import {
 import {
   burstHold,
   comboRecordTerm,
-  HOLD_BUDGET,
   type Hold,
   type HoldInputs,
-  planBurst,
+  highestFirstBurst,
 } from "./hold";
 import { knowledgeTerm } from "./knowledge";
 import { type CycleHistory, knowledgeRateFromSave } from "./knowledge-rate";
@@ -37,6 +32,9 @@ import { objectiveFor, progressPerHour, type StationModel } from "./optimizer";
 import {
   type BurstEnded,
   type Budget,
+  burstEndedAt,
+  DEFAULT_TIMING,
+  liftProgress,
   type Objective,
   type Plan,
   plan,
@@ -130,6 +128,17 @@ export const objectiveOnBoard = (
 export const objectiveOf = (spec: ObjectiveSpec): Objective =>
   objectiveOnBoard(spec)();
 
+/** The next Merges of a Burst with the Wind (ADR 0121), at most `merges`. */
+export type HighestFirstRequest = {
+  readonly kind: "highest-first";
+  readonly board: Board;
+  readonly context: SushiContext;
+  readonly cookTier: number;
+  readonly merges: number;
+  /** As `Budget.msSinceLastMerge`: set inside a Burst. */
+  readonly msSinceLastMerge?: number;
+};
+
 export type PlanRequest = {
   readonly kind: "plan";
   readonly board: Board;
@@ -157,12 +166,9 @@ export type ArrangeRequest = {
   readonly budget: Budget;
   /** The one Arrangement to take, whatever the forecasts say (ADR 0119). */
   readonly only?: "descending";
-  /**
-   * Set under Priority Auto: the picked forecast's second staircase starts
-   * where the whole Burst gains the most Progress (ADR 0060). Absent, the
-   * forecast is the planner's own.
-   */
-  readonly staircase?: { readonly cookTier: number };
+  /** Set with the Wind: every forecast merges the highest pair first (ADR
+   *  0121). Absent, the planner's own. */
+  readonly highestFirst?: { readonly cookTier: number };
 };
 
 export type NextStepsRequest = {
@@ -172,33 +178,32 @@ export type NextStepsRequest = {
 
 /**
  * Where a held Burst stops (ADR 0048): the plan ends of its forecast, as
- * the Arrangement's pick forecast it, or the Board to forecast it on with
- * the objective it is played with.
+ * the Arrangement's pick forecast it, or the Board to forecast it on.
  */
 export type BurstStopRequest = {
   readonly kind: "burst-stop";
   readonly cookTier: number;
-  /** The forecasts' beam; `HOLD_BUDGET` when absent, as the Cook Script asks. */
-  readonly budget?: Budget;
   readonly burst:
     | { readonly kind: "ends"; readonly ends: readonly PlanEnd[] }
     | {
         readonly kind: "forecast";
         readonly board: Board;
         readonly context: SushiContext;
-        readonly objective: ObjectiveSpec;
       };
 };
 
 export type PlanningRequest =
   | PlanRequest
+  | HighestFirstRequest
   | HoldRequest
   | ArrangeRequest
   | NextStepsRequest
   | BurstStopRequest
   | SushiLookRequest;
 
-export type PlanningAnswer<R extends PlanningRequest> = R extends PlanRequest
+export type PlanningAnswer<R extends PlanningRequest> = R extends
+  | PlanRequest
+  | HighestFirstRequest
   ? Plan | BurstEnded
   : R extends HoldRequest
     ? Hold | null
@@ -215,19 +220,32 @@ const burstStopOf = (r: BurstStopRequest): BurstStop | null => {
     r.burst.kind === "ends"
       ? r.burst.ends
       : planEndsOf(
-          planBurst(
-            r.burst.board,
-            r.burst.context,
-            objectiveOnBoard(r.burst.objective),
-            r.budget ?? HOLD_BUDGET
-          ),
+          highestFirstBurst(r.burst.board, r.burst.context, r.cookTier),
           r.burst.context
         );
-  return burstStop({
-    ends,
-    cookTier: r.cookTier,
-    ...(r.budget === undefined ? {} : { budget: r.budget }),
-  });
+  return burstStop({ ends, cookTier: r.cookTier });
+};
+
+const highestFirstOf = (r: HighestFirstRequest): Plan | BurstEnded => {
+  const ended = r.context.comboMeterOwned
+    ? burstEndedAt(r.msSinceLastMerge ?? null, DEFAULT_TIMING)
+    : null;
+  if (ended !== null) {
+    return ended;
+  }
+  const { steps, comboScore } = highestFirstBurst(
+    r.board,
+    r.context,
+    r.cookTier,
+    r.merges
+  );
+  return {
+    kind: "plan",
+    steps,
+    score: [],
+    progressGained: liftProgress(steps),
+    comboScore,
+  };
 };
 
 /** Answers a request in place: what the worker runs. */
@@ -243,21 +261,18 @@ export const answerPlanning = <R extends PlanningRequest>(
         objectiveOf(r.objective),
         r.budget
       ) as PlanningAnswer<R>;
+    case "highest-first":
+      return highestFirstOf(r) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
     case "arrange": {
-      const objective = objectiveOnBoard(r.objective);
-      const pick = pickArrangement(
+      return pickArrangement(
         r.board,
         r.context,
-        objective,
+        objectiveOnBoard(r.objective),
         r.budget,
-        r.only
-      );
-      return (
-        r.staircase === undefined
-          ? pick
-          : withStaircase(pick, r.staircase.cookTier, objective, r.budget)
+        r.only,
+        r.highestFirst
       ) as PlanningAnswer<R>;
     }
     case "next-steps":

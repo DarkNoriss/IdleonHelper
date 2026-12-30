@@ -85,6 +85,22 @@ describe("nextSteps: the Record hold (#252)", () => {
   });
 });
 
+describe("nextSteps: no fodder for the Wind (ADR 0121)", () => {
+  it("a full Board of Tier 40s and no sushi of the Cook band: no Merge, no Consolidation, and it says why", () => {
+    const { steps } = run({}, (sushi) => {
+      sushi[0] = (sushi[0] as number[]).map((t, at) =>
+        Number(sushi[1]![at]) < 0 ? t : 39
+      );
+    });
+    const burst = step(steps, "burst")!;
+    expect(burst.decision).toBe("Burst on the full Board: 0 Merges");
+    expect(burst.reason).toContain(
+      "is there as fodder: no Merge is made, and any pair is kept"
+    );
+    expect(step(steps, "consolidation")).toBeUndefined();
+  });
+});
+
 describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode (#261, ADR 0015, #267)", () => {
   /** The limited mode: the Cook rate budget of 120 Cooks an hour. */
   const LIMITED: SushiSettings = { limitGameWindow: true };
@@ -134,7 +150,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     expect(tier.youDoThis).toBe(false);
   });
 
-  it("the fuel fills the Board: the Burst plays on the full Board Combo score first (ADR 0039), Salt right before it", () => {
+  it("the fuel fills the Board: the Burst plays on the full Board the highest pair first (ADR 0121), Salt right before it", () => {
     const steps = run(LIMITED).steps;
     const burst = step(steps, "burst")!;
     expect(burst.decision).toMatch(/^Burst on the full Board: \d+ Merges/);
@@ -142,7 +158,7 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
       "Fill hold — with Heat of the East Wind owned, a Burst on a full Board has no empty Slot to cut a Wind chain"
     );
     expect(burst.reason).toContain(
-      "61 Cooks fill the Board, then Priority Auto, held Burst: the highest Combo score first, then the Merges worth the most Progress, Knowledge counted"
+      "61 Cooks fill the Board, then with Heat of the East Wind the highest pair Merges first, while there is fodder"
     );
     expect(step(steps, "shakers")!.reason).toStartWith(
       "Salt (11 left) on the Board once 61 Cooks of Tier 32 fill it:"

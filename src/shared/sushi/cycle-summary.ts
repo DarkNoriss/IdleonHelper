@@ -107,6 +107,9 @@ export type CycleSummary = {
    * absent in summaries kept before #374.
    */
   readonly fillWaitMs?: number | null;
+  /** The pairs left on the Board as there was no fodder for the Wind (ADR
+   *  0121). */
+  readonly pairsKept?: number;
 };
 
 /** A held Burst's stop, as the Cycle summary keeps it (ADR 0048). */

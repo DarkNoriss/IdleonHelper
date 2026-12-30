@@ -234,12 +234,16 @@ An empty **Slot** a **Wind chain** stops at while sushi it could lift sit right 
 _Avoid_: Gap, space, hole in the chain
 
 **Staircase**:
-Sushi in strictly descending **Tiers** along the **Wind chain**'s path. A **Burst** climbs one by Merging its sushi, lowest first, onto one **Slot** after it, the start; each of those **Merges** lifts the sushi behind the start, which become the next **Staircase**. Only sushi behind a start are in its chains' reach. Under **Priority** Auto a held **Burst**'s second **Staircase** starts where the whole **Burst** gains the most Progress (ADR 0060).
+Sushi in strictly descending **Tiers** along the **Wind chain**'s path. A **Burst** climbs one by Merging its sushi, lowest first, onto one **Slot** after it, the start (the pair of the highest **Tier** there is, ADR 0121); each of those **Merges** lifts the sushi behind the start, which become the next **Staircase**. Only sushi behind a start are in its chains' reach.
 _Avoid_: Ladder, chain (that is the **Wind chain**)
 
 **Cook band**:
 The **Tiers** a **Cook** comes out at: the **Cook tier**, and one **Tier** higher when the Cook bonus hits. The **Cook Script**'s per-**Burst** log line counts the sushi a **Burst** left at or under it.
 _Avoid_: Cook range, filler tier
+
+**Fodder**:
+The sushi on the **Board** at or under the **Cook band**: what a **Merge**'s sweep of the **Wind chain** is spent on. With Heat of the East Wind owned the **Cook Script** makes no **Merge** while there is none, and keeps the pairs (ADR 0121).
+_Avoid_: Filler, food
 
 **Unreached sushi**:
 A sushi a held **Burst** left unlifted though the Wind could have lifted it: at or below the **Tier limit**, it was never the next sushi of a **Wind chain** that could take it. Its worth is one lift under the **Priority**'s objective at the station's realized Progress per hour; a **Burst**'s **Unreached sushi** are not waste while they add under 1 % of what the **Burst** gained (ADR 0038). What exactly counts, and the reasons the **Cook Script** names for each, are being decided on #323. Those a held **Burst** leaves where its stop cut it (ADR 0048) are left on purpose, and the **Cook Script** says so: "kept for the next Burst".
@@ -262,7 +266,7 @@ The **Cook Script** Cooking the **Board** full before it **Merges**, because a *
 _Avoid_: Combo build, saving up
 
 **Fill hold**:
-The **Cook Script** Cooking the **Board** full before it **Merges**, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. When the fuel leaves **Slots** empty, the **Merges** are made all the same (ADR 0119). With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst**: when the **Cooks** after it fill the **Board** again, the next Cycle plays the next. Under **Priority** Auto each held **Burst** is played Combo first: the **Combo** score first, then **Priority** Auto's objective (ADR 0039), as the longest **Wind chains** come from it; where its second **Staircase** starts is picked by Progress alone (ADR 0060). It stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a **Staircase** to climb (ADR 0048).
+The **Cook Script** Cooking the **Board** full before it **Merges**, once Heat of the East Wind is owned, so the **Wind chains** run on a **Board** with no gaps. When the fuel leaves **Slots** empty, the **Merges** are made all the same (ADR 0119). With no **Cook rate budget** the Cycle stays in the station while the next **Cook**'s fuel comes within a minute, and plays one held **Burst**: when the **Cooks** after it fill the **Board** again, the next Cycle plays the next. Each **Burst** Merges the pair of the highest **Tier** first, whatever the **Priority**, and ends when there is no **Fodder** (ADR 0121). A held one stops at the end of the plan where its own lifts plus the next **Burst**'s forecast lifts are highest, so that it leaves the next **Burst** a **Staircase** to climb (ADR 0048).
 _Avoid_: Full-board mode, staircase build
 
 **Creation**:
@@ -364,7 +368,7 @@ How many **Upgrade** levels an hour of the station's bucks buys, against another
 _Avoid_: Income, economy
 
 **Cook Script**:
-The Sushi Station **Script** that works the **Board** in a loop: it **Cooks**, sorts the sushi by **Tier** going down, **Merges**, and again, until the player stops it or a **Cycle** finds nothing to **Cook** or **Merge**. Then it **organizes** the **Board**. It buys nothing and uses no **Shaker** (ADR 0119).
+The Sushi Station **Script** that works the **Board** in a loop: it **Cooks**, sorts the sushi by **Tier** going down, **Merges**, and again, until the player stops it or a **Cycle** finds nothing to **Cook** or **Merge**; pairs with no **Fodder** are kept (ADR 0121). Then it **organizes** the **Board**. It buys nothing and uses no **Shaker** (ADR 0119).
 _Avoid_: Auto, Cook (alone, that is one sushi)
 
 **Upgrade Script**:

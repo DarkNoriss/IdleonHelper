@@ -6,7 +6,7 @@
 
 import { plural } from "@/shared/sushi/words";
 import { isCancellation } from "../../../game/protocol";
-import { type CookRun, runCookRound } from "./cook";
+import { type CookRun, pairsText, runCookRound } from "./cook";
 import { runOrganize } from "./organize";
 
 /** What a Cook Run did, all its rounds together. */
@@ -20,6 +20,7 @@ export const runCook = async (run: CookRun): Promise<CookResult> => {
   let rounds = 0;
   const tally = { cooks: 0, merges: 0 };
   let isOrganizing = false;
+  let pairsKept = 0;
   const made = (): string =>
     `${plural(tally.cooks, "Cook")}, ${plural(tally.merges, "Merge")}`;
   try {
@@ -29,12 +30,15 @@ export const runCook = async (run: CookRun): Promise<CookResult> => {
       rounds++;
       // A round that did neither changes nothing for the next one.
       if (round.cooks === 0 && round.merges === 0) {
+        pairsKept = round.pairsKept ?? 0;
         break;
       }
     }
     log(
       "info",
-      `nothing more to Cook or Merge — ${plural(rounds, "round")}, ${made()}`
+      pairsKept > 0
+        ? `nothing more to Cook — ${plural(rounds, "round")}, ${made()}; ${pairsText(pairsKept)} kept, as there is no fodder for Heat of the East Wind to lift`
+        : `nothing more to Cook or Merge — ${plural(rounds, "round")}, ${made()}`
     );
     isOrganizing = true;
     await runOrganize(run);

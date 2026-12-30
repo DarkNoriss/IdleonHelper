@@ -17,7 +17,7 @@
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
 import { CLOUD_WRITE_INTERVAL_MS } from "@/shared/save-lag";
-import { arrangementText, staircaseText } from "@/shared/sushi/arrange";
+import { arrangementText } from "@/shared/sushi/arrange";
 import {
   type Board,
   contextFromSave,
@@ -44,11 +44,13 @@ import {
   burstPriority,
   COMBO_RECORD_STAT,
   cookBandLeft,
+  cookBandTop,
   fillHoldOnly,
   type Hold,
   HOLD_BUDGET,
   holdName,
   isHeld,
+  WIND_PLAN_MERGES,
 } from "@/shared/sushi/hold";
 import {
   cookBonusTiers,
@@ -78,11 +80,8 @@ import {
 import type { UpgradeOverlay } from "@/shared/sushi/overlay";
 import {
   boardProgress,
-  type BurstEnded,
   DEFAULT_BUDGET,
   DEFAULT_TIMING,
-  type Plan,
-  type PlanStep,
   planStepsText,
 } from "@/shared/sushi/planner";
 import type { ObjectiveSpec } from "@/shared/sushi/planning";
@@ -93,7 +92,6 @@ import {
   withCookRateBudget,
 } from "@/shared/sushi/settings";
 import { planPark } from "@/shared/sushi/sort";
-import { planOfSteps, plansOf, replaySteps } from "@/shared/sushi/staircase";
 import { plural } from "@/shared/sushi/words";
 import type { SushiSettings } from "@/types/scripts";
 import type { SushiStationData } from "@/types/sushi-station";
@@ -437,16 +435,26 @@ export const summaryLine = (s: CycleSummary): string =>
           .join(" ")}`,
   ].join("; ");
 
-/** Whether two sushi share a Tier under the Top Tier: without that no Merge
+/** The pairs of sushi of one Tier under the Top Tier: without one no Merge
  *  gains anything. */
-const hasPair = (board: Board): boolean => {
-  const tiers = board.positions.flatMap((p) =>
-    p.kind === "slot" && typeof p.sushi === "number" && p.sushi < TOP_TIER
-      ? [p.sushi]
-      : []
-  );
-  return new Set(tiers).size < tiers.length;
+const pairsOn = (board: Board): number => {
+  const count = new Map<number, number>();
+  for (const p of board.positions) {
+    if (
+      p.kind === "slot" &&
+      typeof p.sushi === "number" &&
+      p.sushi < TOP_TIER
+    ) {
+      count.set(p.sushi, (count.get(p.sushi) ?? 0) + 1);
+    }
+  }
+  return [...count.values()].reduce((sum, n) => sum + Math.floor(n / 2), 0);
 };
+const hasPair = (board: Board): boolean => pairsOn(board) > 0;
+
+/** "1 pair is", "3 pairs are". */
+export const pairsText = (pairs: number): string =>
+  `${plural(pairs, "pair")} ${pairs === 1 ? "is" : "are"}`;
 
 /** The first empty Slot in row-major order: where a Cook lands (#207). */
 const firstEmpty = (board: Board): number =>
@@ -570,16 +578,12 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
    * Burst's stop is weighed on it (ADR 0048); used once.
    */
   let arrangedEnds: readonly PlanEnd[] | null = null;
-  /**
-   * The Arrangement's forecast Burst when its second staircase was moved: the
-   * next held Burst plays its steps (ADR 0060); used once.
-   */
-  let arrangedPlans: (readonly PlanStep[])[] = [];
   /** Where each held Burst stopped (ADR 0048). */
   const burstStops: BurstStopEnd[] = [];
   let consolidationEnd: CycleSummary["consolidation"] = null;
   /** How long the fill waited on fuel; null when it waited for none outside a Fill hold (ADR 0052). */
   let fillWaitMs: number | null = null;
+  let pairsKept = 0;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -628,6 +632,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       cookTier: barAtEnd,
       longestWindChain,
       fillWaitMs,
+      pairsKept,
     };
     log(summary.unreadable.length > 0 ? "warn" : "info", summaryLine(summary));
     return summary;
@@ -900,9 +905,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     };
     /**
      * The objective a Burst played as `mode` is planned with; `comboSoFar` is
-     * what the running Burst made. A held Burst and the record Burst are
-     * played Combo first (ADR 0039, #252). Under the Fill hold every Burst is
-     * held, and no Merge is charged for the Charcoal it frees (ADR 0035).
+     * what the running Burst made. The record Burst is played Combo first
+     * (#252). With the Wind no objective picks the Merges (ADR 0121); it only
+     * scores the sort's forecast.
      */
     const objectiveOf = (
       board: Board,
@@ -1284,6 +1289,11 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       return made.length;
     };
 
+    /** With the Wind and no sushi in the Cook band a Merge's sweep has nothing
+     *  to lift: the pairs are kept (ADR 0121). */
+    const isOutOfFodder = (board: Board): boolean =>
+      contextOf(board).windOwned && cookBandLeft(board, cookTier) === 0;
+
     let plans = 0;
     let dropped = 0;
     /** Stops the Cycle once it made `MAX_PLANS` plans: a guard. */
@@ -1343,7 +1353,6 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
                     kind: "forecast",
                     board,
                     context: contextOf(board),
-                    objective: objectiveOf(board, 0, "held"),
                   }
                 : { kind: "ends", ends },
           },
@@ -1393,18 +1402,17 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     });
     /**
      * Plays Bursts until no Merge gains; returns the Merges made. The record
-     * Burst (#252) is one Burst, Combo score first; a held Burst is played
-     * Combo first too (ADR 0039) and keeps going past a "Burst ended", until
-     * the plan its stop picked (ADR 0048).
+     * Burst (#252) is one Burst, Combo score first. With the Wind every Burst
+     * merges the highest pair first while there is fodder (ADR 0121); a held
+     * one keeps going past a "Burst ended", until the plan its stop picked
+     * (ADR 0048).
      */
     const burstRound = async (mode: BurstMode = "free"): Promise<number> => {
       const oneBurst = mode === "record";
       let made = 0;
       const stopping = mode === "held" ? askStop() : null;
-      /** The forecast's plans still to play, each as its drags (ADR 0060). */
-      let forecastPlans = mode === "held" ? arrangedPlans : [];
-      arrangedPlans = [];
-      /** The held Burst's plans with a Merge, carried out; a forecast plan counts once all its steps are made. */
+      /** The held Burst's plans carried out: with the Wind as the forecast's
+       *  plans end, so what a mismatch left of one is no plan of its own. */
       let heldPlans = 0;
       /** Where the held Burst stopped, once it did; for its Burst line. */
       let stopped: BurstStopEnd | null = null;
@@ -1462,35 +1470,41 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           endBurst();
           lastMergeAt = null;
         }
-        const objective = objectiveOf(board, combo, mode);
         const since = lastMergeAt === null ? undefined : now() - lastMergeAt;
-        const next =
-          forecastPlans.length === 0
-            ? null
-            : replaySteps(board, context, forecastPlans[0]!);
-        if (forecastPlans.length > 0 && next === null) {
-          log(
-            "info",
-            "Burst — the Board as read no longer takes the forecast's next Merges: the planner plays the rest of the Burst"
-          );
-          forecastPlans = [];
-        }
-        let result: Plan | BurstEnded =
-          next !== null
-            ? planOfSteps(next)
-            : await planning.answer(
+        const { windOwned } = context;
+        // With the Wind the highest pair goes first (ADR 0121), planned again
+        // from the Board as read, up to the next end of a forecast plan.
+        const planOf = (comboSoFar: number, sinceMs?: number) =>
+          windOwned
+            ? planning.answer(
+                {
+                  kind: "highest-first",
+                  board,
+                  context,
+                  cookTier,
+                  merges: WIND_PLAN_MERGES - (made % WIND_PLAN_MERGES),
+                  ...(sinceMs === undefined
+                    ? {}
+                    : { msSinceLastMerge: sinceMs }),
+                },
+                run.token
+              )
+            : planning.answer(
                 {
                   kind: "plan",
                   board,
                   context,
-                  objective,
+                  objective: objectiveOf(board, comboSoFar, mode),
                   budget: {
                     ...DEFAULT_BUDGET,
-                    ...(since === undefined ? {} : { msSinceLastMerge: since }),
+                    ...(sinceMs === undefined
+                      ? {}
+                      : { msSinceLastMerge: sinceMs }),
                   },
                 },
                 run.token
               );
+        let result = await planOf(combo, since);
         if (result.kind === "burst-ended") {
           log("info", `Burst ended — ${result.reason}`);
           if (oneBurst) {
@@ -1498,18 +1512,15 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           }
           endBurst();
           lastMergeAt = null;
-          result = await planning.answer(
-            {
-              kind: "plan",
-              board,
-              context,
-              objective: objectiveOf(board, 0, mode),
-              budget: DEFAULT_BUDGET,
-            },
-            run.token
-          );
+          result = await planOf(0);
         }
         if (result.kind !== "plan" || result.steps.length === 0) {
+          if (made > 0 && isOutOfFodder(board) && pairsOn(board) > 0) {
+            log(
+              "info",
+              `Burst — no fodder is left at or under the Cook band (Tier ${cookBandTop(cookTier)}): it stops, and ${pairsText(pairsOn(board))} kept`
+            );
+          }
           break;
         }
         const steps: CarriedStep[] = [...result.steps];
@@ -1535,17 +1546,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         );
         /** Whether this ends a plan as the stop counts them (ADR 0048). */
         let planDone = planned > 0;
-        if (next !== null) {
-          // What a mismatch left of this plan is played next, on the Board
-          // as read; a dropped drag is in it.
-          const rest = steps.length - outcome.done.length;
-          planDone = rest === 0;
-          forecastPlans = [
-            ...(rest > 0 ? [forecastPlans[0]!.slice(-rest)] : []),
-            ...forecastPlans.slice(1),
-          ];
-        }
         made += outcome.merges;
+        if (windOwned) {
+          planDone = made % WIND_PLAN_MERGES === 0 && outcome.merges > 0;
+        }
         for (const [i, s] of outcome.done.entries()) {
           if (outcome.kind === "mismatch" && i === outcome.done.length - 1) {
             // The step whose read differs from its Prediction: only what the
@@ -1584,7 +1588,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       if (stopping !== null && stopped === null) {
         const stop = stopping.stop();
         if (stop != null) {
-          stopped = endOf(stop, heldPlans);
+          // A last plan of fewer Merges counts too.
+          stopped = endOf(stop, Math.ceil(made / WIND_PLAN_MERGES));
         }
       }
       if (stopped !== null) {
@@ -1624,18 +1629,13 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           objective: objectiveOf(board, 0, "held"),
           budget: HOLD_BUDGET,
           only: "descending",
-          // The Combo record Priority keeps the planner's own Burst.
-          ...(priority === "auto" ? { staircase: { cookTier } } : {}),
+          highestFirst: { cookTier },
         },
         run.token
       );
       arrangement = pick.picked.kind;
       arrangedEnds = planEndsOf(pick.picked.forecast, contextOf(board));
       log("info", `sort — ${arrangementText(pick, comboMeter)}`);
-      if (pick.staircase !== undefined) {
-        arrangedPlans = plansOf(pick.picked.forecast);
-        log("info", `sort — ${staircaseText(pick.staircase)}`);
-      }
       if (pick.picked.steps.length === 0) {
         return;
       }
@@ -1768,26 +1768,45 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     };
 
     /** Merges every pair on the Board, whatever it gains, with no Burst's
-     *  objective. */
+     *  objective; with the Wind the highest first and only while there is
+     *  fodder (ADR 0121). */
     const mergePairs = async (): Promise<void> => {
       const from = merges;
       for (;;) {
         run.token.throwIfCancelled();
         const board = onScreen(read.board);
-        if (!hasPair(board)) {
+        if (!hasPair(board) || isOutOfFodder(board)) {
           break;
         }
         checkPlans();
-        const answer = await planning.answer(
-          {
-            kind: "plan",
-            board,
-            context: contextOf(board),
-            objective: { kind: "merges" },
-            budget: DEFAULT_BUDGET,
-          },
-          run.token
-        );
+        const context = contextOf(board);
+        const sweeping = context.windOwned
+          ? await planning.answer(
+              {
+                kind: "highest-first",
+                board,
+                context,
+                cookTier,
+                merges: WIND_PLAN_MERGES,
+              },
+              run.token
+            )
+          : null;
+        // Without the Wind, or with only pairs above the Tier limit left, no
+        // Merge sweeps, so their order is the planner's.
+        const answer =
+          sweeping?.kind === "plan" && sweeping.steps.length > 0
+            ? sweeping
+            : await planning.answer(
+                {
+                  kind: "plan",
+                  board,
+                  context,
+                  objective: { kind: "merges" },
+                  budget: DEFAULT_BUDGET,
+                },
+                run.token
+              );
         if (answer.kind !== "plan" || answer.steps.length === 0) {
           break;
         }
@@ -1821,7 +1840,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
 
     // Cook and Merge repeat while fuel and Slots allow; never a Cook inside a
     // Burst. A hold Cooks the Board full first; the Fill hold then sorts it,
-    // plays its Bursts Combo score first (ADR 0039) and Consolidates right
+    // plays its Bursts, the highest pair first (ADR 0121), and Consolidates right
     // after each (ADR 0019, before any Cook); a Record hold plays one Burst
     // for the record and ends. With no Cook rate budget (#267) the round's
     // first Cooks stay in the station for fuel that comes inside the 1-minute
@@ -1848,6 +1867,16 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     let hasBurst = false;
     for (let round = 0; round < MAX_ROUNDS; round++) {
       await cookRound(staysForFuel && round === 0);
+      if (isOutOfFodder(read.board)) {
+        const pairs = pairsOn(read.board);
+        if (pairs > 0) {
+          log(
+            "info",
+            `no fodder — no sushi at or under the Cook band (Tier ${cookBandTop(cookTier)}) for Heat of the East Wind to lift: no Merge this round, ${pairsText(pairs)} kept`
+          );
+        }
+        break;
+      }
       if (refused) {
         // No Burst of the Priority's; the pairs still make room for Cooks.
         if (contextOf(read.board).windOwned) {
@@ -1883,15 +1912,15 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
             "info",
             hasBurst
               ? "Burst — Fill hold: the Cooks filled the Slots the last Bursts freed"
-              : "Burst — Fill hold: sorted by Tier going down, Bursts Combo score first, the Priority's objective as the tie-break"
+              : "Burst — Fill hold: sorted by Tier going down, the highest pair first, while there is fodder"
           );
           // Only the first held Burst is sorted for (ADR 0018).
           if (!hasBurst) {
             await sortBoard();
           }
           hasBurst = true;
-          // Every held Burst is played Combo first (ADR 0039), as the Fill
-          // hold's forecast plans it, until a plan makes no Merge.
+          // The highest pair first until there is no fodder (ADR 0121), as
+          // the Fill hold's forecast has it.
           const made = await burstRound("held");
           // Right after the held Burst, before any Cook (ADR 0019): the
           // Slots it frees are cooked into or parked.
@@ -1945,6 +1974,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     memory.knowledge = { bank: knowledgeTab.bank, at: now() };
 
     const end = onScreen(read.board);
+    pairsKept = isOutOfFodder(end) ? pairsOn(end) : 0;
     if (hold !== null) {
       const owned = end.positions.filter((p) => p.kind === "slot").length;
       holdEnd = {

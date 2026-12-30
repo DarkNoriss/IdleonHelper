@@ -84,7 +84,7 @@ const arrangeRequest: ArrangeRequest = {
   context,
   objective: planRequest.objective,
   budget: SMALL,
-  staircase: { cookTier },
+  highestFirst: { cookTier },
 };
 /** The Sample Save without Heat of the East Wind: no Fill hold, so no Arrangement to forecast. */
 const noWindStation = station(noWind);
@@ -97,8 +97,7 @@ const nextStepsRequest: NextStepsRequest = {
 const burstStopRequest: BurstStopRequest = {
   kind: "burst-stop",
   cookTier,
-  budget: SMALL,
-  burst: { kind: "forecast", board, context, objective: planRequest.objective },
+  burst: { kind: "forecast", board, context },
 };
 
 const requests = [

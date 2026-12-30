@@ -6,7 +6,7 @@
  *
  * @see docs/game-data/sushi-station.md (Combo)
  */
-import type { Board, SushiContext } from "./board";
+import { type Board, type SushiContext, sushiAt, tierLimit } from "./board";
 import { BONUS_HORIZON_HOURS } from "./knowledge";
 import {
   cookedFull,
@@ -23,7 +23,7 @@ import {
   msSinceMergeAfter,
   plan,
 } from "./planner";
-import { comboMulti } from "./rules";
+import { comboMulti, drag } from "./rules";
 
 /** Where the Save keeps the best Combo, the record (`Sushi[4][8]`). */
 export const COMBO_RECORD_STAT = 8;
@@ -55,10 +55,11 @@ export const comboRecordTerm = (
 export type BurstMode = "free" | "held" | "record";
 
 /**
- * The Priority whose objective plans a Burst (ADR 0039): a held Burst and
- * the record Burst are played Combo first, with the Combo record Priority's
- * objective (the Combo score, then Priority Auto's objective as the
- * tie-break); a free Burst with the player's Priority.
+ * The Priority whose objective plans a Burst without the Wind: the record
+ * Burst is played Combo first, with the Combo record Priority's objective
+ * (the Combo score, then Priority Auto's objective as the tie-break), a free
+ * Burst with the player's Priority. With the Wind no objective picks a Merge
+ * (ADR 0121).
  */
 export const burstPriority = (
   priority: SushiPriority,
@@ -127,6 +128,114 @@ export const planBurst = (
       : undefined;
   }
   return { steps, comboScore: combo, merges, board: at, planEnds };
+};
+
+/** Merges in one plan of a Burst with the Wind: the stop is weighed (ADR
+ *  0048), and the Board planned on again, after each. */
+export const WIND_PLAN_MERGES = 8;
+
+/**
+ * The next Merge of a Burst with Heat of the East Wind (ADR 0121): the
+ * highest Tier with a pair the Wind can start a chain from, so the staircase
+ * is climbed from where it is and worked down. The target is the second sushi
+ * of that Tier along the Wind's path and the source the first, so no Merge
+ * leaves a Path hole for its own chain. Null when no such pair is left.
+ */
+const highestMerge = (board: Board, context: SushiContext): PlanStep | null => {
+  const limit = Math.min(tierLimit(context), context.topTier - 1);
+  /** The first Slot of each Tier, and the highest Tier with a second. */
+  const firsts = new Map<number, number>();
+  let pair: { tier: number; from: number; to: number } | null = null;
+  for (let at = 0; at < board.positions.length; at++) {
+    const tier = sushiAt(board, at);
+    if (typeof tier !== "number" || tier > limit) {
+      continue;
+    }
+    const from = firsts.get(tier);
+    if (from === undefined) {
+      firsts.set(tier, at);
+    } else if (pair === null || tier > pair.tier) {
+      pair = { tier, from, to: at };
+    }
+  }
+  if (pair === null) {
+    return null;
+  }
+  const { from, to } = pair;
+  const outcome = drag(board, context, from, to);
+  return outcome.kind !== "merge"
+    ? null
+    : {
+        kind: "merge",
+        from,
+        to,
+        lifts: outcome.lifts,
+        comboScore: outcome.comboScore,
+        creations: outcome.creations,
+        prediction: outcome.board,
+        context: outcome.context,
+        gapMs: null,
+      };
+};
+
+/**
+ * A Burst with Heat of the East Wind (ADR 0121): always the highest pair, for
+ * as long as the Board holds fodder, the sushi at or under the Cook band. Every
+ * Merge spends a sweep of the Wind, and without fodder a sweep is wasted: the
+ * pairs left are kept. No search, so a whole Burst takes about a millisecond.
+ * `merges` cuts it short.
+ */
+export const highestFirstBurst = (
+  board: Board,
+  context: SushiContext,
+  cookTier: number,
+  merges = Infinity
+): BurstForecast => {
+  const steps: PlanStep[] = [];
+  const planEnds: number[] = [];
+  let at = board;
+  let ctx = context;
+  while (steps.length < merges && cookBandLeft(at, cookTier) > 0) {
+    const step = highestMerge(at, ctx);
+    if (step === null) {
+      break;
+    }
+    steps.push(step);
+    at = step.prediction;
+    ctx = step.context;
+    if (steps.length % WIND_PLAN_MERGES === 0) {
+      planEnds.push(steps.length);
+    }
+  }
+  if (steps.length % WIND_PLAN_MERGES !== 0) {
+    planEnds.push(steps.length);
+  }
+  return {
+    steps,
+    comboScore: steps.reduce((sum, s) => sum + s.comboScore, 0),
+    merges: steps.length,
+    board: at,
+    planEnds,
+  };
+};
+
+/** The Board with its sushi going down by Tier along the Wind's path, the
+ *  empty Slots last, as Cook sorts it before a Burst (ADR 0119). */
+const sortedDown = (board: Board): Board => {
+  const tiers = board.positions
+    .flatMap((p) =>
+      p.kind === "slot" && typeof p.sushi === "number" ? [p.sushi] : []
+    )
+    .sort((a, b) => b - a);
+  let next = 0;
+  return {
+    ...board,
+    positions: board.positions.map((p) =>
+      p.kind === "slot" && p.sushi !== "unreadable"
+        ? { ...p, sushi: tiers[next++] ?? null }
+        : p
+    ),
+  };
 };
 
 /**
@@ -216,8 +325,8 @@ export const cookBandTop = (cookTier: number): number => cookTier + 1;
 
 /**
  * Sushi at or under the Cook band (the Cook tier and the Tier its Cook bonus
- * makes): on the Board a Burst leaves, the Cook-band sushi it left unlifted
- * (map #323).
+ * makes), the fodder of the Wind chains (ADR 0121): on the Board a Burst
+ * leaves, the Cook-band sushi it left unlifted (map #323).
  */
 export const cookBandLeft = (board: Board, cookTier: number): number =>
   board.positions.filter(
@@ -236,8 +345,8 @@ export const FILL_HOLD_REASON =
  *
  * - **Fill hold** (ADR 0015): with Heat of the East Wind owned, the Cycle
  *   always Cooks and holds its Bursts while a Slot is empty, then plays its
- *   Bursts on the full Board. With Combo Meter the full-Board Burst is still
- *   forecast, for its planned Combo against the record (information only).
+ *   Bursts on the full Board. With Combo Meter the full-Board Burst, sorted
+ *   and the highest pair first (ADR 0121), is still forecast, for its planned Combo against the record (information only).
  * - **Record hold** (ADR 0013): without the Wind and with Combo Meter, the Cook Script
  *   forecasts a Burst on the Board with every empty Slot cooked full at the
  *   Cook tier. When it beats the record (or the Priority is Combo record,
@@ -258,14 +367,17 @@ export const burstHold = (inputs: HoldInputs): Hold | null => {
   }
   const owned = board.positions.filter((p) => p.kind === "slot").length;
   const filled = owned - emptySlots(board);
-  const forecast = context.comboMeterOwned
-    ? planBurst(
-        cookedFull(board, cookTier),
-        context,
-        () => comboObjective(),
-        inputs.budget ?? HOLD_BUDGET
-      )
-    : null;
+  const full = cookedFull(board, cookTier);
+  const forecast = !context.comboMeterOwned
+    ? null
+    : fill
+      ? highestFirstBurst(sortedDown(full), context, cookTier)
+      : planBurst(
+          full,
+          context,
+          () => comboObjective(),
+          inputs.budget ?? HOLD_BUDGET
+        );
   const planned = forecast?.comboScore ?? null;
   const versus =
     planned === null ? "" : `, planned ${planned} vs best ${record}`;

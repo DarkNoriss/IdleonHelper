@@ -7,7 +7,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSushiStation } from "@/parsers/sushi-station";
-import type { ArrangementPick } from "@/shared/sushi/arrange";
 import { defaultContext, formatBoard, parseBoard } from "@/shared/sushi/board";
 import type { BurstStop } from "@/shared/sushi/burst-stop";
 import {
@@ -500,7 +499,7 @@ describe("a round's order (ADR 0119)", () => {
       {},
       (n) => n > 7
     );
-    expect(end).toBe(". . 5 4 3");
+    expect(end).toBe(". 5 4 3 2");
   });
 
   test("a drag the game took starts the count of drops again (#244 live)", async () => {
@@ -513,7 +512,7 @@ describe("a round's order (ADR 0119)", () => {
       {},
       (n) => n % 2 === 0
     );
-    expect(end).toBe(". . 5 4 3");
+    expect(end).toBe(". 5 4 3 2");
   });
 
   test("Sushi Tier Vision not owned: it stops before the Board, and says what to do", async () => {
@@ -1297,7 +1296,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       "sushi-cook: Fill hold — the fuel left 1 Slot empty: the Merges are made on the Board as it is"
     );
     expect(lines).toContain(
-      "sushi-cook: Burst — Fill hold: sorted by Tier going down, Bursts Combo score first, the Priority's objective as the tie-break"
+      "sushi-cook: Burst — Fill hold: sorted by Tier going down, the highest pair first, while there is fodder"
     );
     expect(summary).toMatchObject({
       cooks: 1,
@@ -1350,45 +1349,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
   });
 
-  /** The held Cycle below, its Burst played to its end and parked. */
-  const heldCycle = () => {
+  test("the Cook fills the Board: the Burst plays the highest pair first, the Wind lifts", async () => {
     const b0 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
-    return recording(
-      [
-        {
-          looks: [...readyLooks(), boardLook(b0), fuelBarLook(4), firesLook()],
-          input: click(COOK_BUTTON),
-        },
-        { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
-        { looks: [verifyLook(full, [4, 3], VERIFY, b2)], input: drag(1, 2) },
-        {
-          looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3), gloveLook("off")],
-        },
-      ],
-      [
-        saveRead(
-          dir,
-          playing({
-            rows: b0,
-            fuel: 60,
-            cookTier: 4,
-            highestTierEver: 63,
-            upgrades: WIND,
-          })
-        ),
-      ]
-    );
-  };
-  const HELD_INPUT = [click(COOK_BUTTON), drag(4, 3), drag(1, 2)];
-
-  test("the Cook fills the Board: the Bursts play with the Priority's objective, the Wind lifts", async () => {
-    const b0 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
+    const b3 = ["8 . 7 5 4"];
     const { replay, lines, summary } = await run(
       recording(
         [
@@ -1401,13 +1365,12 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             ],
             input: click(COOK_BUTTON),
           },
-          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
+          { looks: [cookLook(b0, 4, full)], input: drag(1, 2) },
           {
-            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
-            input: drag(1, 2),
-          },
-          {
-            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3), gloveLook("off")],
+            looks: [
+              verifyLook(full, [1, 2, 3, 4], VERIFY, b3),
+              gloveLook("off"),
+            ],
           },
         ],
         [
@@ -1426,37 +1389,28 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       barTier
     );
 
-    expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3), drag(1, 2)]);
+    expect(replay.input).toEqual([click(COOK_BUTTON), drag(1, 2)]);
     const msgs = lines.map((l) => l.msg);
     expect(msgs).toContain(
-      "sushi-cook: Burst — Fill hold: sorted by Tier going down, Bursts Combo score first, the Priority's objective as the tie-break"
+      "sushi-cook: Burst — Fill hold: sorted by Tier going down, the highest pair first, while there is fodder"
     );
     expect(msgs).toContain(
-      "sushi-cook: Fill hold — 2 Slots still empty after the Bursts, and the fuel is used up: no more Merges this round"
+      "sushi-cook: Fill hold — 1 Slot still empty after the Bursts, and the fuel is used up: no more Merges this round"
     );
     expect(summary).toMatchObject({
       cooks: 1,
-      merges: 2,
+      merges: 1,
       windLifts: 1,
-      hold: { kind: "fill", holding: true, filled: 3, owned: 5 },
+      hold: { kind: "fill", holding: true, filled: 4, owned: 5 },
     });
   });
 
+  /** 10 Merges, so two plans: 14 sushi in order and one Slot to Cook into. */
+  const LONG = "6 5 4 4 4 4 4 4 4 4 4 4 4 4 .";
+  const mergesOf = (inputs: readonly string[]) =>
+    inputs.filter((i) => kindOf(i) === "merge").length;
+
   describe("the two-Burst stop (ADR 0048)", () => {
-    const b0 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const save = () =>
-      saveRead(
-        dir,
-        playing({
-          rows: b0,
-          fuel: 60,
-          cookTier: 4,
-          highestTierEver: 63,
-          upgrades: WIND,
-        })
-      );
     /** A forecasting worker that answers each held Burst's stop with `stop`. */
     const forecastingWith = (stop: BurstStop | null) => {
       const asked: PlanningRequest[] = [];
@@ -1469,52 +1423,30 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       };
       return { asked, forecasting };
     };
-    /** The Burst's first plan is its first Merge alone, so it has a second. */
-    const firstMergeAlone = () =>
-      keptPlanning((request, n, token) =>
-        n === 1
-          ? inPlacePlanning
-              .answer(request, token)
-              .then((r) =>
-                r.kind === "plan" ? { ...r, steps: r.steps.slice(0, 1) } : r
-              )
-          : undefined
-      ).planning;
     const stopAt = (plans: number, of: number): BurstStop => ({
       plans,
       of,
       picked: { plans, now: 1.15e18, next: 1.7e18 },
       full: { plans: of, now: 1.16e18, next: 5e15 },
     });
-
-    test("the held Burst stops after the plan its stop picked: the sushi it leaves are kept for the next Burst", async () => {
-      const { asked, forecasting } = forecastingWith(stopAt(1, 2));
-      const planning = firstMergeAlone();
-      const { replay, lines, summary } = await run(
-        recording(
-          [
-            {
-              looks: [
-                ...readyLooks(),
-                boardLook(b0),
-                fuelBarLook(4),
-                firesLook(),
-              ],
-              input: click(COOK_BUTTON),
-            },
-            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
-            { looks: [verifyLook(full, [4, 3], VERIFY, b2), gloveLook("off")] },
-          ],
-          [save()]
-        ),
+    const play = (
+      forecasting: SushiPlanning,
+      planning?: SushiPlanning,
+      takesDrag?: (n: number) => boolean
+    ) =>
+      onStation(
+        LONG,
+        { fuel: 60 },
         barTier,
-        createCookMemory(),
         planning,
-        { forecasting }
+        { forecasting },
+        takesDrag
       );
 
-      // The pair of 6s the whole Burst would Merge stays on the Board.
-      expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3)]);
+    test("the held Burst stops after the plan its stop picked, 8 Merges: the sushi it leaves are kept for the next Burst", async () => {
+      const { asked, forecasting } = forecastingWith(stopAt(1, 2));
+      const { inputs, lines, summary } = await play(forecasting);
+      expect(mergesOf(inputs)).toBe(8);
       // Asked once, as the Burst started, on the Arrangement's forecast.
       expect(asked).toHaveLength(1);
       expect(asked[0]).toMatchObject({
@@ -1522,10 +1454,9 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
         cookTier: 4,
         burst: { kind: "ends" },
       });
-      const msgs = lines.map((l) => l.msg);
-      expect(msgs).toContainEqual(
+      expect(lines).toContainEqual(
         expect.stringMatching(
-          /^sushi-cook: Burst — 1 Merge, \d+ Wind lifts?; stopped after plan 1 of 2: \+1\.15e\+18 now and \+1\.70e\+18 forecast next, against \+1\.16e\+18 and \+5\.00e\+15 played to the end; \d+ sushi left unlifted at or under the Cook band \(Tier 5\), kept for the next Burst$/
+          /^sushi-cook: Burst — 8 Merges, \d+ Wind lifts?; stopped after plan 1 of 2: \+1\.15e\+18 now and \+1\.70e\+18 forecast next, against \+1\.16e\+18 and \+5\.00e\+15 played to the end; \d+ sushi left unlifted at or under the Cook band \(Tier 5\), kept for the next Burst$/
         )
       );
       expect(summary.burstStops).toEqual([
@@ -1539,60 +1470,42 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           fullNext: 5e15,
         },
       ]);
-      expect(msgs.at(-1)).toContain(
-        "; held Burst stopped after plan 1 of 2: +1.15e+18 now and +1.70e+18 forecast next, against +1.16e+18 and +5.00e+15 played to the end; "
+    });
+
+    test("a lost drag makes a plan of its own, but the stop still comes after 8 Merges", async () => {
+      const { forecasting } = forecastingWith(stopAt(1, 2));
+      let lost = 0;
+      const { inputs, summary } = await play(
+        forecasting,
+        undefined,
+        // Twice in a row, so the step is dropped and planned again.
+        (n) => !((n === 3 || n === 4) && ++lost > 0)
       );
+      expect(lost).toBe(2);
+      expect(mergesOf(inputs)).toBe(8);
+      expect(summary.burstStops).toMatchObject([{ played: 1, plans: 1 }]);
     });
 
     test("a stop still forecast at a plan end it weighs: the Burst waits for it rather than play past it", async () => {
-      const forecasting: SushiPlanning = {
+      const { inputs, summary } = await play({
         answer: () =>
           new Promise((resolve) =>
             setTimeout(() => resolve(stopAt(1, 2) as never), 20)
           ),
         dispose: () => {},
-      };
-      const { replay, summary } = await run(
-        recording(
-          [
-            {
-              looks: [
-                ...readyLooks(),
-                boardLook(b0),
-                fuelBarLook(4),
-                firesLook(),
-              ],
-              input: click(COOK_BUTTON),
-            },
-            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
-            {
-              looks: [verifyLook(full, [4, 3], VERIFY, b2), gloveLook("off")],
-            },
-          ],
-          [save()]
-        ),
-        barTier,
-        createCookMemory(),
-        firstMergeAlone(),
-        { forecasting }
-      );
-      expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3)]);
+      });
+      expect(mergesOf(inputs)).toBe(8);
       expect(summary.burstStops).toMatchObject([
         { played: 1, plans: 1, of: 2 },
       ]);
     });
 
-    test("a stop at the forecast's last plan end cuts nothing: the Burst plays on while its plans Merge", async () => {
-      const { forecasting } = forecastingWith(stopAt(1, 1));
-      const { replay, lines, summary } = await run(
-        heldCycle(),
-        barTier,
-        createCookMemory(),
-        firstMergeAlone(),
-        { forecasting }
+    test("a stop at the forecast's last plan end cuts nothing: the Burst plays on while there are Merges", async () => {
+      const { inputs, lines, summary } = await play(
+        forecastingWith(stopAt(1, 1)).forecasting
       );
-      expect(replay.input).toEqual(HELD_INPUT);
-      expect(lines.map((l) => l.msg)).toContainEqual(
+      expect(mergesOf(inputs)).toBeGreaterThan(8);
+      expect(lines).toContainEqual(
         expect.stringContaining(
           "; played to its end, plan 1 of 1: +1.15e+18 now and +1.70e+18 forecast next, more than a stop after any of the plans before"
         )
@@ -1603,343 +1516,76 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     });
 
     test("no stop (a forecast of one plan): the Burst plays to its end, as before", async () => {
-      const { forecasting } = forecastingWith(null);
-      const { replay, summary } = await run(
-        heldCycle(),
-        barTier,
-        createCookMemory(),
-        undefined,
-        { forecasting }
-      );
-      expect(replay.input).toEqual(HELD_INPUT);
+      const { inputs, summary } = await play(forecastingWith(null).forecasting);
+      expect(mergesOf(inputs)).toBeGreaterThan(8);
       expect(summary.burstStops).toEqual([]);
     });
 
     test("a forecast that fails: the Burst plays to its end and says so", async () => {
-      const forecasting: SushiPlanning = {
+      const { inputs, lines } = await play({
         answer: () => Promise.reject(new Error("worker gone")),
         dispose: () => {},
-      };
-      const { replay, lines } = await run(
-        heldCycle(),
-        barTier,
-        createCookMemory(),
-        undefined,
-        { forecasting }
-      );
-      expect(replay.input).toEqual(HELD_INPUT);
-      expect(lines).toContainEqual({
-        level: "warn",
-        msg: "sushi-cook: Burst stop — the next Burst's forecast failed (worker gone): the Burst plays to its end",
       });
+      expect(mergesOf(inputs)).toBeGreaterThan(8);
+      expect(lines).toContain(
+        "sushi-cook: Burst stop — the next Burst's forecast failed (worker gone): the Burst plays to its end"
+      );
     });
 
     test("the stop's forecasts go to the forecasting worker, never the Burst's planning (ADR 0014)", async () => {
       const { planning, requests } = keptPlanning();
       const { forecasting, asked } = forecastingWith(null);
-      await run(heldCycle(), barTier, createCookMemory(), planning, {
-        forecasting,
-      });
+      await play(forecasting, planning);
       expect(requests.map((r) => r.kind)).not.toContain("burst-stop");
       expect(asked.map((r) => r.kind)).toEqual(["burst-stop"]);
     });
   });
 
-  describe("the second staircase's start (ADR 0060)", () => {
-    const b0 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const save = (rows: string[]) =>
-      saveRead(
-        dir,
-        playing({
-          rows,
-          fuel: 60,
-          cookTier: 4,
-          highestTierEver: 63,
-          upgrades: WIND,
-        })
-      );
-    /** Planning whose Arrangement moved the staircase: its Burst is `drags`, one plan. */
-    const movedTo = (drags: readonly (readonly [number, number])[]) => {
-      const kept: PlanningRequest[] = [];
-      const planning: SushiPlanning = {
-        answer: async (request, token) => {
-          kept.push(request);
-          const answer = await inPlacePlanning.answer(request, token);
-          if (request.kind !== "arrange") {
-            return answer as never;
-          }
-          const pick = answer as ArrangementPick;
-          const steps = drags.map(([from, to]) => ({
-            ...pick.picked.forecast.steps[0]!,
-            from,
-            to,
-          }));
-          return {
-            ...pick,
-            picked: {
-              ...pick.picked,
-              forecast: {
-                ...pick.picked.forecast,
-                steps,
-                planEnds: [steps.length],
-              },
-            },
-            staircase: {
-              planned: 3,
-              start: 2,
-              progress: 1.73e18,
-              plannedProgress: 1.42e18,
-            },
-          } as never;
-        },
-        dispose: () => {},
-      };
-      return { planning, kept };
-    };
-    const noStop: SushiPlanning = {
-      answer: () => Promise.resolve(null) as never,
-      dispose: () => {},
-    };
-    const play = (
-      rec: Recording,
-      planning: SushiPlanning,
-      forecasting = noStop
-    ) =>
-      run(rec, barTier, createCookMemory(), planning, {
-        forecasting,
-      });
-    const plansAsked = (kept: readonly PlanningRequest[]) =>
-      kept.flatMap((r) => (r.kind === "plan" ? [formatBoard(r.board)] : []));
-
-    test("a moved start: the held Burst plays the forecast's Merges, not the planner's, and says why", async () => {
-      // The planner Merges the 4s first; the forecast only the 6s.
-      const b2 = ["8 . 7 5 4"];
-      const { planning, kept } = movedTo([[1, 2]]);
-      const { replay, lines } = await play(
-        recording(
-          [
-            {
-              looks: [
-                ...readyLooks(),
-                boardLook(b0),
-                fuelBarLook(4),
-                firesLook(),
-              ],
-              input: click(COOK_BUTTON),
-            },
-            { looks: [cookLook(b0, 4, full)], input: drag(1, 2) },
-            {
-              looks: [
-                verifyLook(full, [1, 2, 3, 4], VERIFY, b2),
-                gloveLook("off"),
-              ],
-            },
-          ],
-          [save(b0)]
-        ),
+  test("the Merges are asked of the planning worker, the highest pair first, for every Priority (ADR 0121)", async () => {
+    for (const priority of ["auto", "combo-record", "push-tier"] as const) {
+      const { planning, requests } = keptPlanning();
+      const { inputs } = await onStation(
+        LONG,
+        { fuel: 60, upgrades: { ...WIND, 39: 1 }, bestCombo: 3 },
+        { ...barTier, priority },
         planning
       );
-      expect(replay.input[1]).toEqual(drag(1, 2));
-      // The planner is asked only once the forecast's Merges are made.
-      expect(plansAsked(kept)[0]).toEqual(formatBoard(parseBoard(b2)));
-      expect(lines.map((l) => l.msg)).toContain(
-        "sushi-cook: sort — the second staircase starts at r0c2, not r0c3: +1.73e+18 Progress over the whole Burst, against +1.42e+18"
-      );
-    });
-
-    test("a read that differs from the forecast: the rest of its Merges is played on the Board as read, and the stop counts them as one plan", async () => {
-      const { planning, kept } = movedTo([
-        [4, 3],
-        [1, 2],
-      ]);
-      // The first Merge shows a 9 where the 8 was: a mismatch, not a drop.
-      const b2 = ["9 6 6 5 ."];
-      const b3 = ["9 . 7 6 ."];
-      const { replay, lines, summary } = await play(
-        recording(
-          [
-            {
-              looks: [
-                ...readyLooks(),
-                boardLook(b0),
-                fuelBarLook(4),
-                firesLook(),
-              ],
-              input: click(COOK_BUTTON),
-            },
-            { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
-            {
-              looks: [
-                verifyLook(full, [4, 3], VERIFY, b2),
-                verifyLook(b2, [0], settleTimeoutOf({ lifts: [] }), b2, true),
-              ],
-              input: drag(1, 2),
-            },
-            {
-              looks: [
-                verifyLook(b2, [1, 2, 3, 4], VERIFY, b3),
-                gloveLook("off"),
-              ],
-            },
-          ],
-          [save(b0)]
-        ),
-        planning,
-        {
-          answer: () =>
-            Promise.resolve({
-              plans: 1,
-              of: 2,
-              picked: { plans: 1, now: 1.15e18, next: 1.7e18 },
-              full: { plans: 2, now: 1.16e18, next: 5e15 },
-            } satisfies BurstStop) as never,
-          dispose: () => {},
-        }
-      );
-      expect(replay.input.slice(1, 3)).toEqual([drag(4, 3), drag(1, 2)]);
-      expect(lines.map((l) => l.msg)).toContainEqual(
-        expect.stringContaining("the read differs from the Prediction at r0c0")
-      );
-      // Stopped after the forecast's first plan, both its Merges made.
-      expect(plansAsked(kept)).toEqual([]);
-      expect(summary.burstStops).toMatchObject([
-        { played: 1, plans: 1, of: 2 },
-      ]);
-    });
-
-    test("a forecast the Board no longer takes: the planner plays the Burst, as before", async () => {
-      const { planning } = movedTo([[0, 1]]);
-      const { replay, lines } = await play(heldCycle(), planning);
-      expect(replay.input).toEqual(HELD_INPUT);
-      expect(lines.map((l) => l.msg)).toContain(
-        "sushi-cook: Burst — the Board as read no longer takes the forecast's next Merges: the planner plays the rest of the Burst"
-      );
-    });
-
-    test("only Priority Auto asks for it: the Combo record Priority keeps the planner's own Burst", async () => {
-      const asked = async (settings: SushiSettings) => {
-        const { planning, requests } = keptPlanning();
-        await heldFull(planning, settings);
-        return requests.filter((r) => r.kind === "arrange");
-      };
-      expect(await asked(barTier)).toMatchObject([
-        { staircase: { cookTier: 4 } },
-      ]);
-      const [record] = await asked({ ...barTier, priority: "combo-record" });
-      expect(record).toBeDefined();
-      expect(record).not.toHaveProperty("staircase");
-    });
-  });
-
-  /**
-   * As above, with Combo Meter owned and a best Combo of 3, which the Fill
-   * hold's forecast on the Board cooked full beats; `planning` answers.
-   */
-  const heldFull = (
-    planning: SushiPlanning,
-    settings: SushiSettings = barTier
-  ) => {
-    const b0 = ["8 6 6 4 ."];
-    const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
-    return run(
-      recording(
-        [
-          {
-            looks: [
-              ...readyLooks(),
-              boardLook(b0),
-              fuelBarLook(4),
-              firesLook(),
-            ],
-            input: click(COOK_BUTTON),
-          },
-          { looks: [cookLook(b0, 4, full)], input: drag(4, 3) },
-          {
-            looks: [verifyLook(full, [4, 3], VERIFY, b2)],
-            input: drag(1, 2),
-          },
-          {
-            looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3), gloveLook("off")],
-          },
-        ],
-        [
-          saveRead(
-            dir,
-            playing({
-              rows: b0,
-              fuel: 60,
-              cookTier: 4,
-              highestTierEver: 63,
-              upgrades: { ...WIND, 39: 1 },
-              bestCombo: 3,
-            })
-          ),
-        ]
-      ),
-      settings,
-      createCookMemory(),
-      planning
-    );
-  };
-
-  test("every held Burst is played Combo first (ADR 0039): its plans and its Arrangement's forecast with the Combo record Priority's objective, held, whatever the forecast against the record", async () => {
-    const kept = keptPlanning();
-    const { replay, lines, summary } = await heldFull(kept.planning);
-
-    expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3), drag(1, 2)]);
-    const objectives = kept.objectives();
-    expect(objectives.map((o) => o.kind)).toContain("arrange");
-    expect(objectives.map((o) => o.kind)).toContain("plan");
-    for (const o of objectives) {
-      expect(o).toMatchObject({ priority: "combo-record", held: true });
+      expect(requests.map((r) => r.kind)).toContain("highest-first");
+      expect(requests.map((r) => r.kind)).not.toContain("plan");
+      expect(requests.find((r) => r.kind === "arrange")).toMatchObject({
+        highestFirst: { cookTier: 4 },
+      });
+      expect(inputs.find((i) => kindOf(i) === "merge")).toBe("merge 2>3");
     }
-    const msgs = lines.map((l) => l.msg);
-    expect(msgs).toContain(
-      "sushi-cook: Burst — Fill hold: sorted by Tier going down, Bursts Combo score first, the Priority's objective as the tie-break"
-    );
-    // The forecast no longer switches the Burst to the record's one Burst.
-    expect(msgs.filter((m) => m.includes("Burst for a Combo record"))).toEqual(
-      []
-    );
-    expect(summary).toMatchObject({ merges: 2, windLifts: 1 });
   });
 
-  test('a held Burst plays on past a "Burst ended" re-plan: it is not cut to the record Burst\'s one Burst (ADR 0039)', async () => {
-    // The first plan makes one Merge; the next plan says the Burst ended.
-    const kept = keptPlanning((request, n, token) =>
-      n === 1
-        ? inPlacePlanning
-            .answer(request, token)
-            .then((first) =>
-              first.kind === "plan"
-                ? { ...first, steps: first.steps.slice(0, 1) }
-                : first
-            )
-        : n === 2
-          ? Promise.resolve({
+  test('a held Burst plays on past a "Burst ended" re-plan, its Combo counted from 0 again', async () => {
+    let asked = 0;
+    const planning: SushiPlanning = {
+      answer: (request, token) =>
+        request.kind === "highest-first" && ++asked === 2
+          ? (Promise.resolve({
               kind: "burst-ended",
               reason: "the Combo window ran out",
-            })
-          : undefined
+            }) as never)
+          : inPlacePlanning.answer(request, token),
+      dispose: () => {},
+    };
+    const { inputs, lines } = await onStation(
+      LONG,
+      { fuel: 60, upgrades: { ...WIND, 39: 1 }, bestCombo: 3 },
+      barTier,
+      planning
     );
-    const { replay, lines, summary } = await heldFull(kept.planning);
-
-    expect(replay.input).toEqual([click(COOK_BUTTON), drag(4, 3), drag(1, 2)]);
-    const msgs = lines.map((l) => l.msg);
-    expect(msgs).toContain(
+    expect(lines).toContain(
       "sushi-cook: Burst ended — the Combo window ran out"
     );
-    // The re-plan after it is still Combo first, from a Combo of 0.
-    const plans = kept.requests.filter((r) => r.kind === "plan");
-    expect(plans[2]!.objective).toMatchObject({
-      priority: "combo-record",
-      held: true,
-      comboRecord: { comboSoFar: 0 },
-    });
-    expect(summary).toMatchObject({ merges: 2, windLifts: 1 });
+    expect(mergesOf(inputs)).toBeGreaterThan(8);
+    expect(lines.filter((l) => l.startsWith("sushi-cook: Burst — "))).toEqual([
+      expect.stringContaining("Burst — Fill hold"),
+      expect.stringMatching(/Burst — 8 Merges, .* Combo \d+/),
+      expect.stringMatching(/Burst — \d+ Merges?, .* Combo \d+/),
+    ]);
   });
 
   /** Fastburn Fuel IV Lv 2 (id 11): the fuel for a Tier 4 Cook comes in about half a minute. */
@@ -1951,7 +1597,6 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
       click(COOK_BUTTON),
-      drag(4, 3),
       drag(1, 2),
     ]);
     // One wait, for the 44.6 fuel the second Cook lacks, inside the floor.
@@ -1965,9 +1610,9 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       )
     );
     expect(msgs).toContain(
-      "sushi-cook: Burst — Fill hold: sorted by Tier going down, Bursts Combo score first, the Priority's objective as the tie-break"
+      "sushi-cook: Burst — Fill hold: sorted by Tier going down, the highest pair first, while there is fodder"
     );
-    expect(summary).toMatchObject({ cooks: 2, merges: 2, windLifts: 1 });
+    expect(summary).toMatchObject({ cooks: 2, merges: 1, windLifts: 1 });
   });
 
   /** One empty Slot, a Tier 4 Cook of 52.3 fuel, and `fuel` in the Save. */
@@ -2038,8 +1683,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const b0 = ["8 6 6 . ."];
     const b1 = ["8 6 6 4 ."];
     const full = ["8 6 6 4 4"];
-    const b2 = ["8 6 6 5 ."];
-    const b3 = ["8 . 7 6 ."];
+    const b3 = ["8 . 7 5 4"];
     return recording(
       [
         {
@@ -2052,13 +1696,9 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
           input: click(COOK_BUTTON),
         },
         { looks: [cookLook(b0, 3, b1)], input: click(COOK_BUTTON) },
-        { looks: [cookLook(b1, 4, full)], input: drag(4, 3) },
+        { looks: [cookLook(b1, 4, full)], input: drag(1, 2) },
         {
-          looks: [verifyLook(full, [4, 3], VERIFY, b2)],
-          input: drag(1, 2),
-        },
-        {
-          looks: [verifyLook(b2, [1, 2, 3, 4], VERIFY, b3), gloveLook("off")],
+          looks: [verifyLook(full, [1, 2, 3, 4], VERIFY, b3), gloveLook("off")],
         },
       ],
       [
@@ -2115,16 +1755,16 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       },
     });
     // The second Cook waited for its cost and the margin (#293), and the
-    // margin stays in the clock; the 2 drags after it took 2 s, and the
-    // fuel of those 2 s is kept too.
+    // margin stays in the clock; the drag after it took 1 s, and the
+    // fuel of that second is kept too.
     const kept = memory.fuel!.fuel;
     expect(memory.fuel!.at).toBe(t);
     const margin = COOK_FUEL_MARGIN * fuelCost(4);
     expect(COOK_FUEL_MARGIN).toBe(0.3);
-    // FAST makes a Tier 4 Cook's 52.3 fuel in about half a minute: 2 s of
-    // it is about 3, on top of the margin's 15.7.
-    expect(kept - margin).toBeGreaterThan(2);
-    expect(kept - margin).toBeLessThan(5);
+    // FAST makes a Tier 4 Cook's 52.3 fuel in about half a minute: 1 s of
+    // it is about 1.5, on top of the margin's 15.7.
+    expect(kept - margin).toBeGreaterThan(1);
+    expect(kept - margin).toBeLessThan(2.5);
   });
 
   // #293: a Burst changes the Charcoal of the orange columns with each
@@ -2135,14 +1775,45 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     const ORANGE = Array.from({ length: 15 }, (_, c) => (c === 3 ? 0 : 1));
     const memory = createCookMemory();
     const token = createCancellationToken();
-    const replay = createReplayGame(twoCooks(ORANGE), { token });
+    const rows = ["8 5 4 . ."];
+    const replay = createReplayGame(
+      recording(
+        [],
+        [
+          saveRead(
+            dir,
+            playing({
+              rows,
+              fuel: 60,
+              cookTier: 4,
+              highestTierEver: 63,
+              upgrades: FAST,
+              fires: ORANGE,
+            })
+          ),
+        ]
+      ),
+      { token }
+    );
+    const sim = stationSim(replay.game, {
+      board: parseBoard(rows),
+      cookTier: 4,
+      context: defaultContext(63, { wind: true, comboMeter: false }),
+      fires: ORANGE,
+    });
+    const model = stationModelFromSave(
+      parseSushiStation(replay.save.latest()!.save)!
+    );
     let t = NOW;
+    /** The generation of the Board before each drag. */
+    const gens: number[] = [];
     await runCookRound({
       game: {
-        ...replay.game,
-        drag: async (...args: Parameters<typeof replay.game.drag>) => {
+        ...sim.game,
+        drag: async (...args: Parameters<typeof sim.game.drag>) => {
           t += 5_000;
-          return replay.game.drag(...args);
+          gens.push(fuelGen(model, { ...sim.board(), fires: ORANGE }));
+          return sim.game.drag(...args);
         },
       },
       save: bindSave(replay.save, token),
@@ -2156,19 +1827,13 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
         t += ms;
       },
     });
-    const model = stationModelFromSave(
-      parseSushiStation(replay.save.latest()!.save)!
-    );
-    const gen = (rows: string[]): number =>
-      fuelGen(model, { ...parseBoard(rows), fires: ORANGE });
-    // The drags Burst the full Board: 8 6 6 4 4, then 8 6 6 5.
-    const perHour = gen(["8 6 6 4 4"]) + gen(["8 6 6 5 ."]);
     // Column 3, the orange one, holds a 4 and then a 5.
-    expect(gen(["8 6 6 5 ."])).toBeGreaterThan(gen(["8 6 6 4 4"]));
+    expect(new Set(gens).size).toBe(2);
     // Within the Fill hold's last wait, rounded up to the ms, on top of the
     // margin the second Cook's wait left in the clock (#293).
     expect(memory.fuel!.fuel).toBeCloseTo(
-      COOK_FUEL_MARGIN * fuelCost(4) + (perHour * 5_000) / 3_600_000,
+      COOK_FUEL_MARGIN * fuelCost(4) +
+        (gens.reduce((sum, g) => sum + g, 0) * 5_000) / 3_600_000,
       2
     );
   });
