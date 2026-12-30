@@ -49,21 +49,18 @@ const endPendingSignOut = async (): Promise<"none" | "done" | "held"> => {
   if (pending === null) {
     return "none";
   }
-  const changedAt = await appSignInFile.changedAt();
-  const isNewer =
-    changedAt !== null &&
-    pending.changedAt !== null &&
-    changedAt !== pending.changedAt;
-  if (!isNewer) {
-    try {
-      await appSignInFile.remove();
-    } catch {
-      return "held";
-    }
-    logger.log("the shared sign-in is gone, as signed out before");
+  let isRemoved: boolean;
+  try {
+    isRemoved = await appSignInFile.remove(pending.changedAt);
+  } catch {
+    return "held";
   }
   await appSignOutMark.clear();
-  return isNewer ? "none" : "done";
+  if (!isRemoved) {
+    return "none";
+  }
+  logger.log("the shared sign-in is gone, as signed out before");
+  return "done";
 };
 
 const REMOVE_EVERY_MS = 1000;
@@ -240,19 +237,18 @@ export const signOut = async (): Promise<SignOutResult> => {
   signOutCount++;
   cancelSignIn();
   return await inTurn(async () => {
+    const changedAt = await appSignInFile.changedAt();
     try {
-      await appSignInFile.remove();
+      await appSignInFile.remove(changedAt);
       await appSignOutMark.clear();
       logger.log("authSignOut: the shared sign-in is gone");
       return { ok: true };
     } catch (err) {
       logger.error("authSignOut failed", codeForLog(err));
     }
-    await appSignOutMark
-      .write({ changedAt: await appSignInFile.changedAt() })
-      .catch((err) => {
-        logger.warn("the next start will not know of it", codeForLog(err));
-      });
+    await appSignOutMark.write({ changedAt }).catch((err) => {
+      logger.warn("the next start will not know of it", codeForLog(err));
+    });
     void goOnRemoving();
     return {
       ok: false,

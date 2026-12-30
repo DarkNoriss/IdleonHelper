@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { rename, unlink, writeFile } from "node:fs/promises";
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { logMessage } from "../utils/logger";
@@ -38,6 +38,7 @@ const signInFile = createSignInFile({
   fileOf: () => file,
   box: fakeSecretBox(1),
   disk: {
+    readFile,
     writeFile: async (...args) => {
       await writeFile(...args);
       await onWrite();

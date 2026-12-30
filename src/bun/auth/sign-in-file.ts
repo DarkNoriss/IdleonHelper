@@ -25,8 +25,9 @@ export type SignInRead =
   /** There, but it could not be read now: no word on who is signed in. */
   | { state: "unknown" };
 
-/** The writes and the remove, a seam for the tests. */
+/** A seam for the tests. */
 export type SignInDisk = {
+  readFile: (file: string) => Promise<Uint8Array>;
   writeFile: (
     to: string,
     data: Uint8Array,
@@ -49,6 +50,10 @@ const BUSY_WAIT_MS = 20;
 
 /** A write takes moments: a temporary file this old is of a build that died. */
 const LEFT_BEHIND_MS = 60_000;
+
+/** Seen on Windows, rarely: no file for a moment while another one is renamed
+ *  into its place. */
+const GONE_TRIES = 3;
 
 const whenNotBusy = async <T>(act: () => Promise<T>): Promise<T> => {
   for (let tried = 1; ; tried++) {
@@ -77,12 +82,25 @@ const ignoreMissing = (error: unknown): void => {
 export const createSignInFile = ({
   fileOf,
   box,
-  disk = { writeFile, rename, unlink },
+  disk = { readFile, writeFile, rename, unlink },
 }: {
   fileOf: () => string | null;
   box: SecretBox;
   disk?: SignInDisk;
 }) => {
+  const readSealed = async (file: string): Promise<Uint8Array> => {
+    for (let tried = 1; ; tried++) {
+      try {
+        return await whenNotBusy(() => disk.readFile(file));
+      } catch (error) {
+        if (tried === GONE_TRIES || codeOf(error) !== "ENOENT") {
+          throw error;
+        }
+        await Bun.sleep(BUSY_WAIT_MS);
+      }
+    }
+  };
+
   const read = async (): Promise<SignInRead> => {
     const file = fileOf();
     if (file === null) {
@@ -90,7 +108,7 @@ export const createSignInFile = ({
     }
     let sealed: Uint8Array;
     try {
-      sealed = await whenNotBusy(() => readFile(file));
+      sealed = await readSealed(file);
     } catch (error) {
       if (codeOf(error) !== "ENOENT") {
         return { state: "unknown" };
@@ -200,15 +218,27 @@ export const createSignInFile = ({
   };
 
   /** Signs out every build: a file that is gone from its folder means that and
-   *  nothing else. */
-  const remove = async (): Promise<void> => {
+   *  nothing else. With the time of a file given, false when another build has
+   *  put a newer one there: that one stays. */
+  const remove = async (
+    ofChangedAt: number | null = null
+  ): Promise<boolean> => {
     const file = fileOf();
     if (file === null) {
-      return;
+      return true;
     }
-    await whenNotBusy(() => disk.unlink(file)).catch(ignoreMissing);
+    const isRemoved = await whenNotBusy(async () => {
+      // At each try: another build can sign in between two of them.
+      const now = ofChangedAt === null ? null : await changedAt();
+      if (now !== null && now !== ofChangedAt) {
+        return false;
+      }
+      await disk.unlink(file).catch(ignoreMissing);
+      return true;
+    });
     await mkdir(path.dirname(file), { recursive: true });
     await removeLeftBehind();
+    return isRemoved;
   };
 
   /** Takes the token out of the file, and signs nobody out: it then reads as

@@ -9,7 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { rename, unlink, writeFile } from "node:fs/promises";
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fakeSecretBox } from "./fake-secret-box";
@@ -29,7 +29,7 @@ const signInFile = (user = 1, disk?: Partial<SignInDisk>) =>
   createSignInFile({
     fileOf: () => file,
     box: fakeSecretBox(user),
-    disk: { writeFile, rename, unlink, ...disk },
+    disk: { readFile, writeFile, rename, unlink, ...disk },
   });
 
 const full = () =>
@@ -74,6 +74,39 @@ describe("the sign-in file", () => {
       expect(await signInFile().read()).toEqual({ state } as never);
     }
   );
+
+  it("does not take a moment without the file, as in a rename, for a sign-out", async () => {
+    await signInFile().keep("token-a");
+    let reads = 0;
+    const file2 = signInFile(1, {
+      readFile: (from) =>
+        reads++ === 0
+          ? Promise.reject(Object.assign(new Error(from), { code: "ENOENT" }))
+          : readFile(from),
+    });
+    expect(await file2.read()).toMatchObject({ refreshToken: "token-a" });
+  });
+
+  it("removes no newer file than the one it is told of, however late", async () => {
+    await signInFile().keep("token-a");
+    const changedAt = await signInFile().changedAt();
+    await Bun.sleep(20);
+    let tries = 0;
+    const slow = signInFile(1, {
+      unlink: async (from) => {
+        if (tries++ === 0) {
+          // Another build signs in while this one waits for its turn.
+          await signInFile().keep("token-b");
+          throw Object.assign(new Error(from), { code: "EBUSY" });
+        }
+        await unlink(from);
+      },
+    });
+    expect(await slow.remove(changedAt)).toBe(false);
+    expect(await signInFile().read()).toMatchObject({
+      refreshToken: "token-b",
+    });
+  });
 
   it("takes back no token of another build", async () => {
     const takeBack = await signInFile().keep("token-a");
