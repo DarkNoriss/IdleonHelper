@@ -298,7 +298,13 @@ const inStation = async (
     },
     kind
   );
-  return { used, inputs: sim.inputs, lines: lines.join("\n"), sent };
+  return {
+    used,
+    inputs: sim.inputs,
+    holds: sim.holds,
+    lines: lines.join("\n"),
+    sent,
+  };
 };
 const press = (kind: ShakerKind) =>
   `click ${SHAKER_BUTTON[kind].x},${SHAKER_BUTTON[kind].y}`;
@@ -317,6 +323,20 @@ describe("Salt and Pepper on a Board with empty Slots", () => {
       expect(got.sent).toBeGreaterThan(0);
     }
   );
+
+  test("the fill holds the Cook button, as Cook's does (#829)", async () => {
+    const got = await inStation("salt", "1 2 5 . . . . . . . .", {
+      spec: {
+        fuel: 9 * COST,
+        // Fuel Capacity for all of it.
+        upgrades: { ...SAVE.upgrades, 29: 1, 1: 200, 2: 200, 3: 200 },
+      },
+    });
+    expect(got.inputs.slice(0, 8)).toEqual(Array(8).fill("cook"));
+    // One press that is read, then one hold for the other 7.
+    expect(got.holds).toHaveLength(2);
+    expect(got.used).toBe(true);
+  });
 
   test("with fuel for one Cook of two it sends nothing and says so", async () => {
     const got = await inStation("salt", "1 2 4 . .", {

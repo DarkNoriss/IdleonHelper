@@ -10,15 +10,24 @@ import {
 } from "@/shared/sushi/board";
 import { drag } from "@/shared/sushi/rules";
 import { SHAKER_KINDS } from "@/shared/sushi/shakers";
-import type { Game, Point, ReadSlotsRequest } from "../../../../game/game";
+import type {
+  ClickOptions,
+  Game,
+  Point,
+  ReadSlotsRequest,
+} from "../../../../game/game";
 import type { RecordedLook } from "../../../../game/recording";
 import { boardRequest } from "../board-reader";
 import { COOK_BUTTON } from "../cook";
+import { FUEL_BAR_REQUEST } from "../fuel-bar";
+import { FUEL_TEXT_REQUEST } from "../fuel-text";
 import { SHAKER_BUTTON, shakerPanelRequest } from "../shakers";
 import { GLOVE, GLOVE_REQUEST } from "../station";
+import { SUSHI_CLICK_OPTIONS } from "../sushi-station-constants";
 import {
   firesLook,
   fuelBarLook,
+  fuelTextLook,
   gloveLook,
   type PanelCounts,
   panelLook,
@@ -32,11 +41,33 @@ export type StationSimSpec = {
   board: Board;
   /** The Tier on the fuel bar: each Cook comes out at it. */
   cookTier: number;
+  /** The Tier a Cook comes out at when it is not the bar's as read; or that
+   *  of the n-th Cook (from 1). */
+  cooksAs?: number | ((n: number) => number);
+  /** What the fuel bar's label shows at its n-th read (from 1), null when it
+   *  does not read; `cookTier` when left out. */
+  barShows?: (n: number) => number | null;
   context: SushiContext;
   /** The Fires on screen (Save codes); all green when left out. */
   fires?: readonly number[];
   /** Whether the game takes the n-th drag (from 1); every one when left out. */
   takesDrag?: (n: number) => boolean;
+  /** Cooks a second while the Cook button is held, after the press's own;
+   *  15 when left out, 0 for a game that does not repeat it. */
+  cooksPerSecond?: number;
+  /** The Cooks the fuel pays for; no end of them when left out. */
+  fuelCooks?: number;
+  /** A Cook's fuel cost: the fuel line then shows what `fuelCooks` is worth.
+   *  The line does not read when left out. */
+  fuelCost?: number;
+  /** The Cooks' fuel that comes while the n-th hold (from 1) lasts. */
+  fuelGained?: (hold: number) => number;
+  /** How many of the n-th hold's (from 1) last Cooks the next Board read does
+   *  not show yet; none when left out. */
+  lateCooks?: (hold: number) => number;
+  /** Whether the game takes the n-th press of the Cook button (from 1); every
+   *  one when left out. */
+  takesCook?: (n: number) => boolean;
   /** Salt, Pepper and Saffron uses on the panel; a click takes one. */
   shakers?: PanelCounts;
   /** MOVE is on until the glove is clicked. */
@@ -61,11 +92,18 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
   ];
   /** `cook`, `merge 4>3`, `move 4>3`, `swap 4>3`, `click x,y`, as sent. */
   const inputs: string[] = [];
+  /** How long each press of the Cook button was held, ms. */
+  const holds: number[] = [];
+  let fuelCooks = spec.fuelCooks ?? Infinity;
+  let cooked = 0;
+  let barReads = 0;
+  let longHolds = 0;
+  /** Slots whose sushi the next Board read does not show yet. */
+  let undrawn: readonly number[] = [];
   const looks = [
     ...readyLooks(),
     tabLook("sushi"),
     gloveLook("off"),
-    fuelBarLook(spec.cookTier),
     firesLook(spec.fires),
   ];
   const slotAt = (p: Point): number =>
@@ -93,7 +131,18 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
     },
     readSlots: async (request: unknown) => {
       if (keyOf(request) === keyOf(boardRequest())) {
-        const read = slotsOf(formatBoard(board));
+        const hidden = undrawn;
+        undrawn = [];
+        const read = slotsOf(
+          formatBoard({
+            ...board,
+            positions: board.positions.map((p, at) =>
+              hidden.includes(at) && p.kind === "slot"
+                ? { ...p, sushi: null }
+                : p
+            ),
+          })
+        );
         // A wait that nothing on the watched Slots changed runs out.
         const { until } = request as ReadSlotsRequest;
         return {
@@ -106,6 +155,13 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
                 JSON.stringify(until.previous[at])
             ),
         };
+      }
+      if (keyOf(request) === keyOf(FUEL_BAR_REQUEST)) {
+        barReads++;
+        const bar = fuelBarLook(
+          spec.barShows === undefined ? spec.cookTier : spec.barShows(barReads)
+        );
+        return bar.op === "readSlots" ? bar.result : null;
       }
       if (keyOf(request) === keyOf(shakerPanelRequest())) {
         const panel = panelLook(shakers);
@@ -120,12 +176,17 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       );
       return look.op === "readSlots" ? look.result : null;
     },
-    readText: async () => ({ text: "?", places: [] }),
-    click: async (point: Point) => {
-      const at = board.positions.findIndex(
-        (p) => p.kind === "slot" && p.sushi === null
+    readText: async (request: unknown) => {
+      const isFuel = keyOf(request) === keyOf(FUEL_TEXT_REQUEST);
+      const line = fuelTextLook(
+        isFuel && spec.fuelCost !== undefined
+          ? String(Math.floor(fuelCooks * spec.fuelCost))
+          : null
       );
-      if (point !== COOK_BUTTON || at < 0) {
+      return line.op === "readText" ? line.result : null;
+    },
+    click: async (point: Point, options?: ClickOptions) => {
+      if (point !== COOK_BUTTON) {
         inputs.push(`click ${point.x},${point.y}`);
         const kind = SHAKER_KINDS.findIndex((k) => SHAKER_BUTTON[k] === point);
         if (kind >= 0) {
@@ -136,13 +197,45 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
         }
         return;
       }
-      inputs.push("cook");
-      board = {
-        ...board,
-        positions: board.positions.map((p, i) =>
-          i === at && p.kind === "slot" ? { ...p, sushi: spec.cookTier } : p
-        ),
-      };
+      const holdTime = options?.holdTime ?? 0;
+      holds.push(holdTime);
+      if (spec.takesCook?.(holds.length) === false) {
+        inputs.push("lost cook");
+        return;
+      }
+      const cooks = Math.max(
+        1,
+        Math.floor((holdTime / 1000) * (spec.cooksPerSecond ?? 15) + 1e-9)
+      );
+      const landed: number[] = [];
+      for (let n = 0; n < cooks && fuelCooks >= 1; n++) {
+        const at = board.positions.findIndex(
+          (p) => p.kind === "slot" && p.sushi === null
+        );
+        if (at < 0) {
+          break;
+        }
+        fuelCooks--;
+        cooked++;
+        landed.push(at);
+        inputs.push("cook");
+        const tier =
+          typeof spec.cooksAs === "function"
+            ? spec.cooksAs(cooked)
+            : (spec.cooksAs ?? spec.cookTier);
+        board = {
+          ...board,
+          positions: board.positions.map((p, i) =>
+            i === at && p.kind === "slot" ? { ...p, sushi: tier } : p
+          ),
+        };
+      }
+      if (holdTime > SUSHI_CLICK_OPTIONS.holdTime) {
+        longHolds++;
+        const late = spec.lateCooks?.(longHolds) ?? 0;
+        undrawn = landed.slice(Math.max(0, landed.length - late));
+        fuelCooks += spec.fuelGained?.(longHolds) ?? 0;
+      }
     },
     drag: async (from: Point, to: Point) => {
       const [a, b] = [slotAt(from), slotAt(to)];
@@ -159,5 +252,5 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       board = outcome.board;
     },
   } as unknown as Game;
-  return { game, inputs, board: () => board };
+  return { game, inputs, holds, board: () => board };
 };
