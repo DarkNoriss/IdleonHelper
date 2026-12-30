@@ -255,7 +255,8 @@ export type BurstStart = {
   readonly starts: boolean;
   readonly empty: number;
   /** The lift Progress of a Burst on the Board now, and on it cooked full,
-   *  each sorted; null on a full Board, which is not weighed. */
+   *  each sorted; null where they are not weighed: on a full Board, and
+   *  where no more Cook can be paid. */
   readonly worth: { readonly now: number; readonly full: number } | null;
 };
 
@@ -264,12 +265,14 @@ export type BurstStart = {
  * a full Board always, as only a Merge frees a Slot; with Slots empty when a
  * Burst now is worth `BURST_START_SHARE` of one on the full Board. Else the
  * pairs wait for more Cooks. A Board where even the full one lifts nothing has
- * nothing to wait for.
+ * nothing to wait for, and neither has one where no more Cook can ever be paid
+ * (`canCook` false: a Cook costs more than the fuel cap holds).
  */
 export const burstStart = (
   board: Board,
   context: SushiContext,
-  band: CookBand
+  band: CookBand,
+  canCook = true
 ): BurstStart => {
   const empty = emptySlots(board);
   if (empty === 0) {
@@ -278,6 +281,9 @@ export const burstStart = (
   const burstOn = (from: Board) =>
     highestFirstBurst(sortedDown(from), context, band);
   const burst = burstOn(board);
+  if (!canCook) {
+    return { starts: burst.merges > 0, empty, worth: null };
+  }
   const now = liftProgress(burst.steps);
   const full = liftProgress(burstOn(cookedFull(board, band.tier)).steps);
   return {
@@ -287,13 +293,17 @@ export const burstStart = (
   };
 };
 
+/** Why no Burst comes on a Board no more Cook can be paid for. */
+export const NO_COOK_TEXT =
+  "no fodder is left, and no Cook of this Cook tier can ever be paid";
+
 /** Why a Burst does not start yet, in a player's words. */
 export const burstWaitText = ({ empty, worth }: BurstStart): string =>
-  `the Board has ${plural(empty, "empty Slot")}, and a Burst on it now is worth ${
-    worth === null || worth.full === 0
-      ? 0
-      : Math.floor((worth.now / worth.full) * 100)
-  } % of one on the full Board, under ${BURST_START_SHARE * 100} %`;
+  worth === null
+    ? NO_COOK_TEXT
+    : `the Board has ${plural(empty, "empty Slot")}, and a Burst on it now is worth ${
+        worth.full === 0 ? 0 : Math.floor((worth.now / worth.full) * 100)
+      } % of one on the full Board, under ${BURST_START_SHARE * 100} %`;
 
 /**
  * The budget of the full-Board Burst forecast: narrower than a live plan's

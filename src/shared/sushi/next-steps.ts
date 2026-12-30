@@ -695,8 +695,12 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
   });
   /** The Board after its first Cooks. */
   const firstCooked = cookedInto(before, cookTier, holdCooks);
+  /** A Cook that costs more than the fuel cap is never paid. */
+  const canCook = cost <= model.fuelCap;
   const startOn = (board: Board) =>
-    context.windOwned ? burstStart(board, contextOn(board), band) : null;
+    context.windOwned
+      ? burstStart(board, contextOn(board), band, canCook)
+      : null;
   const firstStart = startOn(firstCooked);
   /** Pairs above the Tier limit go first where no Fill hold's Burst comes, and
    *  where its sweeps would have no fodder (ADR 0121). */
@@ -812,7 +816,9 @@ export const nextSteps = (input: NextStepsInput): NextSteps => {
     after = cooked;
     burstSteps.push({
       kind: "burst",
-      decision: "no Burst yet: keep the pairs for more Cooks",
+      decision: canCook
+        ? "no Burst yet: keep the pairs for more Cooks"
+        : "no Burst: set a lower Cook tier",
       reason: `${WIND_TEXT}; ${burstWaitText(start)}`,
       youDoThis: false,
       sources: ["board read"],

@@ -12,7 +12,9 @@
 // the Board full (the Fill hold, #261, ADR 0015) and Cooks `c* - k`; without
 // the Wind, with Combo Meter, a full-Board Burst that beats the best Combo is
 // played for the record (the Record hold, #252). When the fuel leaves Slots
-// empty the Merges are made all the same: no later Run is counted on.
+// empty, the Wind's Burst starts only when it is worth most of one on the full
+// Board, else the pairs are kept for more Cooks (ADR 0121); without the Wind the
+// Merges are made all the same (ADR 0119).
 
 import { parseSushiStation } from "@/parsers/sushi-station";
 import { SUSHI_UPGRADE, upgradeOwned } from "@/parsers/sushi-station-formulas";
@@ -602,6 +604,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
   let fillWaitMs: number | null = null;
   /** Pairs kept as the Burst did not start (ADR 0121). */
   let pairsKept = 0;
+  let isCookUnpaid = false;
+  let pressesLost = 0;
+  let isStaircase = false;
+  let isSlotToBuy = false;
   let highestTier = 0;
   let newTiers: number[] = [];
   let fuelLeft: number | null = null;
@@ -651,6 +657,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       longestWindChain,
       fillWaitMs,
       pairsKept,
+      isCookUnpaid,
+      pressesLost,
+      isStaircase,
+      isSlotToBuy,
     };
     log(summary.unreadable.length > 0 ? "warn" : "info", summaryLine(summary));
     return summary;
@@ -860,6 +870,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     }
     barAtEnd = cookTier;
     const cost = fuelCost(cookTier);
+    /** Fuel always comes, but only up to the cap: a Cook that costs more, of a
+     *  Cook tier set by hand, is never paid. */
+    const canCook = cost <= model.fuelCap;
     const bonusTiers = cookBonusTiers({
       ...theStation,
       upgradeLevels: [...levels],
@@ -952,6 +965,22 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
      * miss after a "zero" is something other than fuel: no more Cooks.
      */
     let missed: "floor" | "zero" | null = null;
+    /**
+     * Presses and holds in a row that showed no sushi, though the fuel was
+     * there for all that is known: the game lost them. 0 after a Cook, and
+     * after a miss the screen explains by too little fuel.
+     */
+    let missedInARow = 0;
+    /** The fuel counted at the last of them, when the fuel line did not read:
+     *  the clock is set down at such a miss, and the next round needs it to
+     *  press again. */
+    let fuelAtLoss: number | null = null;
+    /** Those presses, when a Slot is empty and the fuel counted pays a Cook. */
+    const lostPresses = (): number =>
+      emptySlots(read.board) > 0 &&
+      (fuelAtLoss !== null || clock.at(now()) >= cost)
+        ? missedInARow
+        : 0;
     /** `clock.generated()` at the last Cook that showed sushi this Cycle. */
     let lastCook: number | null = null;
     /**
@@ -1307,6 +1336,15 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           } else {
             clock.set(floor, clickAt);
           }
+          // With no read, a count from 0 or one with the margin to spare says
+          // the press was lost; one just at the cost may be the clock's drift.
+          const isLossUnread =
+            seen === null &&
+            (missed === "zero" ||
+              fuelAtClick >=
+                Math.min(model.fuelCap, cost * (1 + COOK_FUEL_MARGIN)));
+          missedInARow = lost || unsure || isLossUnread ? missedInARow + 1 : 0;
+          fuelAtLoss = isLossUnread ? fuelAtClick : null;
           // A lost press or hold cost no fuel, so it is tried again also
           // where no fuel is waited for.
           const again = (stay || lost) && missed !== "zero";
@@ -1360,6 +1398,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           agreedAt = Infinity;
         }
         missed = null;
+        missedInARow = 0;
+        fuelAtLoss = null;
         lastCook = generatedAtClick;
         clock.set(fuelAtClick - cooked.length * cost, clickAt);
         count(cooked);
@@ -2042,7 +2082,13 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         const board = onScreen(read.board);
         const start = hasPair(board)
           ? await planning.answer(
-              { kind: "burst-start", board, context: contextOf(board), band },
+              {
+                kind: "burst-start",
+                board,
+                context: contextOf(board),
+                band,
+                canCook,
+              },
               run.token
             )
           : null;
@@ -2062,9 +2108,14 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         }
         if (start?.starts === false) {
           pairsKept = pairsOn(read.board);
+          const lost = lostPresses();
           log(
             "info",
-            `no Burst yet — ${burstWaitText(start)}: ${pairsText(pairsKept)} kept for more Cooks`
+            lost > 0
+              ? `no Burst yet — the game took none of the last ${plural(lost, "press", "presses")} of the Cook button, with ${plural(start.empty, "Slot")} empty and fuel counted for a Cook: ${pairsText(pairsKept)} kept`
+              : canCook
+                ? `no Burst yet — ${burstWaitText(start)}: ${pairsText(pairsKept)} kept for more Cooks`
+                : `no Burst — ${burstWaitText(start)}: ${pairsText(pairsKept)} kept`
           );
           break;
         }
@@ -2191,7 +2242,18 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     // The fuel the Cycle leaves, with all its time counted (#257).
     const endAt = now();
     const fuel = clock.at(endAt);
-    memory.fuel = { fuel, at: endAt };
+    isCookUnpaid = !canCook;
+    pressesLost = lostPresses();
+    isStaircase =
+      pairsOn(end) === 0 &&
+      end.positions.every(
+        (p) => p.kind === "locked" || typeof p.sushi === "number"
+      );
+    isSlotToBuy = end.positions.some((p) => p.kind === "locked");
+    memory.fuel = {
+      fuel: pressesLost > 0 ? (fuelAtLoss ?? fuel) : fuel,
+      at: endAt,
+    };
     fuelLeft = fuel;
     bottleneckLeft = bottleneck({
       fuel,

@@ -226,6 +226,18 @@ describe("nextSteps: the Fill hold and the Wind's Cook tier in the limited mode 
     );
   });
 
+  it("a Cook tier set by hand that costs more than the fuel cap: the Burst starts, as no Cook comes to wait for (ADR 0121)", () => {
+    const { steps } = run(
+      { ...LIMITED, letScriptPickCookTier: false },
+      (sushi) => {
+        sushi[4]![4] = 45;
+      }
+    );
+    expect(step(steps, "burst")!.decision).toMatch(
+      /^Burst on the Board with 61 empty Slots: \d+ Merges?/
+    );
+  });
+
   it("Push tier has no Fill hold, and Bursts on the Board its Cooks fill, at the Wind's Cook tier", () => {
     const steps = run({ ...LIMITED, priority: "push-tier" }).steps;
     expect(step(steps, "burst")!.decision).toMatch(/^Burst of \d+ Merges/);

@@ -109,6 +109,17 @@ export type CycleSummary = {
   readonly fillWaitMs?: number | null;
   /** The pairs kept as the Board was not full enough for a Burst (ADR 0121). */
   readonly pairsKept?: number;
+  /** No Cook of this Cook tier can ever be paid: it costs more fuel than the
+   *  cap holds. */
+  readonly isCookUnpaid?: boolean;
+  /** Presses of the Cook button in a row the game took none of at the Cycle's
+   *  end, with a Slot empty and fuel counted for a Cook; 0 when it took them. */
+  readonly pressesLost?: number;
+  /** The Board ended full with no pair to Merge, so only another Slot makes
+   *  room for a Cook (ADR 0121). */
+  readonly isStaircase?: boolean;
+  /** Whether a Slot is left to buy. */
+  readonly isSlotToBuy?: boolean;
 };
 
 /** A held Burst's stop, as the Cycle summary keeps it (ADR 0048). */

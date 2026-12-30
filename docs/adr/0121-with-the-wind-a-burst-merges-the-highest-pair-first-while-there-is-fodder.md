@@ -11,6 +11,8 @@ The user's rules, for a **Burst** with Heat of the East Wind owned:
 
    Else there is no sort and no **Burst**. The pairs are kept, the loop waits for fuel as before, or ends and says how many pairs are left.
 
+   **When no Cook can ever be paid**, as one of the **Cook tier** set by hand costs more than the fuel cap, there is nothing to wait for. The **Burst** starts with any **Fodder** at all.
+
 3. **The end.** **Fodder** is the sushi at or under the **Cook band**. A **Burst** ends with the **Merge** that lifts the last of it. On a full **Board** with none it makes one **Merge**, of the highest pair, and the round Cooks into the **Slot**.
 
 **A pair above the Tier limit** starts no **Wind chain**, so its **Merge** spends no sweep and needs no **Fodder**. It is merged by a **Consolidation** under every **Priority**:
@@ -21,7 +23,9 @@ The user's rules, for a **Burst** with Heat of the East Wind owned:
 
 Without the Wind nothing changes.
 
-A full **Board** with no pair under the Top Tier has nothing to **Merge**. The loop ends and says so, as before. That is the end of every **Board** that has become one **Staircase**; a lower **Cook tier** does not help, as no **Slot** is empty for it.
+A full **Board** with no pair under the Top Tier has nothing to **Merge**. The loop ends, and its last line says that the **Board** is one full **Staircase** and that a **Slot** is to be bought. A lower **Cook tier** does not help, as no **Slot** is empty for it. On a small **Board** this comes soon, see Consequences.
+
+**Lost presses are not a Board with nothing to do.** When the game took none of a round's last presses of the Cook button, with a **Slot** empty and fuel counted for a **Cook**, and the round made no **Cook** and no **Merge**, the loop plays another round. After 5 such rounds in a row (a `guess`; up to 15 presses, 3 a round) it ends, and its line names the presses. Without this rule 3 lost presses would end the **Run** with the pairs kept and the bar full.
 
 The drags are planned 8 at a time, each time from the **Board** as read, so a lost drag or a cut chain does not change the order.
 
@@ -121,6 +125,17 @@ Three benches, all with rules 1 and 3 and the ADR 0048 stop. "Any" is a **Burst*
 - **Forbid a sweep that lifts no Fodder.** Rejected: it still lifts the **Staircase**.
 
 ## Consequences
+
+- **A small Board becomes one full Staircase within minutes, and then Cooks stop until a Slot is bought.** Highest first turns a **Board** with no more **Slots** than there are **Tiers** from the **Cook tier** to T64 (about 31 at **Cook tier** 34) into one with no pair left. The play before this ADR left pairs, so it went on. It is more **Progress** sooner, and then none by **Cooks**. Simulated in the review of PR 832, one **Board** each:
+
+  | **Board**                             | play     | rounds | Cooks | Progress |                |
+  | ------------------------------------- | -------- | ------ | ----- | -------- | -------------- |
+  | 20 **Slots**, **Staircase** of 18 + 2 | before   | 300    | 2,085 | 8.09e6   | still going    |
+  |                                       | this ADR | 19     | 18    | 8.39e6   | ended, no pair |
+  | 30 **Slots**, all pairs               | before   | 200    | 1,803 | 2.08e9   | still going    |
+  |                                       | this ADR | 60     | 171   | 8.59e9   | ended, no pair |
+
+  What more rounds of the play before would reach was not measured, and neither were the **Knowledge** and the bucks of the **Cooks** not made.
 
 - A **Burst**'s **Combo** is lower than the planner's, also under the Combo record **Priority**, which with the Wind plays as Auto does. Push tier **Merges** the pairs above the **Tier limit** before each **Burst**, has no two-**Burst** stop, and else plays as Auto too.
 - A whole **Burst** is planned in about 1 ms, where the planner took about 1 s and the stop's forecasts several. It still runs in the planning workers (ADR 0014).

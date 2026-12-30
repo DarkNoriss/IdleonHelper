@@ -381,6 +381,45 @@ describe("burstStart (ADR 0121)", () => {
     expect(start.starts).toBe(false);
   });
 
+  it("the share is 75 %: under it the pairs wait, just over it the Burst starts", () => {
+    const weigh = (spareT37: number, fodder: number) => {
+      const { starts, worth } = burstStart(
+        boardOf(
+          [
+            ...range(58, 37),
+            ...Array(spareT37).fill(37),
+            ...Array(fodder).fill(34),
+          ],
+          100
+        ),
+        ctx,
+        band
+      );
+      return { starts, share: worth!.now / worth!.full };
+    };
+    for (const [spareT37, fodder, share, starts] of [
+      [0, 55, 0.62, false],
+      [0, 56, 0.744, false],
+      [25, 40, 0.753, true],
+    ] as const) {
+      const weighed = weigh(spareT37, fodder);
+      expect(weighed.share).toBeCloseTo(share, 2);
+      expect(weighed.starts).toBe(starts);
+    }
+  });
+
+  it("no more Cook can ever be paid: it starts with any fodder, as there is nothing to wait for", () => {
+    const few = boardOf([...range(58, 37), ...Array(22).fill(34)], 100);
+    expect(burstStart(few, ctx, band).starts).toBe(false);
+    expect(burstStart(few, ctx, band, false).starts).toBe(true);
+    const noFodder = parseBoard(["41 40 40 39 38 37 36 . # #"]);
+    const start = burstStart(noFodder, ctx, cookBandOf(33, 1), false);
+    expect(start.starts).toBe(false);
+    expect(burstWaitText(start)).toBe(
+      "no fodder is left, and no Cook of this Cook tier can ever be paid"
+    );
+  });
+
   it("the order of the sushi does not matter, as the Board is sorted before a Burst", () => {
     const tiers = [...range(58, 37), ...Array(70).fill(34)];
     expect(burstStart(boardOf(tiers.toReversed(), 100), ctx, band)).toEqual(

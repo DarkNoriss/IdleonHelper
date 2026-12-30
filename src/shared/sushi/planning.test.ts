@@ -91,6 +91,7 @@ describe("the next Merges of a Burst with the Wind (ADR 0121)", () => {
         board: parseBoard(["8 7 6 6 5 4 4"]),
         context: defaultContext(63, { wind: true, comboMeter: false }),
         band: { tier: 4, top: 5 },
+        canCook: true,
       })
     ).toEqual({ starts: true, empty: 0, worth: null });
   });

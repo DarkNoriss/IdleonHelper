@@ -148,6 +148,8 @@ export type BurstStartRequest = {
   readonly board: Board;
   readonly context: SushiContext;
   readonly band: CookBand;
+  /** False when no more Cook can ever be paid. */
+  readonly canCook: boolean;
 };
 
 export type PlanRequest = {
@@ -278,7 +280,12 @@ export const answerPlanning = <R extends PlanningRequest>(
     case "highest-first":
       return highestFirstOf(r) as PlanningAnswer<R>;
     case "burst-start":
-      return burstStart(r.board, r.context, r.band) as PlanningAnswer<R>;
+      return burstStart(
+        r.board,
+        r.context,
+        r.band,
+        r.canCook
+      ) as PlanningAnswer<R>;
     case "hold":
       return burstHold(r.inputs) as PlanningAnswer<R>;
     case "arrange": {

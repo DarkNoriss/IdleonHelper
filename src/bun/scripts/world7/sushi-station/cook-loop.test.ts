@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultContext, formatBoard, parseBoard } from "@/shared/sushi/board";
+import { fuelCost } from "@/shared/sushi/optimizer";
 import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { SushiSettings } from "@/types/scripts";
 import type { Game } from "../../../game/game";
@@ -20,9 +21,9 @@ import {
 import { FrozenFrames } from "../../_shared/back-off";
 import type { ExitCleanup } from "../../define-script";
 import { type CookRun, createCookMemory } from "./cook";
-import { runCook } from "./cook-loop";
+import { LOST_PRESS_ROUNDS_LIMIT, runCook } from "./cook-loop";
 import { runOrganize } from "./organize";
-import { stationSim } from "./testing/station-sim";
+import { type StationSimSpec, stationSim } from "./testing/station-sim";
 import {
   gloveLook,
   recording,
@@ -44,11 +45,14 @@ const gloveOn = gloveLook("on") as Extract<RecordedLook, { op: "readSlots" }>;
 const station = (
   row: string,
   spec: Partial<SaveSpec> = {},
-  takesDrag?: (n: number) => boolean
+  takesDrag?: (n: number) => boolean,
+  simSpec: Partial<StationSimSpec> = {}
 ) => {
   const token = createCancellationToken();
+  /** A Board of more than one row has a "/" between them. */
+  const rows = row.split(" / ");
   const save: SaveSpec = {
-    rows: [row],
+    rows,
     cookTier: COOK_TIER,
     highestTierEver: 63,
     upgrades: { 43: 1, 6: 3, 29: 1 },
@@ -58,9 +62,10 @@ const station = (
     token,
   });
   const sim = stationSim(replay.game, {
-    board: parseBoard([row]),
-    cookTier: COOK_TIER,
+    board: parseBoard(rows),
+    cookTier: save.cookTier ?? COOK_TIER,
     ...(takesDrag === undefined ? {} : { takesDrag }),
+    ...simSpec,
     context: defaultContext(63, {
       wind: (save.upgrades?.[29] ?? 0) > 0,
       comboMeter: (save.upgrades?.[39] ?? 0) > 0,
@@ -532,6 +537,153 @@ describe("the highest pair first, and no sweep without fodder (ADR 0121)", () =>
     const at = station("9 8 8 7 7 .", { fuel: 0, upgrades: { 43: 1, 6: 3 } });
     await runCook(at.run);
     expect(at.row()).not.toMatch(PAIR);
+  });
+});
+
+describe("lost presses of the Cook button do not end the loop (ADR 0119, 0121)", () => {
+  /** 20 Slots, 10 of them empty, with 3 pairs and no fodder. */
+  const HALF = "12 11 10 9 8 8 7 7 6 6 . . . . . / . . . . .";
+  /** The Wind, and a bank that pays every Cook. */
+  const RICH = { 43: 1, 6: 3, 29: 1, 4: 100, 5: 300 };
+  const FUEL = 60 * fuelCost(COOK_TIER);
+  const lossy = (
+    takesCook: (n: number) => boolean,
+    { readsFuel = true, spec = {} as Partial<SaveSpec> } = {}
+  ) =>
+    station(HALF, { fuel: FUEL, upgrades: RICH, ...spec }, undefined, {
+      takesCook,
+      ...(readsFuel ? { fuelCooks: 60, fuelCost: fuelCost(COOK_TIER) } : {}),
+    });
+  const endLine = (at: ReturnType<typeof station>) =>
+    at.lines.findLast((l) => l.startsWith("sushi-cook: nothing more to"));
+
+  test.each([
+    ["the fuel line reads", 3, true, RICH, {}],
+    [
+      "the fuel line does not read, and fuel comes",
+      2,
+      false,
+      { ...RICH, 11: 2 },
+      {},
+    ],
+    ["the fuel line does not read, and it comes slowly", 1, false, RICH, {}],
+    ["the Limited mode", 3, true, RICH, { limitGameWindow: true }],
+    [
+      "the Limited mode, and the fuel line does not read",
+      1,
+      false,
+      RICH,
+      { limitGameWindow: true },
+    ],
+  ] as const)(
+    "%s: the first presses of the Run are lost, and the next round Cooks the Board full",
+    async (_, lost, readsFuel, upgrades, settings) => {
+      const at = lossy((n) => n > lost, { readsFuel, spec: { upgrades } });
+      const done = stopAfterRounds(at, 3, settings).catch(() => undefined);
+      await done;
+      expect(at.inputs.slice(0, lost + 1)).toEqual([
+        ...Array(lost).fill("lost cook"),
+        "cook",
+      ]);
+      expect(at.inputs.filter((i) => i === "cook").length).toBeGreaterThan(9);
+      expect(at.inputs.some((i) => i.startsWith("merge"))).toBe(true);
+    }
+  );
+
+  test("a burst of lost presses in a later round does not end it either", async () => {
+    const lastBefore = 14;
+    const played = async (takes: (n: number) => boolean) => {
+      const at = lossy(takes);
+      const total = await runCook(at.run);
+      return { at, total };
+    };
+    const clean = await played(() => true);
+    const { at, total } = await played((n) => n < lastBefore || n > 20);
+    expect(clean.total.cooks).toBeGreaterThan(20);
+    expect(at.inputs.filter((i) => i === "lost cook").length).toBe(7);
+    expect(total.cooks).toBeGreaterThanOrEqual(clean.total.cooks - 1);
+  });
+
+  test("no press is ever taken: it ends after a limit of such rounds, and names the presses, not the Board", async () => {
+    const at = lossy(() => false);
+    const total = await runCook(at.run);
+    expect(total).toEqual({
+      rounds: LOST_PRESS_ROUNDS_LIMIT,
+      cooks: 0,
+      merges: 0,
+    });
+    expect(at.inputs.filter((i) => i === "lost cook").length).toBe(
+      3 * LOST_PRESS_ROUNDS_LIMIT
+    );
+    expect(endLine(at)).toBeUndefined();
+    expect(at.lines).toContain(
+      `sushi-cook: stop — the game took none of the last ${3 * LOST_PRESS_ROUNDS_LIMIT} presses of the Cook button, ${LOST_PRESS_ROUNDS_LIMIT} rounds in a row, though Slots are empty and the fuel counted pays for a Cook — ${LOST_PRESS_ROUNDS_LIMIT} rounds, 0 Cooks, 0 Merges; 3 pairs are kept`
+    );
+    expect(at.lines.join("\n")).not.toContain("a Burst on it now is worth");
+  });
+
+  test.each([
+    ["the Wind", { ...RICH }],
+    ["no Wind", { ...RICH, 29: 0 }],
+  ])("%s, and no pair on the Board: it goes on too", async (_, upgrades) => {
+    const at = station("9 8 7 . .", { fuel: FUEL, upgrades }, undefined, {
+      takesCook: (n) => n > 3,
+      fuelCooks: 60,
+      fuelCost: fuelCost(COOK_TIER),
+    });
+    expect((await runCook(at.run)).cooks).toBeGreaterThan(1);
+  });
+
+  test("the fuel on screen is short: that is no lost press, and it ends at once", async () => {
+    const at = station(HALF, { fuel: FUEL, upgrades: RICH }, undefined, {
+      fuelCooks: 0.5,
+      fuelCost: fuelCost(COOK_TIER),
+    });
+    expect((await runCook(at.run)).rounds).toBe(1);
+    expect(endLine(at)).toContain("3 pairs are kept");
+  });
+});
+
+describe("a Cook that can never be paid (ADR 0121)", () => {
+  /** The Cook tier set by hand: it costs more than the fuel cap. */
+  const UNPAID = 14;
+  const at = (row: string) =>
+    station(row, {
+      fuel: 100,
+      cookTier: UNPAID,
+      upgrades: { 43: 1, 6: 3, 29: 1, 11: 2 },
+    });
+
+  test("the Burst starts with Slots empty: no Cook comes to wait for", async () => {
+    const poor = at("20 19 18 17 16 15 15 14 13 13 . . . . . / . . . . .");
+    const total = await runCook(poor.run);
+    expect(total.cooks).toBe(0);
+    expect(total.merges).toBeGreaterThan(1);
+    expect(total.rounds).toBeLessThan(4);
+  });
+
+  test("with no fodder the pairs are kept, and the end line does not promise Cooks", async () => {
+    const poor = at("20 19 18 18 17 17 . . . .");
+    expect(await runCook(poor.run)).toMatchObject({ cooks: 0, merges: 0 });
+    expect(poor.lines).toContain(
+      "sushi-cook: nothing more to Cook — 1 round, 0 Cooks, 0 Merges; 2 pairs are kept, as no fodder is left, and no Cook of this Cook tier can ever be paid: set a lower one"
+    );
+  });
+});
+
+describe("a Board that is one full staircase (ADR 0121)", () => {
+  test("the end line says so, and that a Slot is to be bought", async () => {
+    const full = station("9 8 7 6 5 #", { fuel: 200 });
+    await runCook(full.run);
+    expect(full.lines).toContain(
+      "sushi-cook: nothing more to Cook or Merge — 1 round, 0 Cooks, 0 Merges; the Board is one full staircase with no pair to Merge, so no Slot can be freed for a Cook: buy a Slot to go on"
+    );
+  });
+
+  test("a Board with a Slot empty is not said to be full", async () => {
+    const roomy = station("9 8 7 6 5 . #", { fuel: 0 });
+    await runCook(roomy.run);
+    expect(roomy.lines.join("\n")).not.toContain("full staircase");
   });
 });
 
