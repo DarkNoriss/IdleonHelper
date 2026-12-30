@@ -17,25 +17,47 @@ import {
   GOOGLE_OAUTH_CLIENT_ID,
   GOOGLE_OAUTH_CLIENT_SECRET,
 } from "./oauth-config";
+import { codeOf } from "./sign-in-file";
 
 let inflight: AbortController | null = null;
 /** Goes up with each sign-out: an answer from before one signs nobody in. */
 let signOutCount = 0;
 
+/** The last write of the shared sign-in, done or not: a sign-out waits for it. */
+let keeping: Promise<unknown> = Promise.resolve();
+
+/** Never the message of such an error: it holds the path, and so the user's name. */
+const codeForLog = (err: unknown): string => String(codeOf(err) ?? "no code");
+
+const throwIfCancelled = (signal: AbortSignal): void => {
+  if (signal.aborted) {
+    throw new DeviceFlowError("aborted", "sign-in cancelled");
+  }
+};
+
 /** Keeps the sign-in for every build (ADR 0122); false when it could not. */
 const keepForAll = async (
-  refreshToken: string | undefined
+  refreshToken: string | undefined,
+  signal: AbortSignal
 ): Promise<boolean> => {
   try {
     if (!refreshToken) {
-      throw new Error("google gave no refresh token");
+      throw new DeviceFlowError("no_refresh_token", "none in google's reply");
     }
-    await appSignInFile.keep(refreshToken);
+    await appSignInFile.keep(refreshToken, signal);
+    if (signal.aborted) {
+      // Too late to leave the file as it was.
+      await appSignInFile.blank(refreshToken).catch((err) => {
+        logger.warn("a cancelled sign-in stays for others", codeForLog(err));
+      });
+    }
     return true;
   } catch (err) {
-    logger.warn(`sign-in not kept for the other builds - ${errorMessage(err)}`);
-    // What is there is of the sign-in before, maybe of another account.
-    await appSignInFile.remove().catch(() => {});
+    if (!signal.aborted) {
+      logger.warn("sign-in not kept for the other builds", codeForLog(err));
+      // What is there is of the sign-in before, maybe of another account.
+      await appSignInFile.blank().catch(() => {});
+    }
     return false;
   }
 };
@@ -65,11 +87,11 @@ export const signIn = async (): Promise<SignInResult> => {
       expiresInSec: dc.expires_in,
       signal,
     });
-    // Cancelled while Google answered.
-    if (signal.aborted) {
-      throw new DeviceFlowError("aborted", "sign-in cancelled");
-    }
-    const kept = await keepForAll(token.refresh_token);
+    throwIfCancelled(signal);
+    const write = keepForAll(token.refresh_token, signal);
+    keeping = write;
+    const kept = await write;
+    throwIfCancelled(signal);
     logger.log("authSignIn success");
     return { ok: true as const, idToken: token.id_token, kept };
   } catch (err) {
@@ -98,11 +120,22 @@ const RESTORE_TRIES = 3;
 /** Signs in from what any build kept, with no consent step. */
 export const restoreSignIn = async (): Promise<RestoreResult> => {
   const signOutsBefore = signOutCount;
+  await appSignInFile.removeLeftBehind();
+  let revoked: string | null = null;
   // Again only after a revoked token: another build can have put a new one there.
   for (let tried = 1; ; tried++) {
     const kept = await appSignInFile.read();
     if (kept.state === "none") {
       return { state: "signed-out" };
+    }
+    // A revoked token stays in the file: the next build to start would take a
+    // file that is gone for a sign-out.
+    if (
+      kept.state === "lost" ||
+      (kept.state === "kept" && kept.refreshToken === revoked)
+    ) {
+      logger.warn("the shared sign-in is lost: it takes a new sign-in");
+      return { state: "lost" };
     }
     if (kept.state === "unknown") {
       logger.warn("the shared sign-in could not be read");
@@ -123,13 +156,9 @@ export const restoreSignIn = async (): Promise<RestoreResult> => {
     } catch (err) {
       const code = err instanceof DeviceFlowError ? err.code : "unknown";
       logger.warn("the shared sign-in was not taken", code);
-      if (code === "invalid_grant") {
-        await appSignInFile.removeIfHolds(refreshToken).catch(() => {
-          logger.warn("the revoked sign-in could not be removed");
-        });
-        if (tried < RESTORE_TRIES) {
-          continue;
-        }
+      if (code === "invalid_grant" && tried < RESTORE_TRIES) {
+        revoked = refreshToken;
+        continue;
       }
       return { state: "unknown", message: errorMessage(err, "sign-in failed") };
     }
@@ -139,12 +168,15 @@ export const restoreSignIn = async (): Promise<RestoreResult> => {
 /** Signs out every build: none finds a sign-in at its next start. */
 export const signOut = async (): Promise<SignOutResult> => {
   signOutCount++;
+  cancelSignIn();
+  // Last, so that nothing is written after it.
+  await keeping;
   try {
     await appSignInFile.remove();
     logger.log("authSignOut: the shared sign-in is gone");
     return { ok: true };
   } catch (err) {
-    logger.error(`authSignOut failed - ${errorMessage(err)}`);
+    logger.error("authSignOut failed", codeForLog(err));
     return {
       ok: false,
       message: "the kept sign-in could not be removed - sign out again",

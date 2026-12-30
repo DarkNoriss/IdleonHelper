@@ -16,7 +16,7 @@ export const ProfileWidget = () => {
   const ageMs = useTickingAge(lastUpdated);
   const [open, setOpen] = useState(false);
 
-  if (status === "idle" || status === "error") {
+  if (status === "idle" || status === "error" || status === "restoring") {
     return (
       <button
         className={cn(
@@ -28,10 +28,18 @@ export const ProfileWidget = () => {
             // errors surface via the connection store
           });
         }}
-        title={lastError ?? undefined}
+        title={
+          status === "restoring"
+            ? "looking for the sign-in of another build - click to sign in now"
+            : (lastError ?? undefined)
+        }
         type="button"
       >
-        <GoogleG />
+        {status === "restoring" ? (
+          <span className="animate-v3spin inline-block h-1.5 w-1.5 rounded-full border-[1.2px] border-amber border-t-transparent" />
+        ) : (
+          <GoogleG />
+        )}
         <span>sign in</span>
       </button>
     );

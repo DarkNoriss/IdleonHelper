@@ -15,7 +15,26 @@ const CRYPTPROTECT_UI_FORBIDDEN = 0x1;
 const BLOB_BYTES = 16;
 const POINTER_AT = 8;
 
-const loadLibraries = () => {
+type DpapiCall = (
+  dataIn: Pointer,
+  description: null,
+  entropy: null,
+  reserved: null,
+  prompt: null,
+  flags: number,
+  dataOut: Pointer
+) => number;
+
+type Libraries = {
+  CryptProtectData: DpapiCall;
+  CryptUnprotectData: DpapiCall;
+  LocalFree: (address: Pointer) => unknown;
+};
+
+const loadLibraries = (): Libraries => {
+  if (process.platform !== "win32") {
+    throw new Error("DPAPI is on Windows only");
+  }
   const { ptr: pointer, u32, i32 } = FFIType;
   // (pDataIn, description, pOptionalEntropy, reserved, prompt, flags, pDataOut)
   const crypt = {
@@ -32,34 +51,43 @@ const loadLibraries = () => {
     }).symbols,
   };
 };
-let libraries: ReturnType<typeof loadLibraries> | null = null;
+
+/** What Windows works on now. Windows gets bare addresses, which do not keep the
+ *  garbage collector from the bytes behind them. */
+const inUse = new Set<unknown>();
 
 const callDpapi = (
+  load: () => Libraries,
   name: "CryptProtectData" | "CryptUnprotectData",
   input: Uint8Array
 ): Uint8Array => {
-  if (process.platform !== "win32") {
-    throw new Error("DPAPI is on Windows only");
-  }
   if (input.length === 0) {
     throw new Error("DPAPI: nothing to work on");
   }
-  libraries ??= loadLibraries();
+  const libraries = load();
   const blobIn = new DataView(new ArrayBuffer(BLOB_BYTES));
-  blobIn.setUint32(0, input.length, true);
-  blobIn.setBigUint64(POINTER_AT, BigInt(ptr(input)), true);
   const blobOut = new DataView(new ArrayBuffer(BLOB_BYTES));
-  const isDone = libraries[name](
-    ptr(blobIn),
-    null,
-    null,
-    null,
-    null,
-    CRYPTPROTECT_UI_FORBIDDEN,
-    ptr(blobOut)
-  );
-  if (isDone === 0) {
-    throw new Error(`DPAPI: ${name} failed`);
+  const buffers = [input, blobIn, blobOut];
+  inUse.add(buffers);
+  try {
+    blobIn.setUint32(0, input.length, true);
+    blobIn.setBigUint64(POINTER_AT, BigInt(ptr(input)), true);
+    const isDone = libraries[name](
+      ptr(blobIn),
+      null,
+      null,
+      null,
+      null,
+      CRYPTPROTECT_UI_FORBIDDEN,
+      ptr(blobOut)
+    );
+    if (isDone === 0) {
+      throw Object.assign(new Error(`DPAPI: ${name} failed`), {
+        code: "DPAPI",
+      });
+    }
+  } finally {
+    inUse.delete(buffers);
   }
   const address = Number(blobOut.getBigUint64(POINTER_AT, true)) as Pointer;
   try {
@@ -75,7 +103,13 @@ const callDpapi = (
 };
 
 /** Windows' own store for a user's secrets (DPAPI), called in this process. */
-export const dpapiSecretBox: SecretBox = {
-  seal: (plain) => callDpapi("CryptProtectData", plain),
-  open: (sealed) => callDpapi("CryptUnprotectData", sealed),
+export const createDpapiBox = (load: () => Libraries): SecretBox => {
+  let loaded: Libraries | null = null;
+  const libraries = () => (loaded ??= load());
+  return {
+    seal: (plain) => callDpapi(libraries, "CryptProtectData", plain),
+    open: (sealed) => callDpapi(libraries, "CryptUnprotectData", sealed),
+  };
 };
+
+export const dpapiSecretBox = createDpapiBox(loadLibraries);

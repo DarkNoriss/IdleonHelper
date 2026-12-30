@@ -2,6 +2,8 @@
 
 _Amended by ADR 0011: the holder stays, but its Save comes from the game's Local save first, with the cloud save as fallback, and the "Read the game's own local save" option below is no longer rejected. `lastUpdated` turned out not to be the game's cloud write time (#224)._
 
+_Amended by ADR 0122: the main process now keeps a refresh token on disk, sealed, so that all builds share one sign-in. Firebase stays in the view (#825)._
+
 Scripts that run for hours (Sushi Auto) and the dev command server need the Save while they run, but only the view holds it: the view owns the Firebase session and its live listeners. The view sends every new Save to the main process as it lands, and the main process keeps the latest copy with its freshness (`lastUpdated`, the time the game wrote it to the cloud; when the main process got it; whether Firestore served it from cache). A Script reads that copy through its context, not through the Game, and the dev command server answers `GET /save` and `GET /save/<key>` from it. The Save is never fresher than the game's last cloud write, so a Script tracks the changes it made itself on top of it until a newer Save shows them.
 
 ## Considered Options

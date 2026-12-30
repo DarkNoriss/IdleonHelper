@@ -9,10 +9,11 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fakeSecretBox } from "./fake-secret-box";
-import { createSignInFile } from "./sign-in-file";
+import { createSignInFile, type SignInDisk } from "./sign-in-file";
 
 let root = "";
 let file = "";
@@ -24,8 +25,15 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const signInFile = (user = 1) =>
-  createSignInFile({ file, box: fakeSecretBox(user) });
+const signInFile = (user = 1, disk?: Partial<SignInDisk>) =>
+  createSignInFile({
+    fileOf: () => file,
+    box: fakeSecretBox(user),
+    disk: { writeFile, rename, ...disk },
+  });
+
+const full = () =>
+  Promise.reject(Object.assign(new Error(file), { code: "EIO" }));
 
 describe("the sign-in file", () => {
   it("gives another build the token one build kept", async () => {
@@ -41,13 +49,20 @@ describe("the sign-in file", () => {
     expect(readFileSync(file).includes("token-a")).toBe(false);
   });
 
-  it("reads as none when it is not there", async () => {
+  it("reads as none when it is not in its folder", async () => {
+    mkdirSync(path.dirname(file));
     expect(await signInFile().read()).toEqual({ state: "none" });
   });
 
-  it("reads as none for another Windows user, who can replace it", async () => {
+  it("does not call a folder that is not there a sign-out, which leaves it", async () => {
+    expect(await signInFile().read()).toEqual({ state: "lost" });
+  });
+
+  it("reads as lost for another Windows user, who can replace it", async () => {
     await signInFile(1).keep("token-a");
-    expect(await signInFile(2).read()).toEqual({ state: "none" });
+    const before = readFileSync(file);
+    expect(await signInFile(2).read()).toEqual({ state: "lost" });
+    expect(readFileSync(file)).toEqual(before);
     await signInFile(2).keep("token-b");
     expect(await signInFile(2).read()).toMatchObject({
       refreshToken: "token-b",
@@ -63,10 +78,11 @@ describe("the sign-in file", () => {
       "without a token",
       fakeSecretBox(1).seal(Buffer.from('{"refreshToken":7}')),
     ],
-  ])("reads as none when it is %s", async (_name, bytes) => {
+  ])("reads as lost, and stays, when it is %s", async (_name, bytes) => {
     mkdirSync(path.dirname(file));
     writeFileSync(file, bytes);
-    expect(await signInFile().read()).toEqual({ state: "none" });
+    expect(await signInFile().read()).toEqual({ state: "lost" });
+    expect(new Uint8Array(readFileSync(file))).toEqual(new Uint8Array(bytes));
     await signInFile().keep("token-b");
     expect(await signInFile().read()).toMatchObject({
       refreshToken: "token-b",
@@ -114,7 +130,7 @@ describe("the sign-in file", () => {
   it("keeps the old sign-in and leaves no other file when sealing fails", async () => {
     await signInFile().keep("token-a");
     const broken = createSignInFile({
-      file,
+      fileOf: () => file,
       box: {
         ...fakeSecretBox(1),
         seal: () => {
@@ -129,6 +145,64 @@ describe("the sign-in file", () => {
     expect(readdirSync(path.dirname(file))).toEqual(["sign-in.dat"]);
   });
 
+  it("writes only sealed bytes, to a file of its own that it then renames", async () => {
+    const did: string[] = [];
+    await signInFile(1, {
+      writeFile: async (to, data, options) => {
+        did.push(to === file ? "write in place" : "write");
+        expect(Buffer.from(data).includes("token-a")).toBe(false);
+        await writeFile(to, data, options);
+      },
+      rename: async (from, to) => {
+        did.push("rename");
+        expect(to).toBe(file);
+        await rename(from, to);
+      },
+    }).keep("token-a");
+    expect(did).toEqual(["write", "rename"]);
+  });
+
+  it.each([
+    [
+      "the write stops half way",
+      {
+        writeFile: async (to: string) => {
+          writeFileSync(to, "half");
+          await full();
+        },
+      },
+    ],
+    ["the rename fails", { rename: full }],
+  ])(
+    "keeps the old sign-in and leaves no other file when %s",
+    async (_name, disk) => {
+      await signInFile().keep("token-a");
+      await expect(signInFile(1, disk).keep("token-b")).rejects.toMatchObject({
+        code: "EIO",
+      });
+      expect(await signInFile().read()).toMatchObject({
+        refreshToken: "token-a",
+      });
+      expect(readdirSync(path.dirname(file))).toEqual(["sign-in.dat"]);
+    }
+  );
+
+  it("changes nothing when the sign-in is cancelled before the rename", async () => {
+    await signInFile().keep("token-a");
+    const cancel = new AbortController();
+    const cancelled = signInFile(1, {
+      writeFile: async (...args) => {
+        await writeFile(...args);
+        cancel.abort();
+      },
+    }).keep("token-b", cancel.signal);
+    await expect(cancelled).rejects.toThrow();
+    expect(await signInFile().read()).toMatchObject({
+      refreshToken: "token-a",
+    });
+    expect(readdirSync(path.dirname(file))).toEqual(["sign-in.dat"]);
+  });
+
   it("is gone after a remove, which is fine twice", async () => {
     await signInFile().keep("token-a");
     await signInFile().remove();
@@ -137,23 +211,34 @@ describe("the sign-in file", () => {
     expect(await signInFile().read()).toEqual({ state: "none" });
   });
 
-  it("takes what a build left half written with it, but not a write in progress", async () => {
+  it("takes away what a build left half written, but not a write in progress", async () => {
     await signInFile().keep("token-a");
     writeFileSync(`${file}.old.tmp`, "sealed");
     const hourAgo = Date.now() / 1000 - 3600;
     utimesSync(`${file}.old.tmp`, hourAgo, hourAgo);
     writeFileSync(`${file}.new.tmp`, "sealed");
-    await signInFile().remove();
-    expect(readdirSync(path.dirname(file))).toEqual(["sign-in.dat.new.tmp"]);
+    await signInFile().removeLeftBehind();
+    expect(readdirSync(path.dirname(file)).sort()).toEqual([
+      "sign-in.dat",
+      "sign-in.dat.new.tmp",
+    ]);
   });
 
-  it("drops a revoked token, but not a newer one of another build", async () => {
-    await signInFile().keep("token-new");
-    await signInFile().removeIfHolds("token-old");
+  it("is lost, not signed out, once it is blanked", async () => {
+    await signInFile().keep("token-a");
+    await signInFile().blank("token-of-before");
     expect(await signInFile().read()).toMatchObject({
-      refreshToken: "token-new",
+      refreshToken: "token-a",
     });
-    await signInFile().removeIfHolds("token-new");
+    await signInFile().blank("token-a");
+    expect(await signInFile().read()).toEqual({ state: "lost" });
+    expect(readFileSync(file)).toHaveLength(0);
+  });
+
+  it("makes no file by a blank", async () => {
+    await signInFile().blank();
+    mkdirSync(path.dirname(file));
+    await signInFile().blank();
     expect(existsSync(file)).toBe(false);
   });
 });

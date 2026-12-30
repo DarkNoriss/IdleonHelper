@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 export type ConnectionStatus =
   | "idle"
+  /** Signed out, and asking for the sign-in all builds share (ADR 0122). */
+  | "restoring"
   | "connecting"
   | "awaiting-consent"
   | "connected"

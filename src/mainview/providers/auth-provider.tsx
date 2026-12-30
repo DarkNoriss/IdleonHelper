@@ -100,6 +100,9 @@ const markShared = (isShared: boolean): void => {
 
 /** Goes up with each sign-out: a sign-in from before one is undone. */
 let signOutCount = 0;
+/** Goes up with each press of the sign-in or the sign-out button: what was
+ *  asked for before then no longer counts. */
+let pressCount = 0;
 
 const signOutHere = async (): Promise<void> => {
   signOutCount++;
@@ -116,15 +119,20 @@ const RESTORE_TIMEOUT_MS = 60_000;
  *  not tell, or null. */
 const followSharedSignIn = async (): Promise<string | null> => {
   const signOutsBefore = signOutCount;
+  const pressesBefore = pressCount;
   try {
     const result = await rpc.request.authRestore(undefined, {
       maxRequestTime: RESTORE_TIMEOUT_MS,
     });
-    if (signOutCount !== signOutsBefore) {
+    if (pressCount !== pressesBefore) {
       return null;
     }
     if (result.state === "unknown") {
       return result.message;
+    }
+    if (result.state === "lost") {
+      // Nobody signed out: a sign-in of this window's own stays.
+      return null;
     }
     if (result.state === "signed-out") {
       if (window.localStorage.getItem(SHARED_MARK) !== null) {
@@ -158,11 +166,12 @@ export const restoreSharedSignIn = async (): Promise<void> => {
   // Until then nobody knows whether Firebase kept a sign-in in this window.
   await auth.authStateReady();
   const conn = useConnectionStore.getState();
+  const pressesBefore = pressCount;
   if (!auth.currentUser) {
-    conn.setStatus("connecting");
+    conn.setStatus("restoring");
   }
   const problem = await followSharedSignIn();
-  if (!auth.currentUser) {
+  if (!auth.currentUser && pressCount === pressesBefore) {
     conn.setError(problem);
     conn.setStatus(problem === null ? "idle" : "error");
   }
@@ -171,28 +180,48 @@ export const restoreSharedSignIn = async (): Promise<void> => {
 // ─── Imperative actions exposed to UI ─────────────────────────────
 export const signInWithGoogle = async (): Promise<void> => {
   const conn = useConnectionStore.getState();
+  const isRestoring = conn.status === "restoring";
+  const press = ++pressCount;
+  const wasSignedOut = !auth.currentUser;
   conn.setError(null);
-  conn.setStatus("connecting");
-  if (!auth.currentUser) {
+  // A press while the shared one is asked for does not wait for it.
+  if (wasSignedOut && !isRestoring) {
+    conn.setStatus("restoring");
     // Another build can have signed in since this one started.
     await followSharedSignIn();
-    if (auth.currentUser) {
+    if (auth.currentUser || press !== pressCount) {
       return;
     }
   }
+  conn.setStatus("connecting");
   // The device flow waits for the user's consent, however long it takes.
   const result = await rpc.request.authSignIn(undefined, {
     maxRequestTime: Infinity,
   });
+  if (press !== pressCount) {
+    // The player signed out meanwhile, or pressed again.
+    return;
+  }
+  if (!result.ok && wasSignedOut && auth.currentUser) {
+    // The shared one came through after all.
+    conn.setStatus("connected");
+    conn.clearConsent();
+    return;
+  }
   if (!result.ok) {
     conn.setStatus(result.code === "access_denied" ? "idle" : "error");
     conn.setError(result.message);
     conn.clearConsent();
     return;
   }
+  const signOutsBefore = signOutCount;
   try {
     const credential = GoogleAuthProvider.credential(result.idToken);
     await signInWithCredential(auth, credential);
+    if (signOutCount !== signOutsBefore) {
+      await signOut(auth);
+      return;
+    }
     markShared(result.kept);
     // onAuthStateChanged will flip status to "connected".
   } catch (err) {
@@ -206,6 +235,7 @@ export const signInWithGoogle = async (): Promise<void> => {
 /** Signs out this window now, and every other build at its next start. */
 export const signOutFromGoogle = async (): Promise<void> => {
   signOutCount++;
+  pressCount++;
   let problem: string | null = null;
   try {
     const result = await rpc.request.authSignOut();

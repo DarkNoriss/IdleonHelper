@@ -15,13 +15,17 @@ It is in no log line, no URL, no app state, and no route of the dev command serv
 
 ## How it behaves
 
-- **A window asks at every start**, also when Firebase kept a sign-in there, and follows the answer: signed in, to the account of the shared one; signed out, when its own sign-in was the shared one. It remembers which with a mark in its own storage. A sign-in from before this change has no mark and stays, for that window only, until somebody signs in anew.
-- **The sign-in button** of a window that is signed out asks for the shared one first, then for consent.
-- **A sign-out removes the file.** A build that runs at that moment stays signed in until its next start.
-- **A file this user cannot open is no sign-in**, and the next sign-in replaces it. A file that could not be _read_ for a moment, or Google out of reach, is no answer: the window keeps what it has.
-- **A token Google revoked is removed**, unless another build has put a new one there meanwhile, which is then tried.
-- **A write goes to a file with a name of its own and is renamed into place**, so two builds never leave half a file.
-- **When nothing can be kept** (no refresh token in the reply, a full disk), the sign-in stands for that window as it did before, and an older file is removed, as it could be of another account.
+- **A window asks at every start**, also when Firebase kept a sign-in there, and follows the answer: signed in, to the account of the shared one; signed out, when its own sign-in was the shared one; **lost**, which changes nothing in a window that is signed in, and offers the sign-in in one that is not. It remembers which with a mark in its own storage. A sign-in from before this change has no mark and stays, for that window only, until somebody signs in anew.
+- **The sign-in button** of a window that is signed out asks for the shared one first, then for consent. It can be pressed while the window still waits for the shared one, as on a dead connection (up to 15 s): it then goes to consent at once, and a late answer is dropped.
+- **A sign-out removes the file, and only a sign-out does.** So a file that is gone from its folder means "signed out" to every other build, at its next start. A build that runs at that moment stays signed in until then. A sign-out also ends a sign-in under way in its build, and removes the file after any write of it.
+- **A shared sign-in can be lost with no sign-out**: Google revoked the token, this Windows user cannot open the file, or the folder is not there. Google can drop a token silently, after 6 months without use or when an account has over 100 for one client (`guess`: from its documentation, not seen here). A window whose own Firebase sign-in still works then stays signed in, so the app that runs the **Autos** is not signed out by it.
+- **The file of a lost sign-in stays where it is** until the next sign-in replaces it or a sign-out removes it. Were it removed, the next build to start would take that for a sign-out. A revoked token costs one request to Google at each start. When another build has put a new token there meanwhile, that one is tried.
+- **A file that could not be _read_ for a moment, or Google out of reach, is no answer**: the window keeps what it has.
+- **No usable home folder** (`USERPROFILE` empty or relative) is a lost sign-in too: nothing is shared, each window keeps its own, and the log says so once.
+- **A write goes to a file with a name of its own and is renamed into place**, so two builds never leave half a file. What a build that died left of a write is removed at the next start of any build, once it is a minute old.
+- **When nothing can be kept** (no refresh token in the reply, a full disk), the sign-in stands for that window as it did before, and an older file is emptied, as it could be of another account. An empty file is a lost sign-in, so nobody is signed out by it.
+- **A cancel** before the rename leaves the older file as it was. One that lands after it empties the file, as the older one is gone by then.
+- **Known narrow race:** that emptying reads the file and then cuts it. A token another build renames into place between the two is lost, which signs nobody out: it takes one more sign-in to share again. Not fixed, as it takes a cancel and a sign-in in two builds within a few milliseconds.
 
 ## Considered
 

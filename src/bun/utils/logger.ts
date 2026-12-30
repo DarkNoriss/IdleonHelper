@@ -44,12 +44,9 @@ const formatTimestamp = (timestamp: number): string => {
   return new Date(timestamp).toISOString();
 };
 
-/**
- * Add a log entry to the array and push it to the view
- */
-const addLog = (level: LogLevel, ...args: unknown[]): void => {
-  const timestamp = Date.now();
-  const message = args
+/** The text of an entry, as the logs page and the transcripts hold it. */
+export const logMessage = (args: readonly unknown[]): string =>
+  args
     .map((arg) => {
       if (typeof arg === "string") {
         return arg;
@@ -64,6 +61,13 @@ const addLog = (level: LogLevel, ...args: unknown[]): void => {
       }
     })
     .join(" ");
+
+/**
+ * Add a log entry to the array and push it to the view
+ */
+const addLog = (level: LogLevel, ...args: unknown[]): void => {
+  const timestamp = Date.now();
+  const message = logMessage(args);
 
   const ctx = runContext.getStore();
   const entry: LogEntry = {

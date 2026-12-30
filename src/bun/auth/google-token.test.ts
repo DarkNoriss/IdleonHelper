@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { logMessage } from "../utils/logger";
 
-const logged: unknown[] = [];
-const log = (...args: unknown[]) => logged.push(...args);
+const logged: string[] = [];
+const log = (...args: unknown[]) => logged.push(logMessage(args));
 mock.module("../utils/index", () => ({
   logger: { log, warn: log, error: log },
 }));
