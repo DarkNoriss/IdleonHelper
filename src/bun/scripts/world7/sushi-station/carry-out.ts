@@ -52,8 +52,10 @@ export const settleReadsOf = (step: Pick<CarriedStep, "lifts">): number =>
  */
 export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
   chainWaitMs(DEFAULT_TIMING, step.lifts?.length ?? 0);
-/** Drags in a row the game takes no notice of before the Run stops. */
-export const DROPPED_DRAGS_LIMIT = 3;
+/** Drags in a row the game takes no notice of before the Run stops. A slow game
+ *  loses up to 7 in a row, and at 3 a loaded PC ended about half the Runs
+ *  (docs/game-input.md). A game that shows nothing new is Frozen Frames' to tell. */
+export const DROPPED_DRAGS_LIMIT = 10;
 
 /**
  * The drags in a row the game dropped, after a carried plan that started on

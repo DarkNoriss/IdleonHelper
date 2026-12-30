@@ -485,9 +485,22 @@ describe("a round's order (ADR 0119)", () => {
       }
     );
     await expect(played).rejects.toThrow(
-      /^stop — the game took none of the last \d drags$/
+      /^stop — the game took none of the last \d+ drags$/
     );
-    expect(sent).toBeLessThan(8);
+    expect(sent).toBeLessThan(14);
+  });
+
+  test("seven drags lost in a row, then taken: the Run goes on", async () => {
+    // A slow game loses up to 7 drags in a row (docs/game-input.md).
+    const { end } = await onStation(
+      ROW,
+      { fuel: 60 },
+      undefined,
+      undefined,
+      {},
+      (n) => n > 7
+    );
+    expect(end).toBe(". . 5 4 3");
   });
 
   test("a drag the game took starts the count of drops again (#244 live)", async () => {
