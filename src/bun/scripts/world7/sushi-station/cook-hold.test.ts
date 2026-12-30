@@ -30,21 +30,35 @@ const fill = async (
   empty: number,
   {
     fuel = empty + 0.5,
-    lateOnes = false,
+    readsFuel = false,
+    upgrades = {},
+    others = ["9"],
+    merges = false,
     ...sim
   }: {
     /** The Cooks the Save's fuel pays for. */
     fuel?: number;
-    /** The last Cook of each hold shows only after the read behind it. */
-    lateOnes?: boolean;
+    /** The fuel line reads, and shows the fuel the game has. */
+    readsFuel?: boolean;
+    upgrades?: Record<number, number>;
+    /** The sushi on the Board before the empty Slots. */
+    others?: readonly string[];
+    /** Plays the whole Cycle, with its Bursts; else only the first fill. */
+    merges?: boolean;
   } & Partial<
     Pick<
       StationSimSpec,
-      "cooksAs" | "cooksPerSecond" | "fuelCooks" | "takesCook"
+      | "barShows"
+      | "cooksAs"
+      | "cooksPerSecond"
+      | "fuelCooks"
+      | "fuelGained"
+      | "lateCooks"
+      | "takesCook"
     >
   > = {}
 ) => {
-  const slots = ["9", ...Array<string>(empty).fill(".")];
+  const slots = [...others, ...Array<string>(empty).fill(".")];
   const rows = Array.from({ length: Math.ceil(slots.length / 15) }, (_, r) =>
     slots.slice(r * 15, r * 15 + 15).join(" ")
   );
@@ -54,7 +68,7 @@ const fill = async (
     cookTier: COOK_TIER,
     highestTierEver: 63,
     // Fuel Capacity, so the cap holds a whole fill's fuel.
-    upgrades: { 43: 1, 6: 3, 1: 200, 2: 200, 3: 200, 4: 200 },
+    upgrades: { 43: 1, 6: 3, 1: 200, 2: 200, 3: 200, 4: 200, ...upgrades },
     fuel: fuel * COST,
   });
   const replay = createReplayGame(recording([], [save]), { token });
@@ -62,34 +76,32 @@ const fill = async (
     board: parseBoard(rows),
     cookTier: COOK_TIER,
     context: defaultContext(63, { wind: false, comboMeter: false }),
+    ...(readsFuel ? { fuelCooks: fuel, fuelCost: COST } : {}),
     ...sim,
   });
   const { game } = station;
   let t = 5_000;
-  let late = false;
   const lines: string[] = [];
+  /** The presses of the Cook button, a list for each fill between Bursts. */
+  const fills: number[][] = [];
+  let dragsBefore = 0;
+  const filled: { sushi: number | null } = { sushi: null };
   const cooksNow = () => station.inputs.filter((i) => i === "cook").length;
   const memory = createCookMemory();
   const summary = await runCookRound({
     game: {
       ...game,
       click: async (point: Point, options?: ClickOptions) => {
-        const holdTime = options?.holdTime ?? 0;
-        t += holdTime;
-        late = lateOnes && point === COOK_BUTTON && holdTime > PRESS;
-        await game.click(
-          point,
-          late ? { ...options, holdTime: holdTime - 1000 / 15 } : options
-        );
-      },
-      readSlots: async (request) => {
-        const read = await game.readSlots(request);
-        if (late) {
-          late = false;
-          await game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
-          station.holds.pop();
+        t += options?.holdTime ?? 0;
+        await game.click(point, options);
+        if (point === COOK_BUTTON) {
+          const drags = station.inputs.filter((i) => / \d+>\d+$/.test(i));
+          if (drags.length > dragsBefore || fills.length === 0) {
+            fills.push([]);
+          }
+          dragsBefore = drags.length;
+          fills.at(-1)!.push(options?.holdTime ?? 0);
         }
-        return read;
       },
     },
     save: bindSave(replay.save, token),
@@ -103,7 +115,15 @@ const fill = async (
       t += ms;
     },
     // Up to the Merges, as the Spice Script plays a round.
-    onFilled: async () => {},
+    ...(merges
+      ? {}
+      : {
+          onFilled: async ({ read }) => {
+            filled.sushi = read.board.positions.filter(
+              (p) => p.kind === "slot" && p.sushi !== null
+            ).length;
+          },
+        }),
   });
   return {
     summary,
@@ -112,6 +132,9 @@ const fill = async (
     /** The Cooks the game made, and how long each press was held. */
     cooks: cooksNow(),
     holds: station.holds,
+    fills,
+    /** The sushi on the Board `onFilled` got. */
+    filled: filled.sushi,
   };
 };
 
@@ -178,8 +201,139 @@ describe("the fill holds the Cook button (#829)", () => {
   });
 
   test("a Cook that shows after the read behind its hold is counted by the next read", async () => {
-    const at = await fill(100, { lateOnes: true });
+    const at = await fill(100, { lateCooks: () => 1 });
     expect(at.cooks).toBe(100);
     expect(at.summary.cooks).toBe(at.cooks);
+  });
+
+  test("the hold is sized from the Slots when they end before the fuel", async () => {
+    const at = await fill(12, { fuel: 40.5, readsFuel: true });
+    expect(at.holds).toEqual([PRESS, holdFor(11)]);
+  });
+
+  test("the last Cook shows late and the fuel is out: it is counted", async () => {
+    const at = await fill(30, {
+      fuel: 20.5,
+      readsFuel: true,
+      lateCooks: () => 1,
+    });
+    expect(at.cooks).toBe(20);
+    expect(at.summary.cooks).toBe(20);
+    expect(at.filled).toBe(21);
+  });
+
+  test("a whole hold shows late and the fuel is out: it is counted, and no Cook is called missed", async () => {
+    const at = await fill(30, {
+      fuel: 20.5,
+      readsFuel: true,
+      lateCooks: () => Infinity,
+    });
+    expect(at.cooks).toBe(20);
+    expect(at.summary.cooks).toBe(20);
+    expect(at.filled).toBe(21);
+    expect(at.lines).not.toContain("showed no sushi");
+  });
+
+  test("the last Cook shows late, the fuel line does not read, and a wrong Tier ends the fill: it is counted", async () => {
+    const at = await fill(30, {
+      fuel: 20.5,
+      cooksAs: (n) => (n === 1 ? COOK_TIER : COOK_TIER - 1),
+      lateCooks: () => 1,
+    });
+    expect(at.cooks).toBe(20);
+    expect(at.summary.cooks).toBe(20);
+    expect(at.filled).toBe(21);
+  });
+
+  test("the fuel that came during a hold is read after it, and sizes the next one", async () => {
+    const at = await fill(100, {
+      fuel: 60.5,
+      readsFuel: true,
+      fuelGained: (hold) => (hold === 1 ? 10 : 0),
+    });
+    // 60 less the press and the 45 of the first hold, and the 10 that came.
+    expect(at.holds).toEqual([PRESS, 3000, holdFor(24)]);
+    expect(at.summary.cooks).toBe(70);
+  });
+
+  test("a wrong Tier in the middle of a hold ends the fill", async () => {
+    const at = await fill(100, {
+      cooksAs: (n) => (n < 10 ? COOK_TIER : COOK_TIER - 1),
+    });
+    expect(at.holds).toEqual([PRESS, 3000]);
+    expect(at.lines).toContain("below the Cook tier 4");
+  });
+
+  test("three lost holds: only single presses from there", async () => {
+    const at = await fill(12, { takesCook: (n) => ![2, 4, 6].includes(n) });
+    expect(at.holds).toEqual([
+      PRESS,
+      holdFor(11),
+      PRESS,
+      holdFor(10),
+      PRESS,
+      holdFor(9),
+      ...Array<number>(9).fill(PRESS),
+    ]);
+    expect(at.summary.cooks).toBe(12);
+  });
+
+  test("a hold cut short to one Cook, after one that repeated, is no sign that the game does not repeat", async () => {
+    const at = await fill(60, {
+      // The game's fuel ends one Cook into the second hold, and comes again.
+      fuel: 60.5,
+      fuelCooks: 47,
+      fuelGained: (hold) => (hold === 2 ? 20 : 0),
+    });
+    expect(at.holds).toEqual([PRESS, 3000, holdFor(14), holdFor(13)]);
+    expect(at.summary.cooks).toBe(60);
+    expect(at.lines).not.toContain("single presses from here");
+  });
+
+  describe("with the Cook bonus owned, a Cook does not tell the bar's Tier", () => {
+    const upgrades = { 7: 1 };
+
+    test.each([
+      ["below", COOK_TIER - 1, COOK_TIER],
+      ["above", COOK_TIER + 1, COOK_TIER + 1],
+    ])(
+      "a bar one Tier %s, whose first Cook looks right: seen before the first hold",
+      async (_, bar, first) => {
+        const at = await fill(30, {
+          upgrades,
+          barShows: (n) => (n === 1 ? COOK_TIER : bar),
+          cooksAs: (n) => (n === 1 ? first : bar),
+        });
+        expect(at.holds).toEqual([PRESS]);
+        expect(at.cooks).toBe(1);
+        expect(at.memory.cookTier?.tier).toBe(bar);
+        expect(at.lines).toContain(`the fuel bar shows Tier ${bar}`);
+      }
+    );
+
+    test("a bar on the Cook tier: held after one press", async () => {
+      const at = await fill(12, {
+        upgrades,
+        cooksAs: (n) => COOK_TIER + (n % 2),
+      });
+      expect(at.holds).toEqual([PRESS, holdFor(11)]);
+      expect(at.summary.cooks).toBe(12);
+    });
+
+    test("a bar that does not read: single presses only", async () => {
+      const at = await fill(6, {
+        upgrades,
+        barShows: (n) => (n === 1 ? COOK_TIER : null),
+      });
+      expect(at.holds).toEqual(Array(6).fill(PRESS));
+      expect(at.summary.cooks).toBe(6);
+    });
+  });
+
+  test("each fill of a Cycle starts with one press that is read", async () => {
+    const at = await fill(16, { merges: true, fuel: 60.5, readsFuel: true });
+    const held = at.fills.filter((f) => f.some((ms) => ms > PRESS));
+    expect(held.length).toBeGreaterThan(1);
+    expect(held.map((f) => f[0])).toEqual(held.map(() => PRESS));
   });
 });
