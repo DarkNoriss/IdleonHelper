@@ -151,6 +151,18 @@ import { SUSHI_CLICK_OPTIONS } from "./sushi-station-constants";
 export const COOK_BUTTON: Point = { x: 932, y: 203 };
 /** How long the read after a Cook waits for the cooked sushi (untested live; tune there). */
 export const COOK_WAIT_MS = 1500;
+/** Cooks a second while the Cook button is held (#829): one live try, 45 in
+ *  3 s. A hold too short for its Cooks is followed by another. */
+export const COOK_HOLD_PER_SECOND = 15;
+/** The longest hold, ms: the one measured. A read comes after each. */
+export const COOK_HOLD_MAX_MS = 3000;
+/** Fewer Cooks than this are single presses. */
+export const COOK_HOLD_MIN_COOKS = 3;
+/** The time the last Cooks of a hold get to show before its read, ms: a
+ *  `guess`. One that shows later is counted by the next read. */
+export const COOK_HOLD_SETTLE_MS = 200;
+/** Holds the game did not take in one Cycle before it presses only. */
+export const COOK_HOLDS_LOST_LIMIT = 3;
 /**
  * The share of a Cook's cost a Fill hold wait adds on top of it (#293, #244
  * pass 4). On screen the game's generation matched the clock within 1 %,
@@ -928,6 +940,12 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
      * miss after a "zero" is something other than fuel: no more Cooks.
      */
     let missed: "floor" | "zero" | null = null;
+    /** A Cook this Cycle came out on the Cook tier, so the fuel bar is on it
+     *  and the Cook button may be held (#829). */
+    let isTierProved = false;
+    /** Holding the button Cooks more than a press does, as far as seen. */
+    let holdRepeats = true;
+    let holdsLost = 0;
     /** `clock.generated()` at the last Cook that showed sushi this Cycle. */
     let lastCook: number | null = null;
     /**
@@ -969,7 +987,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
      *  1-minute floor: always, but in the limited mode (ADR 0119). */
     const staysForFuel = cookRateBudgetOf(settings) === null;
     /**
-     * Cooks into the empty Slots while the fuel lasts, each read. `stay`
+     * Cooks into the empty Slots while the fuel lasts: the first Cook of the
+     * Cycle by one press that is read, so a fuel bar off its Tier costs one
+     * Cook, then by holding the button for as many as the Slots and the fuel
+     * take, with a read after each hold (#829). `stay`
      * (#267): when the next Cook's fuel comes inside the 1-minute floor, wait
      * for it in the station instead of ending the Cycle. The fuel is the
      * clock's (#257), so a Cook goes as soon as its fuel is there: the time
@@ -981,6 +1002,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       let told = false;
       /** The round's first wait for fuel: from there the fuel paces it. */
       let waitedFrom: number | null = null;
+      /** The round's Cooks made by a hold, and its holds. */
+      let heldCooks = 0;
+      let holds = 0;
       while (!stopCooking) {
         run.token.throwIfCancelled();
         const at = firstEmpty(read.board);
@@ -1089,8 +1113,37 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         const fuelAtClick = clock.at(clickAt);
         const generatedAtClick = clock.generated();
         const readAtClick = readAt;
-        await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
-        theReader.acted([at]);
+        // A hold past the last Slot or the last fuel Cooks nothing more.
+        const planned = Math.min(
+          emptySlots(before.board),
+          Math.floor(fuelAtClick / cost),
+          Math.floor((COOK_HOLD_MAX_MS * COOK_HOLD_PER_SECOND) / 1000)
+        );
+        const isHold =
+          isTierProved &&
+          holdRepeats &&
+          holdsLost < COOK_HOLDS_LOST_LIMIT &&
+          missed === null &&
+          planned >= COOK_HOLD_MIN_COOKS;
+        if (isHold) {
+          holds++;
+          await run.game.click(COOK_BUTTON, {
+            ...SUSHI_CLICK_OPTIONS,
+            holdTime: Math.ceil((planned / COOK_HOLD_PER_SECOND) * 1000),
+          });
+          await wait(COOK_HOLD_SETTLE_MS);
+        } else {
+          await run.game.click(COOK_BUTTON, SUSHI_CLICK_OPTIONS);
+        }
+        theReader.acted(
+          isHold
+            ? before.board.positions
+                .flatMap((p, position) =>
+                  p.kind === "slot" && p.sushi === null ? [position] : []
+                )
+                .slice(0, planned)
+            : [at]
+        );
         read = await theReader.read({
           until: {
             previous: before.read,
@@ -1098,9 +1151,21 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
             timeoutMs: COOK_WAIT_MS,
           },
         });
-        const p = read.board.positions[at];
-        const sushi = p?.kind === "slot" ? p.sushi : null;
-        if (sushi === null) {
+        // Every sushi that is new since the last read is a Cook, also one
+        // that showed too late for the read behind its own hold.
+        const cooked = read.board.positions.flatMap((p, position) => {
+          const was = before.board.positions[position];
+          return p.kind === "slot" &&
+            p.sushi !== null &&
+            was?.kind === "slot" &&
+            was.sushi === null
+            ? [{ at: position, sushi: p.sushi }]
+            : [];
+        });
+        if (cooked.length === 0) {
+          if (isHold) {
+            holdsLost++;
+          }
           // The fuel on screen says what the miss was (ADR 0041): over the
           // cost at the click, the click was lost or the sushi came late;
           // under it, the clock ran ahead of the game since it last agreed
@@ -1121,8 +1186,13 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
                   spanMs: now() - clickAt,
                   pace: clock.pace(),
                 });
+          // No clock runs several Cooks ahead of the game, so a hold is lost
+          // too when the fuel line does not read.
+          const holdUnread = isHold && shown === null;
           const lost =
-            proof !== null || (atClick !== null && atClick.low >= cost);
+            proof !== null ||
+            holdUnread ||
+            (atClick !== null && atClick.low >= cost);
           const unsure = !lost && atClick !== null && atClick.high >= cost;
           const pace =
             missed === null && !lost && !unsure
@@ -1148,7 +1218,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           // of it: the fuel is still at least that read.
           const seen = shown ?? proof;
           const floor =
-            seen !== null
+            seen !== null || holdUnread
               ? null
               : missed === null
                 ? fuelFloorAtMiss(
@@ -1163,7 +1233,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           } else {
             clock.set(floor, clickAt);
           }
-          const again = stay && missed !== "zero";
+          // A lost press or hold cost no fuel, so it is tried again also
+          // where no fuel is waited for.
+          const again = (stay || lost) && missed !== "zero";
           const next = !again
             ? "no more Cooks this Cycle"
             : lost
@@ -1178,11 +1250,13 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           const why =
             proof !== null
               ? `, though the screen showed ${proof.text} fuel at the click for a cost of ${amount(cost)}: the click was lost or the sushi came late`
-              : lost
-                ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!.low)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
-                : unsure
-                  ? `, and the screen shows ${shown!.text} fuel, ${amount(atClick!.low)} to ${amount(atClick!.high)} at the click for a cost of ${amount(cost)}: a lost click or a short Cook, the read cannot tell; the Save and generation counted ${amount(fuelAtClick)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`
-                  : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`;
+              : holdUnread
+                ? `, though the clock counted ${amount(fuelAtClick)} fuel for a hold of ${planned} Cooks at ${amount(cost)}: the hold was lost or the sushi came late`
+                : lost
+                  ? `, though the screen shows ${shown!.text} fuel, at least ${amount(atClick!.low)} at the click, for a cost of ${amount(cost)}: the click was lost or the sushi came late`
+                  : unsure
+                    ? `, and the screen shows ${shown!.text} fuel, ${amount(atClick!.low)} to ${amount(atClick!.high)} at the click for a cost of ${amount(cost)}: a lost click or a short Cook, the read cannot tell; the Save and generation counted ${amount(fuelAtClick)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`
+                    : `: fuel below cost on screen, though the Save and generation counted ${amount(fuelAtClick)} for a cost of ${amount(cost)}, ${amount(generatedAtClick - readAtClick)} generated since the last fuel read`;
           log(
             "warn",
             `cook — the Cook at ${slotName(at)} showed no sushi in ${COOK_WAIT_MS} ms${why}; ${next}${
@@ -1213,33 +1287,55 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         }
         missed = null;
         lastCook = generatedAtClick;
-        clock.set(fuelAtClick - cost, clickAt);
-        cooks++;
+        clock.set(fuelAtClick - cooked.length * cost, clickAt);
+        cooks += cooked.length;
         if (run.tally !== undefined) {
-          run.tally.cooks++;
+          run.tally.cooks += cooked.length;
         }
-        if (typeof sushi === "number") {
-          create([cookCreation(at, sushi)]);
-        }
-        made.push(
-          `${slotName(at)} ${sushi === "unreadable" ? "?" : `T${sushi}`}`
+        create(
+          cooked.flatMap((c) =>
+            typeof c.sushi === "number" ? [cookCreation(c.at, c.sushi)] : []
+          )
         );
+        made.push(
+          ...cooked.map(
+            (c) =>
+              `${slotName(c.at)} ${c.sushi === "unreadable" ? "?" : `T${c.sushi}`}`
+          )
+        );
+        if (isHold) {
+          heldCooks += cooked.length;
+          // The fuel a hold spent and the fuel that came meanwhile are told
+          // best by the screen; where that does not read, the count stands.
+          screenFuel(await fuelOnScreen());
+          if (cooked.length === 1 && clock.at(now()) >= cost) {
+            holdRepeats = false;
+            log(
+              "warn",
+              `cook — a hold for ${planned} Cooks made one: the game does not repeat the Cook button while it is held, single presses from here`
+            );
+          }
+        }
         // A Cook outside the Cook tier and its bonus says the bar is
         // elsewhere: the Cook Script keeps the Tier the bar shows, not a trailing Save's
         // (#244 pass 4: from the Save, the next Cycles clicked it further off).
-        const off =
-          typeof sushi !== "number"
-            ? null
-            : sushi < cookTier
+        const offTier = cooked.find(
+          (c) =>
+            typeof c.sushi === "number" &&
+            (c.sushi < cookTier || c.sushi > cookTier + bonusTiers)
+        );
+        isTierProved ||=
+          offTier === undefined &&
+          cooked.some((c) => typeof c.sushi === "number");
+        if (offTier !== undefined) {
+          const off =
+            Number(offTier.sushi) < cookTier
               ? `below the Cook tier ${cookTier}`
-              : sushi > cookTier + bonusTiers
-                ? `above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}`
-                : null;
-        if (off !== null) {
+              : `above the Cook tier ${cookTier} and its Cook bonus of ${plural(bonusTiers, "Tier")}`;
           const shown = await readFuelBar(run.game);
           log(
             "warn",
-            `cook — Tier ${String(sushi)} came out at ${slotName(at)}, ${off}: ${
+            `cook — Tier ${String(offTier.sushi)} came out at ${slotName(offTier.at)}, ${off}: ${
               shown === null
                 ? "the fuel bar's Tier does not read"
                 : `the fuel bar shows Tier ${shown}`
@@ -1265,6 +1361,11 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
           (t) => t < cookTier || t > cookTier + bonusTiers
         ).length;
         const notes = [
+          ...(heldCooks > 0
+            ? [
+                `${heldCooks} by holding the Cook button ${holds === 1 ? "once" : `${holds} times`}`,
+              ]
+            : []),
           ...(bonus > 0
             ? [
                 `${bonus} came out higher: the Cook bonus, read, never predicted`,
