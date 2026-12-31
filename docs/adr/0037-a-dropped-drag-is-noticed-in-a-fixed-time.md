@@ -1,6 +1,6 @@
 # A dropped drag is noticed in a fixed time, whatever its Wind chain
 
-_Amends ADR 0009 (predict-and-verify: after each action the Script waits until the watched **Slots** change). #337, from the #244 soak 5._
+_Amends ADR 0009 (predict-and-verify: after each action the Script waits until the watched **Slots** change). #337, from the #244 soak 5. Amended by ADR 0123: a **Swap** that was sent again is watched for a swap back, and no **Arrangement** is batched._
 
 The first verify read after a drag waits at most `VERIFY_TIMEOUT_MS` (1500 ms) for a watched **Slot** to change, for every step: a **Merge** of any length, a Move, a Swap, and the one read after an **Arrangement**'s batched Swaps (ADR 0021) and its Merge-guard reads. It no longer grows with the predicted Wind lifts. The chain wait (#205) and the settle reads keep their per-lift times.
 

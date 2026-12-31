@@ -12,7 +12,7 @@ For whoever writes a **Script** or sends a **Probe** that clicks or drags. The d
 4. **If something else changed, plan again** from what the read shows. Do not repeat the old input. A new drag from where the thing now lies is no repeat: the `lenses` job drops a Lens that lost its drop again (ADR 0112).
 5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
 
-Drags may be sent back to back with one read at the end when a lost one can do no harm to the later ones. The **Arrangement** does this with its Swaps (ADR 0021).
+**Do not send drags back to back.** A read between two drags keeps a release and the next press out of one game frame, and the numbers below say what that saves. The **Arrangement** sent its Swaps in one batch (ADR 0021) until live 21 % of them were lost; now it reads after each ([ADR 0123](adr/0123-the-sort-reads-after-every-swap.md)).
 
 ## Why input is lost
 
@@ -30,7 +30,7 @@ Losses come in bursts, up to 7 drags in a row. In all the measured batches of Sw
 
 On a loaded PC far more is lost. Measured live on 2026-12-30, in one recorded Run of the Sushi Cook Script while another project's test runs used the CPU: 26 of 83 Board drags were lost (31 %): 20 of 63 first sends and 6 of 20 immediate resends. Every lost drag but the last landed later with the same coordinates, so no Slot and no plan was at fault. `guess`: the other test runs were what slowed the game; they also overlapped one clean Run.
 
-So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row. `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. A game that shows nothing new has its own check, Frozen Frames.
+So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort (4 sends each, so it stops after 12). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort it can be about 37 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
 
 ## How often
 
@@ -44,6 +44,27 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 - After the restart all 58 lost drags of the sitting (three timings) overlapped a busy stretch over 62 ms, against 15 to 28 % of the drags that landed.
 - **Not proven:** that the hours the game has been open cause the stalls. It is one restart, and the display scaling and the backend build changed too.
 - **Not known:** what the game is busy with, and how often other Scripts lose input. They use the same drag, so they are probably affected. Only Sushi's was measured.
+
+**A read between two drags loses far fewer.** From the logs of 15 back-to-back sorts, in five Cook Runs and one Spice Run of 2026-12-30 and 2026-12-31 (#836), all with the same drag:
+
+| Drags                                                   | Lost on the first send       |
+| ------------------------------------------------------- | ---------------------------- |
+| Sort Swaps, back to back (next press about 31 ms later) | 21 % (121 of 572)            |
+| Burst Merges with a Wind chain, a read after each       | 1.9 % (12 of 643)            |
+| Organize, a read after each (estimated from time)       | at most about 4 % (8 of 219) |
+
+- Back to back, a lost Swap never came alone: 19 streaks, of 2 (eleven times) up to 13. That fits a release and the next press falling into one frame, which loses both.
+- With 2 sends of one Swap, about 1 in 340 failed twice. With 4, a sort of 36 Swaps ends right on its first plan about 99 % of the time: **calculated, not measured**.
+
+**The sort with a read after each Swap, live on 2026-12-31** (#836, ADR 0123; the look after a resend was still 0.6 s):
+
+| Pass                     | Drags         | Sent again | Time   |
+| ------------------------ | ------------- | ---------- | ------ |
+| first sort of a Cook Run | 37 Swaps      | 1          | 11.9 s |
+| second sort of that Run  | 33 Swaps      | 1          | 10.6 s |
+| one Organize             | 54 Move/Swaps | none       | 11.5 s |
+
+2 of 124 were lost on the first send (1.6 %), and every pass ended right with no re-plan. Three passes are a small sample.
 
 ## Clicks
 
@@ -90,7 +111,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/carry-out.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
-- **Many drags, one read:** the batched Swaps in the same file (ADR 0021).
+- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`, on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
 - **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 

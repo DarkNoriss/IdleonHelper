@@ -1,5 +1,7 @@
 # A lost drag is read back and sent again, not prevented
 
+_Amended by ADR 0123: Sushi's **Swaps** are no longer sent back to back, as live 21 % of them were lost that way._
+
 The game loses input when its main thread stalls (#292). We accept that. Every **Script** that drags or clicks reads the result and redoes what did not land. The timing of the shared drag stays as it is, and the backend does not try to find a good moment for a drag.
 
 The game reads the mouse once per drawn frame, so a press and its release, or a release and the next press, that fall into one stall are lost. The stalls are the game's own. Our timing only decides how often one costs a drag, and no timing we tried brought the losses near zero. A redo is therefore needed in any case, and where it exists it already puts the **Board** right: in every measured batch no sushi landed on a wrong **Slot** and nothing **Merged**.

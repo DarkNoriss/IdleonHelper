@@ -491,7 +491,13 @@ export const mayNotBeBoard = (reading: BoardReading): boolean => {
 
 export type ReadBoardOptions = {
   /** Wait for a watched position to change from the previous reading. */
-  until?: { previous: SlotsRead; watch: number[]; timeoutMs: number };
+  until?: {
+    previous: SlotsRead;
+    watch: number[];
+    timeoutMs: number;
+    /** The wait is right to run out, so that is no sign of Frozen Frames. */
+    mayRunOut?: boolean;
+  };
 };
 
 export type BoardRead = BoardReading & {
@@ -577,6 +583,7 @@ export const createBoardReader = (options: BoardReaderOptions) => {
     if (
       until !== undefined &&
       result.timedOut &&
+      until.mayRunOut !== true &&
       options.onTimedOut !== undefined
     ) {
       const acted = until.watch

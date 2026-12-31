@@ -52,6 +52,9 @@ export type StationSimSpec = {
   fires?: readonly number[];
   /** Whether the game takes the n-th drag (from 1); every one when left out. */
   takesDrag?: (n: number) => boolean;
+  /** How many Board reads after the n-th drag (from 1) do not show it yet; none
+   *  when left out. Drags show in the order sent, one more with each read. */
+  lateDrags?: (n: number) => number;
   /** Cooks a second while the Cook button is held, after the press's own;
    *  15 when left out, 0 for a game that does not repeat it. */
   cooksPerSecond?: number;
@@ -84,6 +87,22 @@ const keyOf = (request: unknown): string => {
 export const stationSim = (base: Game, spec: StationSimSpec) => {
   let board = spec.board;
   let drags = 0;
+  /** Drags taken but not shown yet: the Board each left, and the reads to go. */
+  const unshown: { board: Board; reads: number }[] = [];
+  /** The Board on screen while `unshown` holds any. */
+  let shown = spec.board;
+  /** The Board as the next read shows it. */
+  const nextShown = (): Board => {
+    const next = unshown[0];
+    if (next === undefined) {
+      return board;
+    }
+    if (next.reads-- <= 0) {
+      shown = next.board;
+      unshown.shift();
+    }
+    return shown;
+  };
   let isMoveOn = spec.isMoveOn === true;
   const shakers = [...(spec.shakers ?? [0, 0, 0])] as [
     number | null,
@@ -133,10 +152,11 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       if (keyOf(request) === keyOf(boardRequest())) {
         const hidden = undrawn;
         undrawn = [];
+        const onScreen = nextShown();
         const read = slotsOf(
           formatBoard({
-            ...board,
-            positions: board.positions.map((p, at) =>
+            ...onScreen,
+            positions: onScreen.positions.map((p, at) =>
               hidden.includes(at) && p.kind === "slot"
                 ? { ...p, sushi: null }
                 : p
@@ -249,6 +269,13 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
         return;
       }
       inputs.push(`${outcome.kind} ${a}>${b}`);
+      const reads = spec.lateDrags?.(drags) ?? 0;
+      if (unshown.length === 0) {
+        shown = board;
+      }
+      if (unshown.length > 0 || reads > 0) {
+        unshown.push({ board: outcome.board, reads });
+      }
       board = outcome.board;
     },
   } as unknown as Game;
