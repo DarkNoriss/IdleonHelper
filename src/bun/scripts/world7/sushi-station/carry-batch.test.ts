@@ -15,14 +15,16 @@ import {
 } from "@/shared/sushi/board";
 import { drag } from "@/shared/sushi/rules";
 import { planPark } from "@/shared/sushi/sort";
-import type { Game } from "../../../game/game";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
 import { createCancellationToken } from "../../../utils/cancellation-token";
-import { createBoardReader } from "./board-reader";
+import { FrozenFrames } from "../../_shared/back-off";
+import { type BoardReaderOptions, createBoardReader } from "./board-reader";
 import { carryBatch } from "./carry-batch";
 import type { CarriedStep } from "./carry-out";
 import { createSortCarrier } from "./carry-sort";
+import { withLateDrags } from "./testing/late-drags";
+import { type Random, randomOf } from "./testing/random";
 import { stationSim } from "./testing/station-sim";
 import { recording, saveRead } from "./testing/sushi-recording";
 
@@ -47,7 +49,12 @@ const stepsOf = (
   });
 };
 
-const setUp = (row: string, takesDrag: (n: number) => boolean) => {
+const setUp = (
+  row: string,
+  takesDrag: (n: number) => boolean,
+  landsAfterMs: (n: number) => number = () => 0,
+  onTimedOut?: BoardReaderOptions["onTimedOut"]
+) => {
   const token = createCancellationToken();
   const save = saveRead(dir, { rows: [row], highestTierEver: 63 });
   const replay = createReplayGame(recording([], [save]), { token });
@@ -57,28 +64,20 @@ const setUp = (row: string, takesDrag: (n: number) => boolean) => {
     context,
     takesDrag,
   });
-  let t = 5_000;
-  const game: Game = {
-    ...at.game,
-    readSlots: async (request, options) => {
-      const result = await at.game.readSlots(request, options);
-      t +=
-        result.timedOut && request.until !== undefined
-          ? request.until.timeoutMs
-          : 50;
-      return result;
-    },
-    drag: async (from, to, options) => {
-      t += 100;
-      await at.game.drag(from, to, options);
-    },
-  };
-  const now = () => t;
+  const clock = { t: 5_000 };
+  const { game } = withLateDrags(at.game, {
+    clock,
+    readMs: 50,
+    dragMs: 100,
+    landsAfterMs,
+  });
+  const now = () => clock.t;
   const reader = createBoardReader({
     game,
     save: bindSave(replay.save, token),
     log: () => {},
     now,
+    ...(onTimedOut === undefined ? {} : { onTimedOut }),
   });
   return { game, reader, now, inputs: at.inputs, board: at.board };
 };
@@ -98,6 +97,59 @@ const batch = async (
   );
   return { result, inputs: at.inputs };
 };
+
+describe("the read that ends a batch", () => {
+  test("goes on until the last drag shows, and then waits for nothing more", async () => {
+    // Both share r0c0, so the first Swap's change is what the read answers on.
+    const at = setUp(
+      "3 1 2",
+      () => true,
+      (n) => (n === 2 ? 500 : 0)
+    );
+    const start = await at.reader.read();
+    const from = at.now();
+    const result = await carryBatch(
+      stepsOf(parseBoard(["3 1 2"]), [
+        [0, 1],
+        [0, 2],
+      ]),
+      start,
+      at.game,
+      at.reader,
+      { now: at.now }
+    );
+    expect(result.kind).toBe("done");
+    // Two drags, and the 500 ms the last one takes: not the quiet time of a
+    // Board that differs.
+    expect(at.now() - from).toBe(2 * 100 + 500);
+  });
+
+  test("is judged for Frozen Frames when nothing shows", async () => {
+    const judged: number[][] = [];
+    const at = setUp(
+      "1 2 3 4",
+      () => false,
+      undefined,
+      async (wait) => {
+        judged.push([...wait.watch]);
+        throw new FrozenFrames("the Frame stays as it was");
+      }
+    );
+    await expect(
+      carryBatch(
+        stepsOf(parseBoard(["1 2 3 4"]), [
+          [0, 1],
+          [2, 3],
+        ]),
+        await at.reader.read(),
+        at.game,
+        at.reader,
+        { now: at.now }
+      )
+    ).rejects.toThrow(FrozenFrames);
+    expect(judged).toEqual([[2, 3]]);
+  });
+});
 
 describe("the Merge guard", () => {
   // Had the first Swap been lost, the second would put a T1 onto a T1.
@@ -149,6 +201,45 @@ describe("the Merge guard", () => {
     expect(result.batch.guardReads).toBe(1);
   });
 
+  test("a plan that ends as it began: its first drag is seen before the second goes", async () => {
+    const pairs = [
+      [0, 1],
+      [1, 0],
+    ] as const;
+    // Neither has shown at the first read, so the Board is as the plan ends.
+    const at = setUp(
+      "1 2",
+      () => true,
+      () => 700
+    );
+    const result = await carryBatch(
+      stepsOf(parseBoard(["1 2"]), pairs),
+      await at.reader.read(),
+      at.game,
+      at.reader,
+      { now: at.now }
+    );
+    expect(result).toMatchObject({ kind: "done", batch: { guardReads: 1 } });
+    expect(at.inputs).toEqual(["swap 0>1", "swap 1>0"]);
+  });
+
+  test("a drag onto a Slot dragged before waits for a read: the change there tells nothing else", async () => {
+    // The first Swap changes r0c1 too, and the second is lost.
+    const { result, inputs } = await batch(
+      "1 2 3 4",
+      [
+        [0, 1],
+        [2, 1],
+      ],
+      (n) => n !== 2
+    );
+    expect(result).toMatchObject({
+      kind: "mismatch",
+      batch: { sent: 2, guardReads: 1, mayStillLand: true },
+    });
+    expect(inputs).toEqual(["swap 0>1", "lost 2>1"]);
+  });
+
   test("separate Slots need no guard read", async () => {
     const { result } = await batch("1 2 1 2", [
       [0, 1],
@@ -185,19 +276,6 @@ describe("the Merge guard", () => {
     expect(at.inputs).toEqual([]);
   });
 });
-
-/** mulberry32: the same Boards and losses every time. */
-const randomOf = (seed: number) => {
-  let a = seed;
-  const next = (): number => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return { next, below: (n: number) => Math.floor(next() * n) };
-};
-type Random = ReturnType<typeof randomOf>;
 
 /** Up to 15 Slots of few Tiers, so equal ones meet often; some empty. */
 const randomRow = (random: Random): string => {

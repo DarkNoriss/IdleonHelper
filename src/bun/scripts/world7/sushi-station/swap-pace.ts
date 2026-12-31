@@ -310,6 +310,8 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
       });
       let read = from;
       let dropped = 0;
+      /** A plan made from a misread is dropped with nothing sent. */
+      let isSent = false;
       for (let plan = 0; ; plan++) {
         token.throwIfCancelled();
         const states = statesOf(read.board);
@@ -319,7 +321,7 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
         if (todo.length === 0) {
           return;
         }
-        if (plan > 0) {
+        if (isSent) {
           how.onLeft?.(todo);
         }
         if (plan >= PLANS_LIMIT) {
@@ -343,12 +345,14 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
         });
         hasSent = true;
         const outcome = await sorting.carry(steps, read);
+        isSent ||=
+          outcome.kind === "done" || outcome.dropped || outcome.moves > 0;
         dropped = droppedInARow(dropped, read.board, outcome);
         read = outcome.read;
         if (outcome.kind === "mismatch") {
           log("info", outcome.line);
           if (dropped >= DROPPED_DRAGS_LIMIT) {
-            stop(`the game took none of the last ${dropped} drags`);
+            stop(sorting.noneTaken(dropped));
           }
           read = await look();
         }

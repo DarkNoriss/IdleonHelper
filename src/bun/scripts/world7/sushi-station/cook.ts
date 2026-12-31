@@ -123,6 +123,7 @@ import {
   chainLine,
   DROPPED_DRAGS_LIMIT,
   droppedInARow,
+  noneTakenText,
   MAX_PLANS,
 } from "./carry-out";
 import { createSortCarrier } from "./carry-sort";
@@ -1514,7 +1515,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
      * is logged for the re-plan; `DROPPED_DRAGS_LIMIT` drags in a row the
      * game did not take stop the Cycle.
      */
-    const carried = (outcome: Awaited<ReturnType<typeof carryOut>>): void => {
+    const carried = (
+      outcome: Awaited<ReturnType<typeof carryOut>>,
+      noneTaken = noneTakenText
+    ): void => {
       // Every plan is carried out from `read`: it is still the plan's start.
       dropped = droppedInARow(dropped, read.board, outcome);
       read = outcome.read;
@@ -1524,7 +1528,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       }
       log("info", outcome.line);
       if (dropped >= DROPPED_DRAGS_LIMIT) {
-        log("error", `stop — the game took none of the last ${dropped} drags`);
+        log("error", `stop — ${noneTaken(dropped)}`);
         throw new StationStop("dropped");
       }
     };
@@ -1874,7 +1878,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         }
         checkPlans();
         plans++;
-        carried(await sorting.carry(steps, read));
+        carried(await sorting.carry(steps, read), sorting.noneTaken);
       }
       sorting.end();
     };

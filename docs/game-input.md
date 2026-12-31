@@ -7,7 +7,7 @@ For whoever writes a **Script** or sends a **Probe** that clicks or drags. The d
 **Never assume that input landed. Read the result, and redo what did not land.** `game.drag` and `game.click` return when the input is sent. They do not know whether the game took it.
 
 1. **Read back** something that only the input can have changed: the Slot is empty, the panel is open, the number is the predicted one.
-2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough.
+2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough. With many drags sent and the last one not seen, those before it may be on their way too: plan nothing new until the screen has settled (`readSettled` in `world7/sushi-station/settled-read.ts`).
 3. **Redo only when the read shows that nothing changed.** Sending again blindly can undo the first one: a second click turns AUTO back, a second Swap swaps back.
 4. **If something else changed, plan again** from what the read shows. Do not repeat the old input. A new drag from where the thing now lies is no repeat: the `lenses` job drops a Lens that lost its drop again (ADR 0112).
 5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
@@ -30,7 +30,7 @@ Losses come in bursts, up to 7 drags in a row. In all the measured batches of Sw
 
 On a loaded PC far more is lost. Measured live on 2026-12-30, in one recorded Run of the Sushi Cook Script while another project's test runs used the CPU: 26 of 83 Board drags were lost (31 %): 20 of 63 first sends and 6 of 20 immediate resends. Every lost drag but the last landed later with the same coordinates, so no Slot and no plan was at fault. `guess`: the other test runs were what slowed the game; they also overlapped one clean Run.
 
-So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort's repair (4 sends each; with its batch, which counts as one, it stops at 13). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort of 36 it can be about 45 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
+So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort's repair (4 sends each; with its batch, which counts as one, it stops at a count of 13; the log says how many were really sent). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort of 36 it is about 30 s, and can be about 46 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
 
 ## How often
 
@@ -78,7 +78,21 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 | whole-Board read after each (ADR 0123) | 240   | 0           | none              | 0.235          |
 
 - **The losses do not fall steadily with the gap.** 155 ms lost more than 60 and 100 ms, in streaks. Unexplained; a `guess` is that the send cycle beats against the game's frame time.
-- The gaps near 60 ms are not measured. The Script takes a list: `{ "gaps": [45, 60, 75, 90] }`.
+
+**A second Run the same day**, with the gaps near 60 ms (`{ "gaps": [45, 60, 75, 90] }`), 240 Swaps a way:
+
+| After each release                           | Lost  | s a Swap |
+| -------------------------------------------- | ----- | -------- |
+| gap 45 ms                                    | 3.8 % | 0.112    |
+| gap 60 ms                                    | 2.9 % | 0.128    |
+| gap 75 ms                                    | 1.7 % | 0.143    |
+| gap 90 ms                                    | 2.5 % | 0.159    |
+| watch the two Slots, none sent again         | 4.2 % | 0.266    |
+| whole-Board read after each (ADR 0123)       | 0.4 % | 0.298    |
+| the sort: a batch at 60 ms, repairs included | 3.8 % | 0.177    |
+
+- For 36 Swaps the sort takes 6.4 s, against 10.7 s with a read after each in the same Run.
+- 60 ms lost 1.3 % in the first Run and 2.9 % in this one. The rates move between Runs, and no gap from 45 to 90 ms is clearly best.
 
 ## Clicks
 
@@ -127,7 +141,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/carry-out.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
-- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`. All go as one batch 60 ms apart with one read at the end (`carryBatch`, ADR 0124); what that read shows missing is repaired on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
+- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`. All go as one batch 60 ms apart with one read at the end (`carryBatch`, ADR 0124); what a settled read shows missing is repaired on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
 - **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 

@@ -58,7 +58,7 @@ export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
  *  It is weighed when a plan ends, so a sort's drags count in fours
  *  (`SORT_SENDS_LIMIT`), and its batch (ADR 0124), sent with no look at what
  *  the game took, as one: it stops after the batch and 12 more. For 36 Swaps
- *  that is about 25 s, or about 45 s where the Frames are byte-identical, as
+ *  that is about 30 s, or about 46 s where the Frames are byte-identical, as
  *  each wait is then made twice (`judgeTimedOutWait`); both calculated. */
 export const DROPPED_DRAGS_LIMIT = 10;
 /** Sends of one drag before the plan is dropped. Two, as a Combo window (6 s)
@@ -105,6 +105,8 @@ export const droppedInARow = (
     ? drops
     : count + drops;
 };
+export const noneTakenText = (drags: number): string =>
+  `the game took none of the last ${drags} drags`;
 /** Plans in one Run at most; a guard against a Board that never settles. */
 export const MAX_PLANS = 200;
 

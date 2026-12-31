@@ -1,6 +1,6 @@
 // A sort's Moves and Swaps sent with no read between them, and one read of the
 // whole Board after the last (#840, ADR 0124). What did not land is the
-// caller's to repair.
+// caller's to repair, from a read of a Board that has settled.
 
 import {
   type Board,
@@ -23,13 +23,14 @@ import {
   describeDiff,
   VERIFY_TIMEOUT_MS,
 } from "./carry-out";
+import { LATE_DRAG_MS, readSettled } from "./settled-read";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
 
 /**
  * The wait after each release of a batch. Live on 2026-12-31, 240 Swaps each:
  * 31 ms lost 17.5 %, 60 ms 1.3 % at 0.128 s a Swap, 100 ms 0.8 % at 0.175 s,
- * 155 ms 5.8 % (unexplained). The neighbours of 60 (45, 75, 90) are not
- * measured: `general.debug.sushiSwapPace` takes them as `gaps`.
+ * 155 ms 5.8 % (unexplained). A second Run that day: 45 ms lost 3.8 %, 60 ms
+ * 2.9 %, 75 ms 1.7 %, 90 ms 2.5 %, so none from 45 to 90 ms is clearly best.
  */
 export const SORT_GAP_MS = 60;
 /** Reads of a batch's end at most, for a Board that never stops changing. */
@@ -41,7 +42,8 @@ export type Batch = {
   /** Drags sent; fewer than planned when a guard read showed a lost one. */
   readonly sent: number;
   readonly guardReads: number;
-  /** The last drag never showed, so it and those before it may still land. */
+  /** The last drag never showed, though the Board settled: it and those before
+   *  it are most likely lost, but may land later still. */
   readonly mayStillLand: boolean;
 };
 
@@ -50,13 +52,21 @@ type Content = Sushi | undefined;
 
 /**
  * Sends the steps `SORT_GAP_MS` apart and compares one read with the last
- * Prediction.
+ * Prediction. A read that differs is taken again until the Board has settled
+ * (`readSettled`): the last drags may still be on their way. `start` must be
+ * the Board as two reads show it, as every drag is judged by it.
  *
  * The Merge guard: for each Slot dragged since the last read, everything it
  * could hold whichever of those drags the game took (a drag gives both its
  * Slots the union). A drag that could find two equal Tiers, or no sushi to
  * pick up, is sent only after a read that shows the Board as predicted; any
  * other read ends the batch there.
+ *
+ * A drag onto a Slot dragged since the last read waits for such a read too. So
+ * the target of the last drag changes by that drag alone, and no read is taken
+ * for its Board before it landed, as one could be where a plan ends as it began
+ * (0>1 then 1>0). A sort never drags onto one Slot twice, so this costs it
+ * nothing.
  */
 export const carryBatch = async (
   steps: readonly CarriedStep[],
@@ -95,12 +105,11 @@ export const carryBatch = async (
   /**
    * Reads until the Board is as predicted, or the last drag shows, or its time
    * is over. The game takes the drags in the order sent, so once the last one
-   * shows, one that does not is lost.
+   * shows, one that does not is lost. If the Board is not as predicted, it is
+   * read on until it has settled.
    */
   const readBack = async (
-    last: CarriedStep,
-    /** An earlier drag since `base` changed the last one's target too. */
-    isTargetShared: boolean
+    last: CarriedStep
   ): Promise<{
     read: BoardRead;
     diff: BoardDifference[];
@@ -114,7 +123,6 @@ export const carryBatch = async (
       // While a sushi is held its Slot is empty and the target can already
       // read it: a Swap has landed only when both Slots hold one.
       return (
-        !isTargetShared &&
         typeof target === "number" &&
         target !== sushiAt(base.board, last.to) &&
         (last.kind === "move" || typeof source === "number")
@@ -139,7 +147,10 @@ export const carryBatch = async (
         left <= 0 ||
         look >= END_LOOKS_LIMIT
       ) {
-        return { read, diff, mayStillLand: diff.length > 0 && !isShown };
+        if (diff.length === 0) {
+          return { read, diff, mayStillLand: false };
+        }
+        break;
       }
       read = await reader.read({
         until: {
@@ -151,6 +162,17 @@ export const carryBatch = async (
         },
       });
     }
+    ({ read } = await readSettled(reader, read, {
+      now,
+      lateUntil: sentAt + LATE_DRAG_MS,
+      isAllIn: isLastShown,
+    }));
+    const diff = boardDiff(read.board, last.prediction);
+    return {
+      read,
+      diff,
+      mayStillLand: diff.length > 0 && !isLastShown(read.board),
+    };
   };
 
   const ended = (
@@ -182,14 +204,10 @@ export const carryBatch = async (
     };
   };
 
-  let isTargetShared = false;
   for (const [i, step] of steps.entries()) {
-    if (isRisky(step) && could.size > 0) {
+    if (could.size > 0 && (isRisky(step) || could.has(step.to))) {
       guardReads++;
-      const { read, diff, mayStillLand } = await readBack(
-        steps[i - 1]!,
-        isTargetShared
-      );
+      const { read, diff, mayStillLand } = await readBack(steps[i - 1]!);
       if (diff.length > 0) {
         return ended(read, diff, mayStillLand);
       }
@@ -201,7 +219,6 @@ export const carryBatch = async (
         `refused: ${slotName(step.from)} onto ${slotName(step.to)} is no Move or Swap on the Board as read`
       );
     }
-    isTargetShared = could.has(step.to);
     const both = new Set([...contentsOf(step.from), ...contentsOf(step.to)]);
     await game.drag(points[step.from]!, points[step.to]!, {
       ...SUSHI_DRAG_OPTIONS,
@@ -217,6 +234,6 @@ export const carryBatch = async (
   if (last === undefined) {
     return ended(start, [], false);
   }
-  const { read, diff, mayStillLand } = await readBack(last, isTargetShared);
+  const { read, diff, mayStillLand } = await readBack(last);
   return ended(read, diff, mayStillLand);
 };

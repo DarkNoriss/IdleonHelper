@@ -52,6 +52,9 @@ export type StationSimSpec = {
   fires?: readonly number[];
   /** Whether the game takes the n-th drag (from 1); every one when left out. */
   takesDrag?: (n: number) => boolean;
+  /** A drag with nothing to pick up does nothing, as in the game; it throws
+   *  when left out, as no plan should send one. */
+  ignoresEmptyDrags?: boolean;
   /** How many Board reads after the n-th drag (from 1) do not show it yet; none
    *  when left out. Drags show in the order sent, one more with each read. */
   lateDrags?: (n: number) => number;
@@ -282,6 +285,11 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       const [a, b] = [slotAt(from), slotAt(to)];
       const outcome = drag(board, spec.context, a, b);
       if (outcome.kind === "refused") {
+        if (spec.ignoresEmptyDrags === true) {
+          drags++;
+          inputs.push(`nothing ${a}>${b}`);
+          return;
+        }
         throw new Error(outcome.reason);
       }
       drags++;

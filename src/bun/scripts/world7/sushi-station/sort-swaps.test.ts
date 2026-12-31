@@ -22,6 +22,7 @@ import { SWAP_BACK_MS } from "./carry-out";
 import { type CookRun, createCookMemory, runCookRound } from "./cook";
 import { runOrganize } from "./organize";
 import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
+import { withLateDrags } from "./testing/late-drags";
 import { stationSim, type StationSimSpec } from "./testing/station-sim";
 import { recording, saveRead } from "./testing/sushi-recording";
 
@@ -66,28 +67,22 @@ const station = (row: string, sim: SimSpec) => {
   const sentAt: number[] = [];
   /** The wait after each drag's release. */
   const intervals: (number | undefined)[] = [];
-  /** Drags sent that have not landed yet (`landsAfterMs`). */
-  const flying: { at: number; land: () => Promise<void> }[] = [];
-  const landUntil = async (t: number): Promise<void> => {
-    while (flying[0] !== undefined && flying[0].at <= t) {
-      await flying.shift()!.land();
-    }
-  };
+  const late =
+    sim.landsAfterMs === undefined
+      ? null
+      : withLateDrags(at.game, {
+          clock,
+          readMs: READ_MS,
+          dragMs: DRAG_MS,
+          landsAfterMs: sim.landsAfterMs,
+        });
   const game: Game = {
     ...at.game,
     // As the live Game: nothing is asked of a stopped Run's.
     readSlots: async (request, options) => {
       token.throwIfCancelled();
-      if (sim.landsAfterMs !== undefined) {
-        const end = clock.t + (request.until?.timeoutMs ?? 0);
-        for (;;) {
-          clock.t += READ_MS;
-          await landUntil(clock.t);
-          const result = await at.game.readSlots(request, options);
-          if (!result.timedOut || clock.t >= end) {
-            return result;
-          }
-        }
+      if (late !== null) {
+        return late.game.readSlots(request, options);
       }
       const result = await at.game.readSlots(request, options);
       clock.t +=
@@ -101,19 +96,11 @@ const station = (row: string, sim: SimSpec) => {
       sentAt.push(clock.t);
       intervals.push(options?.interval);
       sim.onDrag?.(sentAt.length, token.cancel);
-      clock.t += DRAG_MS;
-      const land = () => at.game.drag(from, to, options);
-      if (sim.landsAfterMs === undefined) {
-        await land();
-        return;
+      if (late !== null) {
+        return late.game.drag(from, to, options);
       }
-      flying.push({
-        at: Math.max(
-          flying.at(-1)?.at ?? 0,
-          clock.t + sim.landsAfterMs(sentAt.length)
-        ),
-        land,
-      });
+      clock.t += DRAG_MS;
+      await at.game.drag(from, to, options);
     },
   };
   const lines: string[] = [];
@@ -137,7 +124,7 @@ const station = (row: string, sim: SimSpec) => {
     sentAt,
     intervals,
     /** Lets every drag still on its way land. */
-    landAll: () => landUntil(Infinity),
+    landAll: async () => late?.landAll(),
     row: () =>
       formatBoard(at.board())[0]!
         .split(" ")
@@ -193,13 +180,14 @@ describe("the sort's batch and its repair (#840, ADR 0124)", () => {
     expect(at.row()).toBe(SORTED);
     expect(at.gaps).toEqual([
       ...Array(3).fill(DRAG_MS),
-      // The last Swap shows, so nothing is waited for.
-      DRAG_MS + READ_MS,
+      // The last Swap shows, so nothing is waited for: one more read, which
+      // agrees.
+      DRAG_MS + 2 * READ_MS,
     ]);
     expect(at.intervals.at(-1)).toBe(SUSHI_DRAG_OPTIONS.interval);
     expect(at.sortLines).toEqual([
       "repair — batch of 4: 2 Slots not as predicted, r0c1 T2/T8 r0c6 T8/T2 (read/predicted)",
-      "sort — 4 Swaps in 0.6 s: batch of 4 at 60 ms, 1 repaired (r0c1 onto r0c6), 0 guard reads",
+      "sort — 4 Swaps in 0.8 s: batch of 4 at 60 ms, 1 repaired (r0c1 onto r0c6), 0 guard reads",
     ]);
   });
 
@@ -271,8 +259,11 @@ describe("the sort's batch and its repair (#840, ADR 0124)", () => {
           return false;
         },
       })
-    ).rejects.toThrow("stop — the game took none of the last 13 drags");
-    // The batch of 4 counts as one drag; then three times a Swap's 4 sends.
+    ).rejects.toThrow(
+      "stop — the game took none of the last 16 drags (4 in the batch, 12 in the repair)"
+    );
+    // For the limit the batch of 4 counts as one drag; then three times a
+    // Swap's 4 sends.
     expect(sent).toBe(4 + 12);
   });
 });
