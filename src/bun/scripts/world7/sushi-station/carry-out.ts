@@ -56,7 +56,9 @@ export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
  *  loses up to 7 in a row, and at 3 a loaded PC ended about half the Runs
  *  (docs/game-input.md). A game that shows nothing new is Frozen Frames' to tell.
  *  It is weighed when a plan ends, so a sort's drags count in fours
- *  (`SORT_SENDS_LIMIT`): it stops after 12, about 20 s. */
+ *  (`SORT_SENDS_LIMIT`): it stops after 12. That is about 20 s, or about 37 s
+ *  where the Frames are byte-identical, as each wait is then made twice
+ *  (`judgeTimedOutWait`); both calculated. */
 export const DROPPED_DRAGS_LIMIT = 10;
 /** Sends of one drag before the plan is dropped. Two, as a Combo window (6 s)
  *  has no room for more. */
@@ -69,10 +71,14 @@ export const SORT_SENDS_LIMIT = 4;
 /**
  * How long a Swap that needed another send is watched for being swapped back
  * (ADR 0123): the send before it may only have shown late, and then the two
- * undo each other. A drag shows 0.06-0.55 s after it (ADR 0037). That the
- * second one takes no longer than that after a stall is a guess.
+ * undo each other. Nothing may read the Board again after a sort's last Swap,
+ * so this is as long as a drag's own wait; that no second send shows later
+ * still is a guess.
  */
-export const SWAP_BACK_MS = 600;
+export const SWAP_BACK_MS = VERIFY_TIMEOUT_MS;
+/** Plans in a row that end on a Swap swapped back before the Run stops. Such a
+ *  send was taken, so `DROPPED_DRAGS_LIMIT` does not count it. */
+export const SWAPPED_BACK_PLANS_LIMIT = 3;
 
 /**
  * The drags in a row the game dropped, after a carried plan that started on
@@ -175,7 +181,8 @@ export type CarryOutcome =
       done: CarriedStep[];
       line: string;
       dropped: boolean;
-      /** The last drags of a dropped step the game took no notice of; 1 if not said. */
+      /** The last drags of a dropped step the game took no notice of; 1 if not
+       *  said, 0 when its last send swapped a late one back. */
       droppedDrags?: number;
     };
 
@@ -579,7 +586,7 @@ export const carryOut = async (
           ? { droppedDrags: wasSwappedBack ? 0 : Math.max(lost, 1) }
           : {}),
         line: dropped
-          ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken${sends === 1 ? "" : sends === 2 ? ", sent twice" : `, sent ${sends} times`}`
+          ? `re-plan — ${what}: ${wasSwappedBack ? "it showed late and was swapped back" : "nothing on the Board changed, the drag was not taken"}${sends === 1 ? "" : sends === 2 ? ", sent twice" : `, sent ${sends} times`}`
           : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
       };
     }

@@ -28,13 +28,17 @@ const READ_MS = 50;
 /** What a lost first send costs: the wait of its read (ADR 0037). */
 const LOST_MS = 1500;
 /** What a second send costs more: the look whether it swapped back (ADR 0123). */
-const CHECK_MS = 600;
+const CHECK_MS = 1500;
 
 /** A full Board whose sort takes four Swaps. */
 const FULL = "1 2 4 5 6 7 8 8";
 const SORTED = "8 8 7 6 5 4 2 1";
 
-type SimSpec = Partial<Pick<StationSimSpec, "takesDrag" | "lateDrags">>;
+type SimSpec = Partial<Pick<StationSimSpec, "takesDrag" | "lateDrags">> & {
+  /** How long after it was sent the n-th drag (from 1) lands, on the clock and
+   *  in the order sent. A read then waits for a change as the game's does. */
+  landsAfterMs?: (n: number) => number;
+};
 
 const station = (row: string, sim: SimSpec) => {
   const token = createCancellationToken();
@@ -55,9 +59,27 @@ const station = (row: string, sim: SimSpec) => {
   const clock = { t: 5_000 };
   /** When each drag was sent. */
   const sentAt: number[] = [];
+  /** Drags sent that have not landed yet (`landsAfterMs`). */
+  const flying: { at: number; land: () => Promise<void> }[] = [];
+  const landUntil = async (t: number): Promise<void> => {
+    while (flying[0] !== undefined && flying[0].at <= t) {
+      await flying.shift()!.land();
+    }
+  };
   const game: Game = {
     ...at.game,
     readSlots: async (request, options) => {
+      if (sim.landsAfterMs !== undefined) {
+        const end = clock.t + (request.until?.timeoutMs ?? 0);
+        for (;;) {
+          clock.t += READ_MS;
+          await landUntil(clock.t);
+          const result = await at.game.readSlots(request, options);
+          if (!result.timedOut || clock.t >= end) {
+            return result;
+          }
+        }
+      }
       const result = await at.game.readSlots(request, options);
       clock.t +=
         result.timedOut && request.until !== undefined
@@ -68,7 +90,18 @@ const station = (row: string, sim: SimSpec) => {
     drag: async (from, to, options) => {
       sentAt.push(clock.t);
       clock.t += DRAG_MS;
-      await at.game.drag(from, to, options);
+      const land = () => at.game.drag(from, to, options);
+      if (sim.landsAfterMs === undefined) {
+        await land();
+        return;
+      }
+      flying.push({
+        at: Math.max(
+          flying.at(-1)?.at ?? 0,
+          clock.t + sim.landsAfterMs(sentAt.length)
+        ),
+        land,
+      });
     },
   };
   const lines: string[] = [];
@@ -90,6 +123,8 @@ const station = (row: string, sim: SimSpec) => {
     lines,
     inputs: at.inputs,
     sentAt,
+    /** Lets every drag still on its way land. */
+    landAll: () => landUntil(Infinity),
     row: () =>
       formatBoard(at.board())[0]!
         .split(" ")
@@ -148,7 +183,7 @@ describe("the sort reads after every Swap (#836)", () => {
     ]);
     expect(at.sortLines).toEqual([
       "sort — r0c1 onto r0c6: not taken, send 2 of 4",
-      "sort — 4 Swaps in 2.8 s, 1 sent again: r0c1 onto r0c6 (2 sends)",
+      "sort — 4 Swaps in 3.7 s, 1 sent again: r0c1 onto r0c6 (2 sends)",
     ]);
   });
 
@@ -217,6 +252,33 @@ describe("a Swap that shows late (#836)", () => {
   test("the last Swap too, with no Swap after it to show it", async () => {
     const at = await sort({ lateDrags: (n) => (n === 4 ? 1 : 0) });
     expect(at.row()).toBe(SORTED);
+  });
+
+  for (const second of [900, 1500]) {
+    for (const first of [1600, 1800, 2100]) {
+      test(`the last Swap lands after ${first} ms and its resend after ${second} ms: the Board is sorted at the end`, async () => {
+        const at = await sort({
+          landsAfterMs: (n) => (n === 4 ? first : n === 5 ? second : 60),
+        });
+        await at.landAll();
+        expect(at.row()).toBe(SORTED);
+      });
+    }
+  }
+
+  test("a game that swaps every resend back ends the Run after 3 plans", async () => {
+    let sent = 0;
+    await expect(
+      sort({
+        lateDrags: (n) => {
+          sent = n;
+          return n % 2;
+        },
+      })
+    ).rejects.toThrow(
+      "stop — 3 plans in a row ended on a Swap that showed late and was swapped back"
+    );
+    expect(sent).toBe(12);
   });
 });
 

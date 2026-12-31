@@ -29,6 +29,8 @@ import {
   SETTLE_READS,
   settleReadsOf,
   settleTimeoutOf,
+  SORT_SENDS_LIMIT,
+  SWAP_BACK_MS,
   VERIFY_TIMEOUT_MS,
   watchOf,
 } from "./carry-out";
@@ -170,7 +172,8 @@ const clocked = (game: Game, clock: { t: number }, sent: number[]): Game => ({
 const carry = async (
   rec: Recording,
   steps: readonly CarriedStep[] = [step],
-  frameDir?: string
+  frameDir?: string,
+  sends?: number
 ) => {
   const token = createCancellationToken();
   const replay = createReplayGame(rec, { token });
@@ -178,11 +181,17 @@ const carry = async (
   const sent: number[] = [];
   const game = clocked(replay.game, clock, sent);
   const lines: string[] = [];
+  /** The waits judged for Frozen Frames. */
+  let judged = 0;
   const reader = createBoardReader({
     game,
     save: bindSave(replay.save, token),
     log: (_, msg) => lines.push(msg),
     now: () => 0,
+    onTimedOut: async (wait) => {
+      judged++;
+      return wait.result;
+    },
     ...(frameDir === undefined ? {} : { frameDir }),
   });
   const start = await reader.read();
@@ -199,9 +208,10 @@ const carry = async (
       now: () => clock.t,
       drags: { lastAt: T0 - 700 },
       onChain: (c) => checks.push(c),
+      ...(sends === undefined ? {} : { sends }),
     }
   );
-  return { result, checks, replay, sent, refills };
+  return { result, checks, replay, sent, refills, judged };
 };
 
 const save = () => [saveRead(dir, { rows: b0, highestTierEver: 20 })];
@@ -473,6 +483,95 @@ describe("the chain wait (#205)", () => {
     );
     expect(chainLine(c)).toEndWith(
       `; a read right after shows 4 lifts r0c2 T8 r0c3 T7 r0c4 T6 r0c5 T5 (frame ${join(frames, "wind-chain-000.png")})`
+    );
+  });
+});
+
+describe("a Swap sent again (ADR 0123)", () => {
+  const before = ["1 2 ."];
+  const after = ["2 1 ."];
+  const swapOutcome = drag(parseBoard(before), context, 0, 1);
+  if (swapOutcome.kind !== "swap") {
+    throw new Error("the test Board must Swap");
+  }
+  const swap: CarriedStep = {
+    kind: "swap",
+    from: 0,
+    to: 1,
+    prediction: swapOutcome.board,
+  };
+  const verifySwap = (rows: readonly string[], timedOut = false) =>
+    verifyLook(before, watchOf(swap), VERIFY_TIMEOUT_MS, rows, timedOut);
+  const missed = verifySwap(before, true);
+  /** A look whether it is swapped back. */
+  const look = (
+    previous: readonly string[],
+    rows: readonly string[],
+    timedOut = false
+  ) => verifyLook(previous, watchOf(swap), SWAP_BACK_MS, rows, timedOut);
+  const swappedBack = [verifySwap(after), look(after, before)];
+  const stays = [verifySwap(after), look(after, after, true)];
+
+  /** Carries the Swap out; `sends` has the looks after each of its sends. */
+  const carrySwap = (...sends: RecordedLook[][]) =>
+    carry(
+      recording(
+        [[boardLook(before)], ...sends].map((looks, i) =>
+          i < sends.length ? { looks, input: dragOf(0, 1) } : { looks }
+        ),
+        [saveRead(dir, { rows: before, highestTierEver: 20 })]
+      ),
+      [swap],
+      undefined,
+      SORT_SENDS_LIMIT
+    );
+
+  test("the look that runs out is not judged for Frozen Frames, the lost send's wait is", async () => {
+    const { result, judged } = await carrySwap([missed], stays);
+    expect(result.kind).toBe("done");
+    expect(judged).toBe(1);
+  });
+
+  test("a Board that changes in steps is looked at until it is swapped back", async () => {
+    const half = ["2 2 ."];
+    const { result, sent } = await carrySwap(
+      [missed],
+      [verifySwap(half), look(half, after), look(after, before)],
+      stays
+    );
+    expect(result.kind).toBe("done");
+    expect(sent).toHaveLength(3);
+  });
+
+  test("a send that swapped back was taken: only the lost ones after it count", async () => {
+    const { result } = await carrySwap(
+      [missed],
+      swappedBack,
+      [missed],
+      [missed]
+    );
+    expect(result).toMatchObject({ dropped: true, droppedDrags: 2 });
+  });
+
+  test("a last send that swapped back leaves no lost drag to count", async () => {
+    const { result } = await carrySwap(
+      [missed],
+      swappedBack,
+      [missed],
+      [
+        ...swappedBack,
+        verifyLook(
+          before,
+          differing(before, swap),
+          settleTimeoutOf(swap),
+          before,
+          true
+        ),
+      ]
+    );
+    expect(result).toMatchObject({ dropped: true, droppedDrags: 0 });
+    expect(result.kind === "mismatch" && result.line).toEndWith(
+      "it showed late and was swapped back, sent 4 times"
     );
   });
 });

@@ -2,7 +2,7 @@
 
 _#836. Supersedes ADR 0021 (the **Arrangement** sends its **Swaps** back to back and reads once). Amends ADR 0037 (what a **Swap** taken after the timeout does) and ADR 0070 (a batch and one redo round)._
 
-The sort of the **Cook Script**, Spice's fill and Organize carry their Moves and **Swaps** out in one way: send one, read until its **Slots** show it, then send the next. A drag no read showed within 1.5 s (ADR 0037) is sent again before the next one, 4 times in all. After that the sort is planned again from the **Board** as read.
+The sort of the **Cook Script**, the sort of Spice's fill and Organize carry the Moves and **Swaps** that sort the **Board** out in one way: send one, read until its **Slots** show it, then send the next. A drag no read showed within 1.5 s (ADR 0037) is sent again before the next one, 4 times in all. After that the sort is planned again from the **Board** as read. The Moves that clear **Slots** for the **Slot layout** before it are not part of this: they keep 2 sends, and their resends are not logged.
 
 ## Why
 
@@ -13,19 +13,21 @@ ADR 0021 chose the batch for its speed, when 2 to 7 % of the drags were lost. In
 Sent twice and taken twice, a **Swap** undoes itself. So:
 
 - **Before a resend** the read waits the full 1.5 s, about 2.7 times the slowest first change measured (0.55 s).
-- **After a resend** that shows, the **Slots** are watched 0.6 s more. If they go back to what they were, the first send had only shown late, and the **Swap** is made again.
-- A swap back that shows even later is seen by the next **Swap**'s read, which compares the whole **Board**, and the sort is planned again. After the last **Swap** of a sort, the **Burst**'s first read sees it.
+- **After a resend** that shows, the **Slots** are watched 1.5 s more. If they go back to what they were, the first send had only shown late, and the **Swap** is made again.
+- **Swapped back again and again:** three plans in a row that end on a **Swap** swapped back stop the Run, with a line that says so. Such a send was taken, so it does not count as a lost drag.
 
-That the second send shows within 0.6 s after a stall is a `guess`.
+**What remains possible:** a resend that shows more than 1.5 s after the first send did. Within a sort the next **Swap**'s read sees it, as it compares the whole **Board**, and the sort is planned again. After the last **Swap** nothing does: the sort is logged as right, a **Burst** sends its first **Merge** on a **Board** that is not as planned and only then reads it, and Spice and Organize end with no later read. That a second send does not show so late is a `guess`.
+
+The look was 0.6 s at first. In a simulation with a clock (one late **Swap**, 351 cases for each delay of the resend), a resend that showed 0.9 s after it was sent left 6 wrong **Boards**, one of 1.5 s left 18, all on the last **Swap**. With 1.5 s both leave none; a resend of 1.8 s still leaves 6. A game that shows **every** drag more than 1.5 s late still ends a sort wrong there.
 
 ## The two limits
 
-4 sends of one drag end the plan. 10 drags lost in a row (`DROPPED_DRAGS_LIMIT`) end the Run, weighed at the end of each plan. So a game that takes nothing gets three plans of 4 sends and stops after 12 drags, about 20 s. **Merges** keep 2 sends: a **Combo** window of 6 s has no room for more.
+4 sends of one drag end the plan. 10 drags lost in a row (`DROPPED_DRAGS_LIMIT`) end the Run, weighed at the end of each plan. So a game that takes nothing gets three plans of 4 sends and stops after 12 drags: calculated, about 20 s, or about 37 s where the Frames are byte-identical, as the 1.5 s wait is then made once more for each (`judgeTimedOutWait`). **Merges** keep 2 sends: a **Combo** window of 6 s has no room for more.
 
 ## Costs
 
 - A **Swap** that is taken: one drag and one read, 0.23 to 0.35 s by Organize's pace. For 38 **Swaps** about 11 s, against 7.5 s for the batch without its redo.
-- A lost send: 1.5 s, and 0.6 s once for the look after it.
+- A lost send: 1.5 s (3 s on a byte-identical Frame), and 1.5 s for the look after the resend that shows. About 2 % of the **Swaps** need one.
 
 ## Considered Options
 

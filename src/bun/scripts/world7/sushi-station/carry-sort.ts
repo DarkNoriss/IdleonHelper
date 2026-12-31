@@ -12,8 +12,10 @@ import {
   carryOut,
   type Resend,
   SORT_SENDS_LIMIT,
+  SWAPPED_BACK_PLANS_LIMIT,
 } from "./carry-out";
 import type { StationLog } from "./station";
+import { StationStop } from "./station-stop";
 
 const dragText = (r: Resend): string =>
   `${slotName(r.from)} onto ${slotName(r.to)}`;
@@ -29,12 +31,15 @@ export const createSortCarrier = (sort: {
   const { log, now, name } = sort;
   let taken = 0;
   let replans = 0;
+  /** Plans that ended on a Swap swapped back, since a drag last stayed. */
+  let swappedBack = 0;
   let areSwaps = true;
   let startedAt: number | null = null;
   /** The last resend of each drag that needed one, over all the plans. */
   const resends: Resend[] = [];
   return {
-    /** Carries one plan out from the Board as read. */
+    /** Carries one plan out from the Board as read. Stops the Run when
+     *  `SWAPPED_BACK_PLANS_LIMIT` in a row end on a Swap swapped back. */
     carry: async (
       steps: readonly CarriedStep[],
       read: BoardRead
@@ -65,6 +70,20 @@ export const createSortCarrier = (sort: {
       taken += outcome.moves;
       if (outcome.kind === "mismatch") {
         replans++;
+      }
+      if (outcome.moves > 0) {
+        swappedBack = 0;
+      }
+      if (outcome.kind === "mismatch" && outcome.droppedDrags === 0) {
+        swappedBack++;
+        if (swappedBack >= SWAPPED_BACK_PLANS_LIMIT) {
+          log("info", outcome.line);
+          log(
+            "error",
+            `stop — ${swappedBack} plans in a row ended on a Swap that showed late and was swapped back`
+          );
+          throw new StationStop("swapped back");
+        }
       }
       return outcome;
     },

@@ -30,7 +30,7 @@ Losses come in bursts, up to 7 drags in a row. In all the measured batches of Sw
 
 On a loaded PC far more is lost. Measured live on 2026-12-30, in one recorded Run of the Sushi Cook Script while another project's test runs used the CPU: 26 of 83 Board drags were lost (31 %): 20 of 63 first sends and 6 of 20 immediate resends. Every lost drag but the last landed later with the same coordinates, so no Slot and no plan was at fault. `guess`: the other test runs were what slowed the game; they also overlapped one clean Run.
 
-So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort (4 sends each, so it stops after 12). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. A game that shows nothing new has its own check, Frozen Frames.
+So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort (4 sends each, so it stops after 12). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort it can be about 37 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
 
 ## How often
 
@@ -55,6 +55,16 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 
 - Back to back, a lost Swap never came alone: 19 streaks, of 2 (eleven times) up to 13. That fits a release and the next press falling into one frame, which loses both.
 - With 2 sends of one Swap, about 1 in 340 failed twice. With 4, a sort of 36 Swaps ends right on its first plan about 99 % of the time: **calculated, not measured**.
+
+**The sort with a read after each Swap, live on 2026-12-31** (#836, ADR 0123; the look after a resend was still 0.6 s):
+
+| Pass                     | Drags         | Sent again | Time   |
+| ------------------------ | ------------- | ---------- | ------ |
+| first sort of a Cook Run | 37 Swaps      | 1          | 11.9 s |
+| second sort of that Run  | 33 Swaps      | 1          | 10.6 s |
+| one Organize             | 54 Move/Swaps | none       | 11.5 s |
+
+2 of 124 were lost on the first send (1.6 %), and every pass ended right with no re-plan. Three passes are a small sample.
 
 ## Clicks
 
@@ -101,7 +111,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/carry-out.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
-- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`, on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 0.6 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
+- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`, on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
 - **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 
