@@ -14,9 +14,10 @@ import {
   OperationCancelledError,
 } from "../../../utils/cancellation-token";
 import type { SlotState } from "./board-reader";
+import { SORT_GAP_MS } from "./carry-batch";
 import {
-  PACE_MODES,
   PACE_PAIRS,
+  paceModes,
   pickSwapPairs,
   refuseUnsafePairs,
   runSwapPace,
@@ -34,6 +35,7 @@ import { recording, saveRead } from "./testing/sushi-recording";
 const dir = mkdtempSync(join(tmpdir(), "sushi-swap-pace-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+const PACE_MODES = paceModes();
 const HOLD_MS = 54;
 const READ_MS = 40;
 /** 26 sushi of few Tiers, two empty Slots, and locked positions. */
@@ -47,6 +49,7 @@ const BLOCK = 2 * PACE_PAIRS;
 type Given = Partial<Pick<StationSimSpec, "takesDrag" | "lateDrags">> & {
   rows?: string[];
   blocks?: number;
+  gaps?: number[];
   /** Called before the n-th drag (from 1). */
   onDrag?: (n: number, cancel: () => void) => void;
   /** Changes what the n-th read (from 1) of the whole Board, or of a pair, shows. */
@@ -125,6 +128,7 @@ const setUp = (given: Given = {}) => {
         log: (level, msg) => lines.push(`${level} ${msg}`),
         now: () => t,
         blocks: given.blocks ?? 1,
+        ...(given.gaps === undefined ? {} : { gaps: given.gaps }),
       }),
     blockLine: (n: number) =>
       lines.find((l) => l.includes(`: block ${n} of `)) ?? "",
@@ -210,14 +214,22 @@ describe("a Run", () => {
         at.drags.slice(i * BLOCK, (i + 1) * BLOCK).map((d) => d?.interval)
       ),
     ]);
-    expect(intervals).toEqual([[27], [60], [100], [155], [0], [27]]);
+    expect(intervals).toEqual([
+      [27],
+      [60],
+      [100],
+      [155],
+      [0],
+      [27],
+      [SORT_GAP_MS],
+    ]);
     // The calls of one pass, from its first drag to its last.
     const passCalls = (mode: number): string[] => {
       const starts = at.calls.flatMap((c, i) => (c === "drag" ? [i] : []));
       const first = mode * BLOCK;
       return at.calls.slice(starts[first], starts[first + PACE_PAIRS - 1]! + 1);
     };
-    for (const gap of [0, 1, 2, 3]) {
+    for (const gap of [0, 1, 2, 3, 6]) {
       expect(new Set(passCalls(gap))).toEqual(new Set(["drag"]));
     }
     expect(new Set(passCalls(4))).toEqual(new Set(["drag", "read 2"]));
@@ -228,7 +240,7 @@ describe("a Run", () => {
     const at = setUp({ blocks: 2 });
     await at.run();
     expect(
-      at.lines.flatMap((l) => /block \d+ of 12 — ([^:]+):/.exec(l)?.[1] ?? [])
+      at.lines.flatMap((l) => /block \d+ of 14 — ([^:]+):/.exec(l)?.[1] ?? [])
     ).toEqual([...PACE_MODES, ...PACE_MODES].map((m) => m.name));
     expect(at.totals()[0]).toContain("| 48 Swaps |");
   });
@@ -276,6 +288,33 @@ describe("a Run", () => {
     const [gone, again] = at.inputs.slice(first + 1, first + 3);
     expect(gone).toBe(again!.replace("swap", "lost"));
     expect(at.lines.join("\n")).not.toContain("repaired");
+    expect(at.board()).toEqual(ROWS);
+  });
+
+  test("the sort counts what its batch lost, and repairs it itself", async () => {
+    const first = 6 * BLOCK;
+    const at = setUp(lost(first + 2, first + 3));
+    await at.run();
+    expect(at.blockLine(7)).toContain("sort at 60 ms: 24 Swaps sent, 2 lost");
+    expect(at.blockLine(7)).toMatch(/first pass #2 \S+ #3 \S+; second/);
+    expect(at.lines.join("\n")).not.toContain("repaired — ");
+    expect(at.board()).toEqual(ROWS);
+  });
+
+  test("gaps replace the default ones; the other modes stay", async () => {
+    const at = setUp({ gaps: [45, 90] });
+    await at.run();
+    expect(
+      at.lines.flatMap((l) => /block \d+ of 5 — ([^:]+):/.exec(l)?.[1] ?? [])
+    ).toEqual([
+      "gap 45 ms",
+      "gap 90 ms",
+      "watch",
+      "read each",
+      "sort at 60 ms",
+    ]);
+    expect(at.drags[0]?.interval).toBe(45);
+    expect(at.drags[BLOCK]?.interval).toBe(90);
     expect(at.board()).toEqual(ROWS);
   });
 

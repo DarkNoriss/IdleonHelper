@@ -10,29 +10,49 @@ import { tripOf } from "../../world7/sushi-station/sushi-scripts";
 import {
   DEFAULT_PACE_BLOCKS,
   MAX_PACE_BLOCKS,
+  MAX_PACE_GAPS,
+  PACE_GAP_MAX_MS,
+  PACE_GAP_MIN_MS,
   runSwapPace,
 } from "../../world7/sushi-station/swap-pace";
 
 const log: StationLog = (level, msg) =>
   logger[level === "info" ? "log" : level](msg);
 
-/** The blocks asked for. The dev command server passes on whatever it is given. */
-const blocksOf = (args: readonly unknown[]): number => {
+const isGaps = (gaps: unknown): gaps is number[] =>
+  Array.isArray(gaps) &&
+  gaps.length >= 1 &&
+  gaps.length <= MAX_PACE_GAPS &&
+  new Set(gaps).size === gaps.length &&
+  gaps.every(
+    (gap) =>
+      Number.isInteger(gap) && gap >= PACE_GAP_MIN_MS && gap <= PACE_GAP_MAX_MS
+  );
+
+/** What is asked for. The dev command server passes on whatever it is given. */
+const settingsOf = (
+  args: readonly unknown[]
+): { blocks: number; gaps?: number[] } => {
   const [settings = {}] = args;
-  const isSettings =
+  if (
     args.length <= 1 &&
     typeof settings === "object" &&
     settings !== null &&
-    Object.keys(settings).every((key) => key === "blocks");
-  const blocks = isSettings
-    ? ((settings as SwapPaceSettings).blocks ?? DEFAULT_PACE_BLOCKS)
-    : NaN;
-  if (!Number.isInteger(blocks) || blocks < 1 || blocks > MAX_PACE_BLOCKS) {
-    throw new Error(
-      `the Swap pace test takes nothing or { "blocks": 1 to ${MAX_PACE_BLOCKS} }, not ${JSON.stringify(args)}`
-    );
+    Object.keys(settings).every((key) => key === "blocks" || key === "gaps")
+  ) {
+    const { blocks = DEFAULT_PACE_BLOCKS, gaps } = settings as SwapPaceSettings;
+    if (
+      Number.isInteger(blocks) &&
+      blocks >= 1 &&
+      blocks <= MAX_PACE_BLOCKS &&
+      (gaps === undefined || isGaps(gaps))
+    ) {
+      return { blocks, ...(gaps === undefined ? {} : { gaps }) };
+    }
   }
-  return blocks;
+  throw new Error(
+    `the Swap pace test takes nothing or { "blocks": 1 to ${MAX_PACE_BLOCKS}, "gaps": [1 to ${MAX_PACE_GAPS} different whole numbers, ${PACE_GAP_MIN_MS} to ${PACE_GAP_MAX_MS} ms] }, each may be left out, not ${JSON.stringify(args)}`
+  );
 };
 
 export default defineScript<[SwapPaceSettings?]>({
@@ -40,9 +60,9 @@ export default defineScript<[SwapPaceSettings?]>({
   name: "Debug: Sushi Swap pace",
   run: async (context) => {
     const { game, save, token } = context;
-    const blocks = blocksOf(context.args);
+    const settings = settingsOf(context.args);
     await atStation(tripOf(context), () =>
-      runSwapPace({ game, save, token, log, blocks })
+      runSwapPace({ game, save, token, log, ...settings })
     );
   },
 });

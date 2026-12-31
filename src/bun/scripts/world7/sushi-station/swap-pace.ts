@@ -24,6 +24,7 @@ import {
   slotPositions,
 } from "./board-reader";
 import { firstRead } from "./board-start";
+import { SORT_GAP_MS } from "./carry-batch";
 import {
   type CarriedStep,
   DROPPED_DRAGS_LIMIT,
@@ -62,6 +63,11 @@ export const WATCH_INTERVAL_MS = 10;
 /** Plans to bring the pairs to one state before the test gives up. */
 const PLANS_LIMIT = 20;
 
+/** A gap the test may be asked for, ms, and how many of them. */
+export const PACE_GAP_MIN_MS = 20;
+export const PACE_GAP_MAX_MS = 400;
+export const MAX_PACE_GAPS = 8;
+
 export type SwapPair = { readonly from: number; readonly to: number };
 
 type PaceMode =
@@ -69,17 +75,29 @@ type PaceMode =
   | { readonly name: string; readonly kind: "gap"; readonly interval: number }
   /** The next once the two Slots show this one; none sent again. */
   | { readonly name: string; readonly kind: "watch" }
-  /** The sort as it is: a whole-Board read after each, a lost one sent again. */
-  | { readonly name: string; readonly kind: "read each" };
+  /** A whole-Board read after each, a lost one sent again: the sort's repair. */
+  | { readonly name: string; readonly kind: "read each" }
+  /** The sort as it is: its batch, a read, and the repair (ADR 0124). */
+  | { readonly name: string; readonly kind: "sort" };
 
 /** 27 ms is about 31 on a Windows timer, the pace of the old batch. */
-export const PACE_MODES: readonly PaceMode[] = [
+const DEFAULT_GAP_MODES: readonly PaceMode[] = [
   { name: "gap 31 ms", kind: "gap", interval: SUSHI_DRAG_OPTIONS.interval },
   { name: "gap 60 ms", kind: "gap", interval: 60 },
   { name: "gap 100 ms", kind: "gap", interval: 100 },
   { name: "gap 155 ms", kind: "gap", interval: 155 },
+];
+
+/** The modes in the order they take turns; `gaps` replaces the default ones. */
+export const paceModes = (gaps?: readonly number[]): readonly PaceMode[] => [
+  ...(gaps?.map((interval): PaceMode => ({
+    name: `gap ${interval} ms`,
+    kind: "gap",
+    interval,
+  })) ?? DEFAULT_GAP_MODES),
   { name: "watch", kind: "watch" },
   { name: "read each", kind: "read each" },
+  { name: `sort at ${SORT_GAP_MS} ms`, kind: "sort" },
 ];
 
 /**
@@ -135,6 +153,8 @@ export type SwapPaceRun = {
   readonly now?: () => number;
   /** Blocks of each mode. */
   readonly blocks?: number;
+  /** The gaps to measure, ms, in place of the default ones. */
+  readonly gaps?: readonly number[];
 };
 
 /** Measures on the open World 7 town; throws when the Board may not be as it was. */
@@ -142,6 +162,7 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
   const { game, token } = run;
   const now = run.now ?? Date.now;
   const blocks = run.blocks ?? DEFAULT_PACE_BLOCKS;
+  const modes = paceModes(run.gaps);
   const { log, inItsWords } = createStepLog(run.log, "swap-pace");
   const points = slotPositions();
   const passes = new Map<string, Pass[]>();
@@ -266,11 +287,17 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
       }
     };
 
-    /** Brings the pairs to `wanted` the way the sort does it today. */
+    /** Brings the pairs to `wanted`: with a read after each Swap, or `asSort`,
+     *  a batch and its repair. */
     const bringTo = async (
       wanted: readonly boolean[],
       from: BoardRead,
-      onResend?: (resend: Resend) => void
+      how: {
+        asSort?: boolean;
+        onResend?: (resend: Resend) => void;
+        /** The pairs each plan after the first has left. */
+        onLeft?: (pairs: readonly number[]) => void;
+      } = {}
     ): Promise<void> => {
       const sorting = createSortCarrier({
         game,
@@ -278,7 +305,8 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
         log,
         now,
         name: "sort",
-        ...(onResend === undefined ? {} : { onResend }),
+        readsEach: how.asSort !== true,
+        ...(how.onResend === undefined ? {} : { onResend: how.onResend }),
       });
       let read = from;
       let dropped = 0;
@@ -290,6 +318,9 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
         );
         if (todo.length === 0) {
           return;
+        }
+        if (plan > 0) {
+          how.onLeft?.(todo);
         }
         if (plan >= PLANS_LIMIT) {
           stop(
@@ -389,12 +420,20 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
       const wanted = statesOf(before.board).map((s) => !s);
       refuseUnsafePairs(before.board, pairs);
       const sentAt = now();
-      if (mode.kind === "read each") {
+      if (mode.kind === "read each" || mode.kind === "sort") {
         const lost = new Set<number>();
-        await bringTo(wanted, before, (resend) => {
-          if (resend.send === 2) {
-            lost.add(pairs.findIndex((p) => p.from === resend.from));
-          }
+        await bringTo(wanted, before, {
+          asSort: mode.kind === "sort",
+          onResend: (resend) => {
+            if (resend.send === 2) {
+              lost.add(pairs.findIndex((p) => p.from === resend.from));
+            }
+          },
+          onLeft: (left) => {
+            for (const i of left) {
+              lost.add(i);
+            }
+          },
         });
         return {
           pass: {
@@ -449,16 +488,16 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
 
     log(
       "info",
-      `${plural(blocks, "block")} of each of ${PACE_MODES.length} modes, ${2 * PACE_PAIRS} Swaps a block, on the pairs ${pairs.map((p) => `${slotName(p.from)}>${slotName(p.to)}`).join(" ")}`
+      `${plural(blocks, "block")} of each of ${modes.length} modes, ${2 * PACE_PAIRS} Swaps a block, on the pairs ${pairs.map((p) => `${slotName(p.from)}>${slotName(p.to)}`).join(" ")}`
     );
     log(
       "info",
       "time since the game process started: unknown (only the app's Freeze check may ask the game's process, no Script)"
     );
 
-    const count = blocks * PACE_MODES.length;
+    const count = blocks * modes.length;
     for (let n = 0; n < count; n++) {
-      const mode = PACE_MODES[n % PACE_MODES.length]!;
+      const mode = modes[n % modes.length]!;
       const one = await pass(mode);
       const two = await pass(mode, one.states);
       const both = [one.pass, two.pass];
@@ -469,7 +508,7 @@ export const runSwapPace = async (run: SwapPaceRun): Promise<void> => {
         "info",
         `block ${n + 1} of ${count} — ${mode.name}: ${2 * PACE_PAIRS} Swaps sent, ${lost} lost (first pass ${lostText(one.pass)}; second pass ${lostText(two.pass)}), streaks ${streakText(both.flatMap((p) => streaksOf(p.lost)))}, sending ${both.map((p) => inSeconds(p.sendMs)).join(" + ")}, ${
           one.pass.readMs === null
-            ? "a read after each Swap"
+            ? "reads and repairs included"
             : `final reads ${both.map((p) => inSeconds(p.readMs ?? 0)).join(" + ")}`
         }${mode.kind === "watch" ? `, the watch ran out ${ranOut} times` : ""}`
       );

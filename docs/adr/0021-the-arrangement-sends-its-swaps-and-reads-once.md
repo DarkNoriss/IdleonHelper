@@ -1,6 +1,6 @@
 # The Arrangement sends its Swaps without a read between them and reads the Board once at the end
 
-_Superseded by ADR 0123: back to back 21 % of the Swaps were lost, so each is read now. The guard and the batch are gone._
+_Superseded by ADR 0123: back to back 21 % of the Swaps were lost, so each is read now. The guard and the batch came back in ADR 0124, at a longer gap._
 
 _Amends ADR 0009 (predict-and-verify after each step) and ADR 0018 (the Arrangement "checked predict-and-verify like a park"). Merges, the Consolidation and the park are unchanged._
 

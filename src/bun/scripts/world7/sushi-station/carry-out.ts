@@ -56,16 +56,16 @@ export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
  *  loses up to 7 in a row, and at 3 a loaded PC ended about half the Runs
  *  (docs/game-input.md). A game that shows nothing new is Frozen Frames' to tell.
  *  It is weighed when a plan ends, so a sort's drags count in fours
- *  (`SORT_SENDS_LIMIT`): it stops after 12. That is about 20 s, or about 37 s
- *  where the Frames are byte-identical, as each wait is then made twice
- *  (`judgeTimedOutWait`); both calculated. */
+ *  (`SORT_SENDS_LIMIT`), and its batch (ADR 0124), sent with no look at what
+ *  the game took, as one: it stops after the batch and 12 more. For 36 Swaps
+ *  that is about 25 s, or about 45 s where the Frames are byte-identical, as
+ *  each wait is then made twice (`judgeTimedOutWait`); both calculated. */
 export const DROPPED_DRAGS_LIMIT = 10;
 /** Sends of one drag before the plan is dropped. Two, as a Combo window (6 s)
  *  has no room for more. */
 const SENDS_LIMIT = 2;
 /** Sends of one drag of a sort or of Organize, where no Combo runs. With 2,
- *  about 1 in 340 Swaps failed twice live; with 4 a sort of 36 is calculated,
- *  not measured, to end right on its first plan about 99 % of the time (#836).
+ *  about 1 in 340 Swaps failed twice live (#836).
  *  Past it the plan is made again, and `DROPPED_DRAGS_LIMIT` counts on. */
 export const SORT_SENDS_LIMIT = 4;
 /**
@@ -155,7 +155,7 @@ const sushiText = (s: Sushi | "locked"): string =>
         ? "locked"
         : `T${s}`;
 
-const describeDiff = (diff: readonly BoardDifference[]): string =>
+export const describeDiff = (diff: readonly BoardDifference[]): string =>
   `${diff
     .map(
       (d) =>
@@ -260,6 +260,9 @@ export type CarryOptions = {
   readonly now?: () => number;
   /** Sends of one drag at most; `SENDS_LIMIT` when left out. */
   readonly sends?: number;
+  /** Drags sent before `start` was read may still land (ADR 0124): the first
+   *  step may be one of them, and is looked at as one sent again. */
+  readonly mayStillLand?: boolean;
   readonly onResend?: (resend: Resend) => void;
   /** Each carried Merge with a predicted or read Wind chain (#265). */
   readonly onChain?: (check: ChainCheck) => void;
@@ -434,7 +437,11 @@ export const carryOut = async (
       if (notTaken()) {
         lost++;
         why = "lost";
-      } else if (sends > 1 && step.kind === "swap" && (await isSwappedBack())) {
+      } else if (
+        ((sends > 1 && step.kind === "swap") ||
+          (i === 0 && options.mayStillLand === true)) &&
+        (await isSwappedBack())
+      ) {
         lost = 0;
         wasSwappedBack = true;
         why = "swapped back";

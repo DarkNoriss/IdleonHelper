@@ -12,7 +12,7 @@ export type Pass = {
   /** From before the first drag to after the last, with what the mode waits
    *  for and sends again in between. */
   readonly sendMs: number;
-  /** The whole-Board read after it; null where each Swap had its own. */
+  /** The whole-Board read after it; null where the reads are in `sendMs`. */
   readonly readMs: number | null;
 };
 
@@ -60,7 +60,7 @@ export const roundsFor = (swaps: number, loss: number): number => {
 };
 
 /** What `projectedMs` is, for the log. */
-export const PROJECTION_TEXT = `projected sort of ${SORT_SWAPS} Swaps = ${SORT_SWAPS} x s / (1 - p) + rounds x r, with s the send time a Swap, p the loss, r the mean read after a pass, and rounds = the sum over k >= 0 of 1 - (1 - p^k)^${SORT_SWAPS}; for "read each" it is ${SORT_SWAPS} x s, as its reads and resends are in s. It takes each loss as independent and the redo as the same Swaps sent the same way: a real sort's Swaps share Slots, so a lost one can change what comes after it`;
+export const PROJECTION_TEXT = `projected sort of ${SORT_SWAPS} Swaps = ${SORT_SWAPS} x s / (1 - p) + rounds x r, with s the send time a Swap, p the loss, r the mean read after a pass, and rounds = the sum over k >= 0 of 1 - (1 - p^k)^${SORT_SWAPS}; for "read each" and the sort it is ${SORT_SWAPS} x s, as their reads and resends are in s (the sort's one read is there for each 12 Swaps, so its projection is too long). It takes each loss as independent and the redo as the same Swaps sent the same way: a real sort's Swaps share Slots, so a lost one can change what comes after it`;
 
 export const totalsOf = (mode: string, passes: readonly Pass[]): ModeTotals => {
   const sum = (of: (pass: Pass) => number): number =>
@@ -116,7 +116,7 @@ export const totalsLine = (t: ModeTotals): string =>
     `streaks ${streakText(t.streaks)}`,
     `${inSeconds(t.msPerSwap, 3)} a Swap`,
     t.readMs === null
-      ? "read after each Swap"
+      ? "reads included"
       : `${inSeconds(t.readMs)} a final read`,
     `sort of ${SORT_SWAPS}: ${inSeconds(t.projectedMs, 1)}`,
   ].join(" | ");

@@ -1817,8 +1817,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     /**
      * The sort before the held Burst (#272, ADR 0018, 0119): the sushi go
      * down by Tier along the Wind chain's path, the empty Slots last, so
-     * every chain meets no gap and only lower Tiers. One read per drag, like
-     * organizing, and a lost one sent again before the next (ADR 0123). The
+     * every chain meets no gap and only lower Tiers. The drags go as one
+     * batch, like organizing, and what was lost is repaired (ADR 0124). The
      * Burst follows at once.
      */
     const sortBoard = async (): Promise<void> => {
@@ -1854,7 +1854,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         now,
         name: "sort",
       });
-      // Planned again towards the same Slot order when a read differs.
+      // Planned again towards the same Slot order when a read differs: the
+      // batch's repair.
       for (;;) {
         run.token.throwIfCancelled();
         const board = onScreen(read.board);
