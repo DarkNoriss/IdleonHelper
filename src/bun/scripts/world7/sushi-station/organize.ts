@@ -215,10 +215,7 @@ export const runOrganize = async (
         if (outcome.kind === "mismatch") {
           log("info", outcome.line);
           if (dropped >= DROPPED_DRAGS_LIMIT) {
-            log(
-              "error",
-              `stop — the game took none of the last ${dropped} drags`
-            );
+            log("error", `stop — ${sorting.noneTaken(dropped)}`);
             throw new StationStop("dropped");
           }
         }

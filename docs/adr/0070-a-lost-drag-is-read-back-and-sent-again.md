@@ -1,6 +1,6 @@
 # A lost drag is read back and sent again, not prevented
 
-_Amended by ADR 0123: Sushi's **Swaps** are no longer sent back to back, as live 21 % of them were lost that way._
+_Amended by ADR 0123: Sushi's **Swaps** are no longer sent back to back, as live 21 % of them were lost that way. Amended by ADR 0124: a sort sends them 60 ms apart, where 1.3 % were lost, and repairs those._
 
 The game loses input when its main thread stalls (#292). We accept that. Every **Script** that drags or clicks reads the result and redoes what did not land. The timing of the shared drag stays as it is, and the backend does not try to find a good moment for a drag.
 

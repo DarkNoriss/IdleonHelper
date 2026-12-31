@@ -7,12 +7,12 @@ For whoever writes a **Script** or sends a **Probe** that clicks or drags. The d
 **Never assume that input landed. Read the result, and redo what did not land.** `game.drag` and `game.click` return when the input is sent. They do not know whether the game took it.
 
 1. **Read back** something that only the input can have changed: the Slot is empty, the panel is open, the number is the predicted one.
-2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough.
+2. **Give it time.** The game can show a change late. Poll until it shows or a time is over; one look right after the input is not enough. With many drags sent and the last one not seen, those before it may be on their way too: plan nothing new until the screen has settled (`readSettled` in `world7/sushi-station/settled-read.ts`).
 3. **Redo only when the read shows that nothing changed.** Sending again blindly can undo the first one: a second click turns AUTO back, a second Swap swaps back.
 4. **If something else changed, plan again** from what the read shows. Do not repeat the old input. A new drag from where the thing now lies is no repeat: the `lenses` job drops a Lens that lost its drop again (ADR 0112).
 5. **Set a limit** on the redos, then stop and say so in the log. A game that takes no input at all may be frozen (below).
 
-**Do not send drags back to back.** A read between two drags keeps a release and the next press out of one game frame, and the numbers below say what that saves. The **Arrangement** sent its Swaps in one batch (ADR 0021) until live 21 % of them were lost; now it reads after each ([ADR 0123](adr/0123-the-sort-reads-after-every-swap.md)).
+**Do not send drags back to back with a short gap.** A release and the next press then fall into one game frame, and both drags are lost: at about 31 ms live 17 to 21 % were. A read between two drags prevents that, and is the default. Many drags whose results can be checked together may go as one batch with a gap of 60 ms, one read, and a repair: a sort does ([ADR 0124](adr/0124-the-sort-sends-a-batch-and-repairs-it.md)). It is only safe where a lost drag cannot turn a later one into something else; a sort guards against a Merge.
 
 ## Why input is lost
 
@@ -30,7 +30,7 @@ Losses come in bursts, up to 7 drags in a row. In all the measured batches of Sw
 
 On a loaded PC far more is lost. Measured live on 2026-12-30, in one recorded Run of the Sushi Cook Script while another project's test runs used the CPU: 26 of 83 Board drags were lost (31 %): 20 of 63 first sends and 6 of 20 immediate resends. Every lost drag but the last landed later with the same coordinates, so no Slot and no plan was at fault. `guess`: the other test runs were what slowed the game; they also overlapped one clean Run.
 
-So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort (4 sends each, so it stops after 12). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort it can be about 37 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
+So the limit on redos must sit above a burst. `DROPPED_DRAGS_LIMIT` in `world7/sushi-station/carry-out.ts` was 3, and each step is sent twice, so two lost steps in a row ended a Run: both live Cook Runs of that day ended so. Calculated, not measured: at an independent 31 % loss a limit of 3 ends 43 % of Runs of 60 steps and 75 % of Runs of 150. It is 10 now, about five steps in a row, or three of a sort's repair (4 sends each; with its batch, which counts as one, it stops at a count of 13; the log says how many were really sent). `guess`, from the log times: a game that takes no input at all is then noticed after 15 to 25 s, not about 8 s. For a sort of 36 it is about 30 s, and can be about 46 s (calculated): on a byte-identical Frame each 1.5 s wait is made twice. A game that shows nothing new has its own check, Frozen Frames.
 
 ## How often
 
@@ -66,6 +66,34 @@ Sushi's Swaps, sent back to back at about 95 ms a drag, 2026-12-23:
 
 2 of 124 were lost on the first send (1.6 %), and every pass ended right with no re-plan. Three passes are a small sample.
 
+**What the gap does, live on 2026-12-31** (#840, `general.debug.sushiSwapPace`: one Run, the ways in turns, on pairs that share no Slot; hours since the game started: unknown):
+
+| After each release                     | Swaps | Lost        | Streaks           | Send, s a Swap |
+| -------------------------------------- | ----- | ----------- | ----------------- | -------------- |
+| gap 31 ms (the old batch)              | 240   | 42 (17.5 %) | 2 x12, 3 x2, 4 x3 | 0.096          |
+| gap 60 ms                              | 240   | 3 (1.3 %)   | 1 x1, 2 x1        | 0.128          |
+| gap 100 ms                             | 240   | 2 (0.8 %)   | 1 x2              | 0.175          |
+| gap 155 ms                             | 240   | 14 (5.8 %)  | 2 x4, 3 x2        | 0.224          |
+| watch the two Slots, none sent again   | 240   | 2 (0.8 %)   | 1 x2              | 0.204          |
+| whole-Board read after each (ADR 0123) | 240   | 0           | none              | 0.235          |
+
+- **The losses do not fall steadily with the gap.** 155 ms lost more than 60 and 100 ms, in streaks. Unexplained; a `guess` is that the send cycle beats against the game's frame time.
+
+**A second Run the same day**, with the gaps near 60 ms (`{ "gaps": [45, 60, 75, 90] }`), 240 Swaps a way:
+
+| After each release                           | Lost  | s a Swap |
+| -------------------------------------------- | ----- | -------- |
+| gap 45 ms                                    | 3.8 % | 0.112    |
+| gap 60 ms                                    | 2.9 % | 0.128    |
+| gap 75 ms                                    | 1.7 % | 0.143    |
+| gap 90 ms                                    | 2.5 % | 0.159    |
+| watch the two Slots, none sent again         | 4.2 % | 0.266    |
+| whole-Board read after each (ADR 0123)       | 0.4 % | 0.298    |
+| the sort: a batch at 60 ms, repairs included | 3.8 % | 0.177    |
+
+- For 36 Swaps the sort takes 6.4 s, against 10.7 s with a read after each in the same Run.
+- 60 ms lost 1.3 % in the first Run and 2.9 % in this one. The rates move between Runs, and no gap from 45 to 90 ms is clearly best.
+
 ## Clicks
 
 - **A click can show late.** Two clicks on AUTO did not show within half a second (seen live, #411). `keepAuto` in `scripts/game-nav/auto.ts` waits up to 2 s before it clicks again, and is the pattern for a toggle. It is the one helper for AUTO, on or off: a Script never clicks AUTO itself (ADR 0111).
@@ -86,9 +114,11 @@ Tried live in #292. Do not try these again without a new reason:
 | Tried                                                   | Result                                                                                                                        |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | a longer hold (155 ms)                                  | no clear gain: 6.3 % lost against 7.9 %                                                                                       |
-| a longer gap between drags (about 155 ms)               | fewer losses on the old game (2.6 % against 7.9 %), none fewer after the restart (2.4 % against 2.4 %), at 125 ms more a drag |
+| a longer gap between drags, of about 155 ms             | fewer losses on the old game (2.6 % against 7.9 %), none fewer after the restart (2.4 % against 2.4 %), at 125 ms more a drag |
 | press and move sent together, with a gap of about 55 ms | failed the mark set beforehand: 3.1 % against 7.1 % on the old game, 1.9 % against 2.4 % after the restart (may be chance)    |
 | fewer captures                                          | captures do not raise the losses: 6.1 % with about 5 a second, 9.3 % without, in the same run                                 |
+
+**A gap of 60 ms does help**, against what this table once said of longer gaps in general. #292 measured 155 ms on a day when 31 ms lost 2.4 to 7.9 %. On 2026-12-31 31 ms lost 17.5 %, 60 ms 1.3 %, 100 ms 0.8 % and 155 ms 5.8 % (the table above). Both stand: 155 ms is a poor choice in each, and what 60 ms does on a day like that of #292 is not known.
 
 No fixed timing removes the losses, so a redo is needed with every one of them. A drag that waits for a pause in the game's main thread was not tried.
 
@@ -111,7 +141,7 @@ No fixed timing removes the losses, so a redo is needed with every one of them. 
 Some Scripts have their own loop, because their read does more than check the drag:
 
 - **A read that also carries a plan's timing:** `carryOut` in `world7/sushi-station/carry-out.ts`. It waits 1.5 s at most for a change (ADR 0037), sends the drag once more if nothing changed, then plans again.
-- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`, on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
+- **A sort's Swaps:** `createSortCarrier` in `world7/sushi-station/carry-sort.ts`. All go as one batch 60 ms apart with one read at the end (`carryBatch`, ADR 0124); what a settled read shows missing is repaired on `carryOut` with up to 4 sends of one drag. A Swap sent again is watched 1.5 s more: the first send may only have shown late, and then the second one swaps back (ADR 0123).
 - **A drag that may lose only its end:** `world7/research/lens-player.ts`. It drops the Lens again from the places where it can lie.
 - **A drag that may end beside its target:** `world7/research/shape-player.ts`. It drags on from where the thing now lies.
 

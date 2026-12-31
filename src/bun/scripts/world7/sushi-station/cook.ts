@@ -123,6 +123,7 @@ import {
   chainLine,
   DROPPED_DRAGS_LIMIT,
   droppedInARow,
+  noneTakenText,
   MAX_PLANS,
 } from "./carry-out";
 import { createSortCarrier } from "./carry-sort";
@@ -1514,7 +1515,10 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
      * is logged for the re-plan; `DROPPED_DRAGS_LIMIT` drags in a row the
      * game did not take stop the Cycle.
      */
-    const carried = (outcome: Awaited<ReturnType<typeof carryOut>>): void => {
+    const carried = (
+      outcome: Awaited<ReturnType<typeof carryOut>>,
+      noneTaken = noneTakenText
+    ): void => {
       // Every plan is carried out from `read`: it is still the plan's start.
       dropped = droppedInARow(dropped, read.board, outcome);
       read = outcome.read;
@@ -1524,7 +1528,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
       }
       log("info", outcome.line);
       if (dropped >= DROPPED_DRAGS_LIMIT) {
-        log("error", `stop — the game took none of the last ${dropped} drags`);
+        log("error", `stop — ${noneTaken(dropped)}`);
         throw new StationStop("dropped");
       }
     };
@@ -1817,8 +1821,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     /**
      * The sort before the held Burst (#272, ADR 0018, 0119): the sushi go
      * down by Tier along the Wind chain's path, the empty Slots last, so
-     * every chain meets no gap and only lower Tiers. One read per drag, like
-     * organizing, and a lost one sent again before the next (ADR 0123). The
+     * every chain meets no gap and only lower Tiers. The drags go as one
+     * batch, like organizing, and what was lost is repaired (ADR 0124). The
      * Burst follows at once.
      */
     const sortBoard = async (): Promise<void> => {
@@ -1854,7 +1858,8 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         now,
         name: "sort",
       });
-      // Planned again towards the same Slot order when a read differs.
+      // Planned again towards the same Slot order when a read differs: the
+      // batch's repair.
       for (;;) {
         run.token.throwIfCancelled();
         const board = onScreen(read.board);
@@ -1873,7 +1878,7 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         }
         checkPlans();
         plans++;
-        carried(await sorting.carry(steps, read));
+        carried(await sorting.carry(steps, read), sorting.noneTaken);
       }
       sorting.end();
     };

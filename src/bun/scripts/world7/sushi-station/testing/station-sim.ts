@@ -17,7 +17,7 @@ import type {
   ReadSlotsRequest,
 } from "../../../../game/game";
 import type { RecordedLook } from "../../../../game/recording";
-import { boardRequest } from "../board-reader";
+import { boardRequest, slotPositions } from "../board-reader";
 import { COOK_BUTTON } from "../cook";
 import { FUEL_BAR_REQUEST } from "../fuel-bar";
 import { FUEL_TEXT_REQUEST } from "../fuel-text";
@@ -52,6 +52,9 @@ export type StationSimSpec = {
   fires?: readonly number[];
   /** Whether the game takes the n-th drag (from 1); every one when left out. */
   takesDrag?: (n: number) => boolean;
+  /** A drag with nothing to pick up does nothing, as in the game; it throws
+   *  when left out, as no plan should send one. */
+  ignoresEmptyDrags?: boolean;
   /** How many Board reads after the n-th drag (from 1) do not show it yet; none
    *  when left out. Drags show in the order sent, one more with each read. */
   lateDrags?: (n: number) => number;
@@ -176,6 +179,27 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
             ),
         };
       }
+      // Some Slots of the Board alone, as the Swap pace test looks at a pair.
+      const { positions, until } = request as ReadSlotsRequest;
+      const some = positions.map((p) =>
+        slotPositions().findIndex((s) => s.x === p.x && s.y === p.y)
+      );
+      if (
+        !some.includes(-1) &&
+        keyOf(request) === keyOf(boardRequest(positions))
+      ) {
+        const all = slotsOf(formatBoard(nextShown())).slots;
+        const slots = some.map((at) => all[at]!);
+        return {
+          slots,
+          timedOut:
+            until !== undefined &&
+            until.watch.every(
+              (i) =>
+                JSON.stringify(slots[i]) === JSON.stringify(until.previous[i])
+            ),
+        };
+      }
       if (keyOf(request) === keyOf(FUEL_BAR_REQUEST)) {
         barReads++;
         const bar = fuelBarLook(
@@ -261,6 +285,11 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
       const [a, b] = [slotAt(from), slotAt(to)];
       const outcome = drag(board, spec.context, a, b);
       if (outcome.kind === "refused") {
+        if (spec.ignoresEmptyDrags === true) {
+          drags++;
+          inputs.push(`nothing ${a}>${b}`);
+          return;
+        }
         throw new Error(outcome.reason);
       }
       drags++;

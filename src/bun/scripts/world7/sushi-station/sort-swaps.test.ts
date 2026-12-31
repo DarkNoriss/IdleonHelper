@@ -1,7 +1,7 @@
-// The sort's Swaps on the stand-in station (#836, ADR 0123): a read after
-// each, a lost one sent again before the next, and one that shows late not
-// swapped back. A clock moves with the drags and the reads: a read that times
-// out takes its whole timeout, any other `READ_MS`.
+// The sort's Swaps on the stand-in station (#840, ADR 0124): all in one batch,
+// one read, then a repair with a read after each (#836, ADR 0123), where one
+// that shows late is not swapped back. A clock moves with the drags and the
+// reads: a read that times out takes its whole timeout, any other `READ_MS`.
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,11 +12,17 @@ import { createUpgradeOverlay } from "@/shared/sushi/overlay";
 import type { Game } from "../../../game/game";
 import { createReplayGame } from "../../../game/replay-game";
 import { bindSave } from "../../../save/run-save";
-import { createCancellationToken } from "../../../utils/cancellation-token";
+import {
+  createCancellationToken,
+  OperationCancelledError,
+} from "../../../utils/cancellation-token";
 import { createBoardReader } from "./board-reader";
+import { SORT_GAP_MS } from "./carry-batch";
 import { SWAP_BACK_MS } from "./carry-out";
 import { type CookRun, createCookMemory, runCookRound } from "./cook";
 import { runOrganize } from "./organize";
+import { SUSHI_DRAG_OPTIONS } from "./sushi-station-constants";
+import { withLateDrags } from "./testing/late-drags";
 import { stationSim, type StationSimSpec } from "./testing/station-sim";
 import { recording, saveRead } from "./testing/sushi-recording";
 
@@ -27,8 +33,6 @@ const DRAG_MS = 100;
 const READ_MS = 50;
 /** What a lost first send costs: the wait of its read (ADR 0037). */
 const LOST_MS = 1500;
-/** What a second send costs more: the look whether it swapped back (ADR 0123). */
-const CHECK_MS = 1500;
 
 /** A full Board whose sort takes four Swaps. */
 const FULL = "1 2 4 5 6 7 8 8";
@@ -38,6 +42,8 @@ type SimSpec = Partial<Pick<StationSimSpec, "takesDrag" | "lateDrags">> & {
   /** How long after it was sent the n-th drag (from 1) lands, on the clock and
    *  in the order sent. A read then waits for a change as the game's does. */
   landsAfterMs?: (n: number) => number;
+  /** Called as the n-th drag (from 1) is sent. */
+  onDrag?: (n: number, stop: () => void) => void;
 };
 
 const station = (row: string, sim: SimSpec) => {
@@ -59,26 +65,24 @@ const station = (row: string, sim: SimSpec) => {
   const clock = { t: 5_000 };
   /** When each drag was sent. */
   const sentAt: number[] = [];
-  /** Drags sent that have not landed yet (`landsAfterMs`). */
-  const flying: { at: number; land: () => Promise<void> }[] = [];
-  const landUntil = async (t: number): Promise<void> => {
-    while (flying[0] !== undefined && flying[0].at <= t) {
-      await flying.shift()!.land();
-    }
-  };
+  /** The wait after each drag's release. */
+  const intervals: (number | undefined)[] = [];
+  const late =
+    sim.landsAfterMs === undefined
+      ? null
+      : withLateDrags(at.game, {
+          clock,
+          readMs: READ_MS,
+          dragMs: DRAG_MS,
+          landsAfterMs: sim.landsAfterMs,
+        });
   const game: Game = {
     ...at.game,
+    // As the live Game: nothing is asked of a stopped Run's.
     readSlots: async (request, options) => {
-      if (sim.landsAfterMs !== undefined) {
-        const end = clock.t + (request.until?.timeoutMs ?? 0);
-        for (;;) {
-          clock.t += READ_MS;
-          await landUntil(clock.t);
-          const result = await at.game.readSlots(request, options);
-          if (!result.timedOut || clock.t >= end) {
-            return result;
-          }
-        }
+      token.throwIfCancelled();
+      if (late !== null) {
+        return late.game.readSlots(request, options);
       }
       const result = await at.game.readSlots(request, options);
       clock.t +=
@@ -88,20 +92,15 @@ const station = (row: string, sim: SimSpec) => {
       return result;
     },
     drag: async (from, to, options) => {
+      token.throwIfCancelled();
       sentAt.push(clock.t);
-      clock.t += DRAG_MS;
-      const land = () => at.game.drag(from, to, options);
-      if (sim.landsAfterMs === undefined) {
-        await land();
-        return;
+      intervals.push(options?.interval);
+      sim.onDrag?.(sentAt.length, token.cancel);
+      if (late !== null) {
+        return late.game.drag(from, to, options);
       }
-      flying.push({
-        at: Math.max(
-          flying.at(-1)?.at ?? 0,
-          clock.t + sim.landsAfterMs(sentAt.length)
-        ),
-        land,
-      });
+      clock.t += DRAG_MS;
+      await at.game.drag(from, to, options);
     },
   };
   const lines: string[] = [];
@@ -123,8 +122,9 @@ const station = (row: string, sim: SimSpec) => {
     lines,
     inputs: at.inputs,
     sentAt,
+    intervals,
     /** Lets every drag still on its way land. */
-    landAll: () => landUntil(Infinity),
+    landAll: async () => late?.landAll(),
     row: () =>
       formatBoard(at.board())[0]!
         .split(" ")
@@ -134,8 +134,7 @@ const station = (row: string, sim: SimSpec) => {
 };
 
 /** Plays a round up to its sort, as the Spice Script does. */
-const sort = async (sim: SimSpec = {}, row = FULL) => {
-  const at = station(row, sim);
+const sort = async (sim: SimSpec = {}, row = FULL, at = station(row, sim)) => {
   await runCookRound({ ...at.run, onFilled: async () => {} });
   return {
     ...at,
@@ -143,7 +142,9 @@ const sort = async (sim: SimSpec = {}, row = FULL) => {
     gaps: at.sentAt.slice(1).map((t, i) => t - at.sentAt[i]!),
     sortLines: at.lines
       .map((l) => l.replace("sushi-cook: ", ""))
-      .filter((l) => /^(sort|re-plan|stop) —/.test(l) && !/forecast/.test(l)),
+      .filter(
+        (l) => /^(sort|repair|re-plan|stop) —/.test(l) && !/forecast/.test(l)
+      ),
   };
 };
 
@@ -155,67 +156,98 @@ const lost = (...drags: number[]): SimSpec => ({
 const swapsOf = (inputs: readonly string[]): string[] =>
   inputs.map((i) => i.split(" ")[1]!);
 
-describe("the sort reads after every Swap (#836)", () => {
-  test("nothing lost: one drag and one read a Swap, and the Board is sorted", async () => {
+describe("the sort's batch and its repair (#840, ADR 0124)", () => {
+  test("nothing lost: every Swap at the gap, one read, and the Board is sorted", async () => {
     const at = await sort();
     expect(at.row()).toBe(SORTED);
     expect(at.inputs).toHaveLength(4);
-    expect(at.gaps).toEqual(Array(3).fill(DRAG_MS + READ_MS));
-    expect(at.sortLines).toEqual(["sort — 4 Swaps in 0.6 s, none sent again"]);
+    expect(at.gaps).toEqual(Array(3).fill(DRAG_MS));
+    expect(at.intervals).toEqual(Array(4).fill(SORT_GAP_MS));
+    expect(at.sortLines).toEqual([
+      "sort — 4 Swaps in 0.5 s: batch of 4 at 60 ms, none repaired, 0 guard reads",
+    ]);
   });
 
-  test("a lost Swap is sent again before the next one", async () => {
-    const plain = swapsOf((await sort()).inputs);
+  test("a lost Swap is repaired after the batch, with a read after it", async () => {
     const at = await sort(lost(2));
-    expect(at.inputs).toEqual([
-      `swap ${plain[0]}`,
-      `lost ${plain[1]}`,
-      `swap ${plain[1]}`,
-      `swap ${plain[2]}`,
-      `swap ${plain[3]}`,
+    expect(at.inputs.map((i) => i.split(" ")[0])).toEqual([
+      "swap",
+      "lost",
+      "swap",
+      "swap",
+      "swap",
     ]);
     expect(at.row()).toBe(SORTED);
     expect(at.gaps).toEqual([
-      DRAG_MS + READ_MS,
-      DRAG_MS + LOST_MS,
-      DRAG_MS + READ_MS + CHECK_MS,
-      DRAG_MS + READ_MS,
+      ...Array(3).fill(DRAG_MS),
+      // The last Swap shows, so nothing is waited for: one more read, which
+      // agrees.
+      DRAG_MS + 2 * READ_MS,
     ]);
+    expect(at.intervals.at(-1)).toBe(SUSHI_DRAG_OPTIONS.interval);
     expect(at.sortLines).toEqual([
-      "sort — r0c1 onto r0c6: not taken, send 2 of 4",
-      "sort — 4 Swaps in 3.7 s, 1 sent again: r0c1 onto r0c6 (2 sends)",
+      "repair — batch of 4: 2 Slots not as predicted, r0c1 T2/T8 r0c6 T8/T2 (read/predicted)",
+      "sort — 4 Swaps in 0.8 s: batch of 4 at 60 ms, 1 repaired (r0c1 onto r0c6), 0 guard reads",
     ]);
   });
 
-  test("a Swap lost three times in a row lands on the fourth send", async () => {
-    const at = await sort(lost(2, 3, 4));
-    expect(new Set(swapsOf(at.inputs.slice(1, 5))).size).toBe(1);
-    expect(at.inputs).toHaveLength(7);
+  test("the last Swap lost: it is waited for, sent again and looked at", async () => {
+    const at = await sort(lost(4));
     expect(at.row()).toBe(SORTED);
-    expect(at.sortLines.at(-1)).toContain("1 sent again");
-    expect(at.sortLines.at(-1)).toContain("(4 sends)");
-    expect(at.sortLines.join("\n")).not.toContain("re-plan");
+    expect(at.inputs).toHaveLength(5);
+    expect(at.gaps.at(-1)).toBeGreaterThanOrEqual(LOST_MS);
+    expect(at.sortLines.at(-1)).toContain("1 repaired (");
   });
 
-  test("two drags lost in a row leave no wrong Slot, and no re-plan", async () => {
-    const at = await sort(lost(3, 4));
-    expect(at.row()).toBe(SORTED);
-    expect(at.inputs).toHaveLength(6);
-    expect(at.sortLines.join("\n")).not.toContain("re-plan");
+  test("a streak of three lost leaves no wrong Slot, and no re-plan", async () => {
+    for (const streak of [
+      [1, 2, 3],
+      [2, 3, 4],
+    ]) {
+      const at = await sort(lost(...streak));
+      expect(at.row()).toBe(SORTED);
+      expect(at.inputs).toHaveLength(7);
+      expect(at.sortLines.at(-1)).toContain("3 repaired (");
+      expect(at.sortLines.at(-1)).not.toContain("re-plan");
+    }
   });
 
-  test("a Swap lost four times: the sort is planned again and still ends right", async () => {
-    const at = await sort(lost(2, 3, 4, 5));
+  test("a repair lost three times lands on its fourth send", async () => {
+    const at = await sort(lost(2, 5, 6, 7));
+    expect(new Set(swapsOf(at.inputs.slice(4))).size).toBe(1);
+    expect(at.inputs).toHaveLength(8);
+    expect(at.row()).toBe(SORTED);
+    expect(at.sortLines.slice(1, 4)).toEqual(
+      [2, 3, 4].map((n) => `sort — r0c1 onto r0c6: not taken, send ${n} of 4`)
+    );
+    expect(at.sortLines.at(-1)).toEndWith(
+      "; 1 sent again: r0c1 onto r0c6 (4 sends)"
+    );
+  });
+
+  test("a repair lost four times is planned again and still ends right", async () => {
+    const at = await sort(lost(2, 5, 6, 7, 8));
     expect(at.row()).toBe(SORTED);
     expect(at.sortLines.filter((l) => l.startsWith("re-plan"))).toEqual([
-      "re-plan — step 2 of 4 (swap r0c1 onto r0c6): nothing on the Board changed, the drag was not taken, sent 4 times",
+      "re-plan — step 1 of 1 (swap r0c1 onto r0c6): nothing on the Board changed, the drag was not taken, sent 4 times",
     ]);
+    expect(at.sortLines.at(-1)).toContain("sort — 4 Swaps in ");
     expect(at.sortLines.at(-1)).toEndWith("; 1 re-plan");
   });
 
-  test("a sort that was lost for good once and then planned again counts the Swaps, not the sends", async () => {
-    const at = await sort(lost(2, 3, 4, 5));
-    expect(at.sortLines.at(-1)).toContain("sort — 4 Swaps in ");
+  test("a stop in the batch or the repair: nothing more is sent", async () => {
+    for (const nth of [2, 5]) {
+      const at = station(FULL, {
+        ...lost(1),
+        onDrag: (n, stop) => {
+          if (n === nth) {
+            stop();
+          }
+        },
+      });
+      await expect(sort({}, FULL, at)).rejects.toThrow(OperationCancelledError);
+      expect(at.sentAt).toHaveLength(nth);
+    }
   });
 
   test("a game that takes no drag any more ends the Run at the limit", async () => {
@@ -227,36 +259,39 @@ describe("the sort reads after every Swap (#836)", () => {
           return false;
         },
       })
-    ).rejects.toThrow("stop — the game took none of the last 12 drags");
-    // Three times one Swap's 4 sends: the first multiple past the limit of 10.
-    expect(sent).toBe(12);
+    ).rejects.toThrow(
+      "stop — the game took none of the last 16 drags (4 in the batch, 12 in the repair)"
+    );
+    // For the limit the batch of 4 counts as one drag; then three times a
+    // Swap's 4 sends.
+    expect(sent).toBe(4 + 12);
   });
 });
 
-describe("a Swap that shows late (#836)", () => {
-  test("after the resend: the swap back is seen, and the Swap is made again", async () => {
-    // The first send shows one read late, so it is sent again; the next read
-    // shows the first, and the one after it the second, which swapped back.
-    const at = await sort({ lateDrags: (n) => (n === 2 ? 1 : 0) });
+describe("a Swap that shows late (ADR 0123, 0124)", () => {
+  test("within the wait after the batch: nothing is sent again", async () => {
+    const at = await sort({ landsAfterMs: (n) => (n === 4 ? 1200 : 60) });
     expect(at.row()).toBe(SORTED);
-    const same = swapsOf(at.inputs)[1]!;
-    expect(swapsOf(at.inputs).slice(1, 4)).toEqual([same, same, same]);
-    expect(at.inputs).toHaveLength(6);
-    expect(at.sortLines.slice(0, 2)).toEqual([
-      "sort — r0c1 onto r0c6: not taken, send 2 of 4",
-      "sort — r0c1 onto r0c6: showed late and was swapped back, send 3 of 4",
-    ]);
+    expect(at.inputs).toHaveLength(4);
+  });
+
+  test("a repair that shows one read late: the swap back is seen, and it is made again", async () => {
+    const at = await sort({
+      ...lost(4),
+      lateDrags: (n) => (n === 5 ? 1 : 0),
+    });
+    expect(at.row()).toBe(SORTED);
+    expect(at.inputs).toHaveLength(7);
+    expect(new Set(swapsOf(at.inputs.slice(3))).size).toBe(1);
+    expect(at.sortLines.join("\n")).toContain(
+      "showed late and was swapped back, send 3 of 4"
+    );
     expect(at.sortLines.join("\n")).not.toContain("re-plan");
   });
 
-  test("the last Swap too, with no Swap after it to show it", async () => {
-    const at = await sort({ lateDrags: (n) => (n === 4 ? 1 : 0) });
-    expect(at.row()).toBe(SORTED);
-  });
-
-  for (const second of [900, 1500]) {
+  for (const second of [60, 900, 1500]) {
     for (const first of [1600, 1800, 2100]) {
-      test(`the last Swap lands after ${first} ms and its resend after ${second} ms: the Board is sorted at the end`, async () => {
+      test(`the batch's last Swap lands after ${first} ms and its repair after ${second} ms: the Board is sorted at the end`, async () => {
         const at = await sort({
           landsAfterMs: (n) => (n === 4 ? first : n === 5 ? second : 60),
         });
@@ -266,34 +301,49 @@ describe("a Swap that shows late (#836)", () => {
     }
   }
 
+  test("the whole batch lands after its wait: the Board is sorted at the end", async () => {
+    for (const late of [1700, 2500]) {
+      const at = await sort({
+        landsAfterMs: (n) => (n === 1 ? late + 300 : 60),
+      });
+      await at.landAll();
+      expect(at.row()).toBe(SORTED);
+      expect(at.inputs.join()).not.toContain("merge");
+    }
+  });
+
   test("a game that swaps every resend back ends the Run after 3 plans", async () => {
     let sent = 0;
     await expect(
       sort({
+        ...lost(4),
         lateDrags: (n) => {
           sent = n;
-          return n % 2;
+          return n > 4 ? n % 2 : 0;
         },
       })
     ).rejects.toThrow(
       "stop — 3 plans in a row ended on a Swap that showed late and was swapped back"
     );
-    expect(sent).toBe(12);
+    expect(sent).toBe(4 + 12);
   });
 });
 
-test("Organize sends a lost drag again the same way, up to 4 times", async () => {
+test("Organize goes the same way: a batch, and lost drags repaired", async () => {
   const plain = station(FULL, {});
   await runOrganize(plain.run);
   const at = station(FULL, lost(1, 2, 3));
   await runOrganize(at.run);
-  expect(plain.inputs.length).toBeGreaterThan(1);
-  expect(at.inputs).toHaveLength(plain.inputs.length + 3);
+  const count = plain.inputs.length;
+  expect(count).toBeGreaterThan(3);
+  expect(at.intervals.slice(0, count)).toEqual(Array(count).fill(SORT_GAP_MS));
   expect(at.row()).toBe(plain.row());
+  expect(at.inputs.join()).not.toContain("merge");
   const lines = at.lines.join("\n");
   expect(lines).not.toContain("re-plan");
-  expect(lines).toContain("not taken, send 4 of 4");
-  expect(lines).toContain("1 sent again");
+  expect(lines).toMatch(
+    /organize — \d+ Swaps in \S+ s: batch of \d+ at 60 ms, 3 repaired/
+  );
 });
 
 test("the look for a swap back is right to run out: no Frozen Frames are judged on it", async () => {

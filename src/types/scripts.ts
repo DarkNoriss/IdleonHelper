@@ -318,6 +318,10 @@ export type AutoDebugMode = "on" | "off" | "toggle";
 /** What the travel debug Script asks the travel helper. */
 export type TravelDebugMode = "where" | "isOn" | "goTo";
 
+/** How many blocks of each mode the Swap pace test plays, 10 when left out, and
+ *  the gaps after a release it measures (20 to 400 ms) in place of its own. */
+export type SwapPaceSettings = { blocks?: number; gaps?: number[] };
+
 export type ScriptMap = {
   "world6.farming.beanTradingGetTickets": { args: []; result: undefined };
   "world6.farming.beanTradingTradeCrops": { args: []; result: undefined };
@@ -366,6 +370,10 @@ export type ScriptMap = {
   };
   "general.debug.findCloudsaveCoords": { args: []; result: undefined };
   "general.debug.auto": { args: [AutoDebugMode]; result: undefined };
+  "general.debug.sushiSwapPace": {
+    args: [SwapPaceSettings?];
+    result: undefined;
+  };
   "general.debug.travel": {
     args: [TravelDebugMode, number?];
     result: undefined;

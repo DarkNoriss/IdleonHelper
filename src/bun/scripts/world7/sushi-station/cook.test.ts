@@ -37,7 +37,8 @@ import {
   STEP_OFF_MS,
 } from "../../game-nav/world-7-town";
 import { GAME_MENU, MAP_BUTTON } from "../../game-nav/world-map";
-import { SWAP_BACK_MS, VERIFY_TIMEOUT_MS } from "./carry-out";
+import { SORT_GAP_MS } from "./carry-batch";
+import { VERIFY_TIMEOUT_MS } from "./carry-out";
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
@@ -238,6 +239,14 @@ const drag = (from: number, to: number): RecordedInput => ({
   start: slotPoint(from),
   end: slotPoint(to),
   options: SUSHI_DRAG_OPTIONS,
+});
+
+/** A drag of a sort's batch (ADR 0124). */
+const batched = (from: number, to: number): RecordedInput => ({
+  op: "drag",
+  start: slotPoint(from),
+  end: slotPoint(to),
+  options: { ...SUSHI_DRAG_OPTIONS, interval: SORT_GAP_MS },
 });
 
 const click = (point: { x: number; y: number }, times = 1): RecordedInput => ({
@@ -470,7 +479,6 @@ describe("a round's order (ADR 0119)", () => {
   });
 
   test("the game takes no drag any more: the Run stops, and says so", async () => {
-    // Each dropped step is sent once more at once (#244 soak 5).
     let sent = 0;
     const played = onStation(
       ROW,
@@ -484,9 +492,10 @@ describe("a round's order (ADR 0119)", () => {
       }
     );
     await expect(played).rejects.toThrow(
-      /^stop — the game took none of the last \d+ drags$/
+      /^stop — the game took none of the last 14 drags \(2 in the batch, 12 in the repair\)$/
     );
-    expect(sent).toBeLessThan(14);
+    // For the limit the batch of 2 counts as one drag, then three plans of 4 sends (ADR 0124).
+    expect(sent).toBe(14);
   });
 
   test("seven drags lost in a row, then taken: the Run goes on", async () => {
@@ -2681,14 +2690,15 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             ],
             input: click(COOK_BUTTON),
           },
-          { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
-          // A read after each Swap (ADR 0123).
           {
-            looks: [verifyLook(full, [0, 4], VERIFY, ["4 2 3 4 1"])],
-            input: drag(1, 3),
+            // The second look before the batch.
+            looks: [cookLook(b0, 4, full), boardLook(full)],
+            input: batched(0, 4),
           },
+          // One read after both Swaps (ADR 0124).
+          { looks: [], input: batched(1, 3) },
           {
-            looks: [verifyLook(["4 2 3 4 1"], [1, 3], VERIFY, arranged)],
+            looks: [verifyLook(full, [1, 3], VERIFY, arranged)],
             input: drag(0, 1),
           },
           {
@@ -2719,8 +2729,8 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     // The Swaps come between the Cook and the Burst's Merge.
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
-      drag(0, 4),
-      drag(1, 3),
+      batched(0, 4),
+      batched(1, 3),
       drag(0, 1),
     ]);
     const msgs = lines.map((l) => l.msg);
@@ -2732,7 +2742,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(arrange).toBeGreaterThan(-1);
     expect(msgs[arrange]).toEndWith(" as it is; 2 Swaps");
     expect(msgs[arrange + 1]).toBe(
-      "sushi-cook: sort — 2 Swaps in 0.0 s, none sent again"
+      "sushi-cook: sort — 2 Swaps in 0.0 s: batch of 2 at 60 ms, none repaired, 0 guard reads"
     );
     expect(summary).toMatchObject({
       result: "done",
@@ -2744,10 +2754,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(summaryLine(summary)).toContain("; Arrangement descending; ");
   });
 
-  test("a Swap the game did not take is sent again at once, before the Burst's Merge (#836, ADR 0123)", async () => {
+  test("a Swap the game did not take is repaired before the Burst's Merge (#840, ADR 0124)", async () => {
     const b0 = ["1 2 3 4 ."];
     const full = ["1 2 3 4 4"];
-    const a1 = ["4 2 3 4 1"];
+    const a1 = ["1 4 3 2 4"];
     const arranged = ["4 4 3 2 1"];
     const burst = [". 5 4 3 2"];
     const { replay, lines } = await run(
@@ -2762,21 +2772,22 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             ],
             input: click(COOK_BUTTON),
           },
-          { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
           {
-            looks: [verifyLook(full, [0, 4], VERIFY, a1)],
-            input: drag(1, 3),
+            // The second look before the batch.
+            looks: [cookLook(b0, 4, full), boardLook(full)],
+            input: batched(0, 4),
           },
-          // The second Swap was not taken.
+          { looks: [], input: batched(1, 3) },
+          // The first Swap was not taken; the last one shows, so no drag is
+          // still on its way, and the repair is planned from a second look.
           {
-            looks: [verifyLook(a1, [1, 3], VERIFY, a1, true)],
-            input: drag(1, 3),
+            looks: [verifyLook(full, [1, 3], VERIFY, a1), boardLook(a1)],
+            input: drag(0, 4),
           },
           {
             looks: [
-              verifyLook(a1, [1, 3], VERIFY, arranged),
-              // It stays: the first send did not only show late.
-              verifyLook(arranged, [1, 3], SWAP_BACK_MS, arranged, true),
+              verifyLook(a1, [0, 4], VERIFY, arranged),
+              boardLook(arranged),
             ],
             input: drag(0, 1),
           },
@@ -2807,17 +2818,17 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
 
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
+      batched(0, 4),
+      batched(1, 3),
       drag(0, 4),
-      drag(1, 3),
-      drag(1, 3),
       drag(0, 1),
     ]);
     const msgs = lines.map((l) => l.msg);
     expect(msgs).toContain(
-      "sushi-cook: sort — r0c1 onto r0c3: not taken, send 2 of 4"
+      "sushi-cook: repair — batch of 2: 2 Slots not as predicted, r0c0 T1/T4 r0c4 T4/T1 (read/predicted)"
     );
     expect(msgs).toContain(
-      "sushi-cook: sort — 2 Swaps in 0.0 s, 1 sent again: r0c1 onto r0c3 (2 sends)"
+      "sushi-cook: sort — 2 Swaps in 0.0 s: batch of 2 at 60 ms, 1 repaired (r0c0 onto r0c4), 0 guard reads"
     );
   });
 

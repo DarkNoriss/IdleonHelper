@@ -1,6 +1,8 @@
 # The sort reads after every Swap, and sends a lost one again before the next
 
-_#836. Supersedes ADR 0021 (the **Arrangement** sends its **Swaps** back to back and reads once). Amends ADR 0037 (what a **Swap** taken after the timeout does) and ADR 0070 (a batch and one redo round)._
+_#836. Amended by ADR 0124: the first plan of a sort goes as one batch at a 60 ms gap, and what this ADR decides holds for the repair after it._
+
+_Supersedes ADR 0021 (the **Arrangement** sends its **Swaps** back to back and reads once). Amends ADR 0037 (what a **Swap** taken after the timeout does) and ADR 0070 (a batch and one redo round)._
 
 The sort of the **Cook Script**, the sort of Spice's fill and Organize carry the Moves and **Swaps** that sort the **Board** out in one way: send one, read until its **Slots** show it, then send the next. A drag no read showed within 1.5 s (ADR 0037) is sent again before the next one, 4 times in all. After that the sort is planned again from the **Board** as read. The Moves that clear **Slots** for the **Slot layout** before it are not part of this: they keep 2 sends, and their resends are not logged.
 
