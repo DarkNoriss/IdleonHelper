@@ -37,7 +37,7 @@ import {
   STEP_OFF_MS,
 } from "../../game-nav/world-7-town";
 import { GAME_MENU, MAP_BUTTON } from "../../game-nav/world-map";
-import { settleTimeoutOf, VERIFY_TIMEOUT_MS } from "./carry-out";
+import { SWAP_BACK_MS, VERIFY_TIMEOUT_MS } from "./carry-out";
 import {
   COOK_BUTTON,
   COOK_TIER_SUSHI,
@@ -2682,10 +2682,13 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
-          // The Swaps go back to back, one read after the last (ADR 0021).
-          { looks: [], input: drag(1, 3) },
+          // A read after each Swap (ADR 0123).
           {
-            looks: [verifyLook(full, [0, 4, 1, 3], VERIFY, arranged)],
+            looks: [verifyLook(full, [0, 4], VERIFY, ["4 2 3 4 1"])],
+            input: drag(1, 3),
+          },
+          {
+            looks: [verifyLook(["4 2 3 4 1"], [1, 3], VERIFY, arranged)],
             input: drag(0, 1),
           },
           {
@@ -2729,7 +2732,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(arrange).toBeGreaterThan(-1);
     expect(msgs[arrange]).toEndWith(" as it is; 2 Swaps");
     expect(msgs[arrange + 1]).toBe(
-      "sushi-cook: sort — 2 Swaps sent back to back, read 0.00 s after the first drag; 0 guard reads; 0 Swaps redone"
+      "sushi-cook: sort — 2 Swaps in 0.0 s, none sent again"
     );
     expect(summary).toMatchObject({
       result: "done",
@@ -2741,7 +2744,7 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     expect(summaryLine(summary)).toContain("; Arrangement descending; ");
   });
 
-  test("a Swap the game did not take: the end read shows it, and the sort is redone one read per drag (#279, ADR 0021)", async () => {
+  test("a Swap the game did not take is sent again at once, before the Burst's Merge (#836, ADR 0123)", async () => {
     const b0 = ["1 2 3 4 ."];
     const full = ["1 2 3 4 4"];
     const a1 = ["4 2 3 4 1"];
@@ -2760,18 +2763,21 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
             input: click(COOK_BUTTON),
           },
           { looks: [cookLook(b0, 4, full)], input: drag(0, 4) },
-          { looks: [], input: drag(1, 3) },
-          // The second Swap was not taken: the end read shows the first only,
-          // and stays so.
           {
-            looks: [
-              verifyLook(full, [0, 4, 1, 3], VERIFY, a1),
-              verifyLook(a1, [1, 3], settleTimeoutOf({}), a1, true),
-            ],
+            looks: [verifyLook(full, [0, 4], VERIFY, a1)],
+            input: drag(1, 3),
+          },
+          // The second Swap was not taken.
+          {
+            looks: [verifyLook(a1, [1, 3], VERIFY, a1, true)],
             input: drag(1, 3),
           },
           {
-            looks: [verifyLook(a1, [1, 3], VERIFY, arranged)],
+            looks: [
+              verifyLook(a1, [1, 3], VERIFY, arranged),
+              // It stays: the first send did not only show late.
+              verifyLook(arranged, [1, 3], SWAP_BACK_MS, arranged, true),
+            ],
             input: drag(0, 1),
           },
           {
@@ -2799,7 +2805,6 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
       priorityAutoPlanning
     );
 
-    // The redo comes before the Burst's Merge; no Merge during the Arrangement.
     expect(replay.input).toEqual([
       click(COOK_BUTTON),
       drag(0, 4),
@@ -2809,10 +2814,10 @@ describe("the Fill hold and the Wind's Cook tier (#261, ADR 0015)", () => {
     ]);
     const msgs = lines.map((l) => l.msg);
     expect(msgs).toContain(
-      "sushi-cook: re-plan — 2 Swaps of 2 sent with no read between them: the read differs from the Prediction at r0c1 T2/T4 r0c3 T4/T2 (read/predicted)"
+      "sushi-cook: sort — r0c1 onto r0c3: not taken, send 2 of 4"
     );
     expect(msgs).toContain(
-      "sushi-cook: sort — 2 Swaps sent back to back, read 0.00 s after the first drag; 0 guard reads; 1 Swap redone"
+      "sushi-cook: sort — 2 Swaps in 0.0 s, 1 sent again: r0c1 onto r0c3 (2 sends)"
     );
   });
 

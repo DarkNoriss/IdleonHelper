@@ -54,8 +54,25 @@ export const chainWaitOf = (step: Pick<CarriedStep, "lifts">): number =>
   chainWaitMs(DEFAULT_TIMING, step.lifts?.length ?? 0);
 /** Drags in a row the game takes no notice of before the Run stops. A slow game
  *  loses up to 7 in a row, and at 3 a loaded PC ended about half the Runs
- *  (docs/game-input.md). A game that shows nothing new is Frozen Frames' to tell. */
+ *  (docs/game-input.md). A game that shows nothing new is Frozen Frames' to tell.
+ *  It is weighed when a plan ends, so a sort's drags count in fours
+ *  (`SORT_SENDS_LIMIT`): it stops after 12, about 20 s. */
 export const DROPPED_DRAGS_LIMIT = 10;
+/** Sends of one drag before the plan is dropped. Two, as a Combo window (6 s)
+ *  has no room for more. */
+const SENDS_LIMIT = 2;
+/** Sends of one drag of a sort or of Organize, where no Combo runs. With 2,
+ *  about 1 in 340 Swaps failed twice live; with 4 a sort of 36 is calculated,
+ *  not measured, to end right on its first plan about 99 % of the time (#836).
+ *  Past it the plan is made again, and `DROPPED_DRAGS_LIMIT` counts on. */
+export const SORT_SENDS_LIMIT = 4;
+/**
+ * How long a Swap that needed another send is watched for being swapped back
+ * (ADR 0123): the send before it may only have shown late, and then the two
+ * undo each other. A drag shows 0.06-0.55 s after it (ADR 0037). That the
+ * second one takes no longer than that after a stall is a guess.
+ */
+export const SWAP_BACK_MS = 600;
 
 /**
  * The drags in a row the game dropped, after a carried plan that started on
@@ -74,6 +91,10 @@ export const droppedInARow = (
     return 0;
   }
   const drops = outcome.droppedDrags ?? 1;
+  if (drops === 0) {
+    // Its last send was taken: it swapped a late one back.
+    return 0;
+  }
   return boardDiff(outcome.read.board, start).length > 0
     ? drops
     : count + drops;
@@ -154,7 +175,7 @@ export type CarryOutcome =
       done: CarriedStep[];
       line: string;
       dropped: boolean;
-      /** The drags of a dropped step the game took no notice of; 1 if not said. */
+      /** The last drags of a dropped step the game took no notice of; 1 if not said. */
       droppedDrags?: number;
     };
 
@@ -216,8 +237,23 @@ export type ChainWait = {
   readonly early: boolean;
 };
 
+/** A drag that is about to be sent again. */
+export type Resend = {
+  readonly from: number;
+  readonly to: number;
+  /** Which send of the drag this is, from 2, of `of` at most. */
+  readonly send: number;
+  readonly of: number;
+  /** `lost`: no read showed it. `swapped back`: it showed late, after it was
+   *  sent again, and the second send undid it. */
+  readonly why: "lost" | "swapped back";
+};
+
 export type CarryOptions = {
   readonly now?: () => number;
+  /** Sends of one drag at most; `SENDS_LIMIT` when left out. */
+  readonly sends?: number;
+  readonly onResend?: (resend: Resend) => void;
   /** Each carried Merge with a predicted or read Wind chain (#265). */
   readonly onChain?: (check: ChainCheck) => void;
   /** Each Merge the game took, as its read shows it. */
@@ -302,6 +338,10 @@ export const chainLine = (c: ChainCheck): string =>
  * while predicted lifts may still be landing. Then a read that still
  * differs and keeps changing is read again (an animation in progress) up to
  * `settleReadsOf` times.
+ *
+ * A drag no read showed is sent again before the next one, up to
+ * `options.sends` times. A Swap sent again is then watched for being swapped
+ * back (`SWAP_BACK_MS`).
  */
 export const carryOut = async (
   steps: readonly CarriedStep[],
@@ -318,6 +358,7 @@ export const carryOut = async (
   const points = slotPositions();
   const now = options.now ?? Date.now;
   const drags = options.drags ?? { lastAt: null };
+  const sendsLimit = options.sends ?? SENDS_LIMIT;
   let read = start;
   let merges = 0;
   let moves = 0;
@@ -349,14 +390,64 @@ export const carryOut = async (
       previousDragAt === null ? null : draggedAt - previousDragAt;
     const notTaken = () =>
       read.read.timedOut && boardDiff(read.board, before.board).length === 0;
-    // A drag the game took no notice of is sent once more at once: the
+    // A drag the game took no notice of is sent again at once: the
     // Board is as the plan's step expects it, and a re-plan would spend the
     // Combo window on the same plan (#244 soak 5: the meter broke after a
     // drop and a re-plan, 7 s with no Tier-up).
-    const resent = notTaken();
-    if (resent) {
+    let sends = 1;
+    /** The sends in a row, up to the last, that no read showed. */
+    let lost = 0;
+    let wasSwappedBack = false;
+    /** Whether a Swap that shows now is undone by its last send (ADR 0123). */
+    const isSwappedBack = async (): Promise<boolean> => {
+      if (boardDiff(read.board, before.board).length === 0) {
+        return false;
+      }
+      for (let look = 0; look < SETTLE_READS; look++) {
+        read = await reader.read({
+          until: {
+            previous: read.read,
+            watch: watchOf(step),
+            timeoutMs: SWAP_BACK_MS,
+            mayRunOut: true,
+          },
+        });
+        if (boardDiff(read.board, before.board).length === 0) {
+          return true;
+        }
+        if (read.read.timedOut) {
+          return false;
+        }
+      }
+      return false;
+    };
+    for (;;) {
+      let why: Resend["why"];
+      wasSwappedBack = false;
+      if (notTaken()) {
+        lost++;
+        why = "lost";
+      } else if (sends > 1 && step.kind === "swap" && (await isSwappedBack())) {
+        lost = 0;
+        wasSwappedBack = true;
+        why = "swapped back";
+      } else {
+        break;
+      }
+      if (sends >= sendsLimit) {
+        break;
+      }
+      sends++;
+      options.onResend?.({
+        from: step.from,
+        to: step.to,
+        send: sends,
+        of: sendsLimit,
+        why,
+      });
       draggedAt = await send();
     }
+    const resent = sends > 1;
     let diff = boardDiff(read.board, step.prediction);
     let reads = 1;
     const chainWait = chainWaitOf(step);
@@ -484,176 +575,15 @@ export const carryOut = async (
         moves,
         done,
         dropped,
-        ...(dropped ? { droppedDrags: resent ? 2 : 1 } : {}),
+        ...(dropped
+          ? { droppedDrags: wasSwappedBack ? 0 : Math.max(lost, 1) }
+          : {}),
         line: dropped
-          ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken${resent ? ", sent twice" : ""}`
+          ? `re-plan — ${what}: nothing on the Board changed, the drag was not taken${sends === 1 ? "" : sends === 2 ? ", sent twice" : `, sent ${sends} times`}`
           : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
       };
     }
     done.push(step);
   }
   return { kind: "done", read, merges, moves, done };
-};
-
-/** How an Arrangement's batched Swaps went (ADR 0021), for its log line. */
-export type SwapsCarried = {
-  /** Drags sent. */
-  readonly sent: number;
-  /** Reads the Merge guard took before a Swap. */
-  readonly guardReads: number;
-  /** From the first drag to the end of the read compared with the Prediction. */
-  readonly ms: number;
-};
-
-/**
- * Carries an Arrangement's Swaps out with no read between them (ADR 0021):
- * each drag goes as soon as the one before returns, the Slots it touched
- * marked acted (the drop animation, #259). One read after the last is
- * compared whole with the last Prediction, with settle reads while it
- * differs and keeps changing.
- *
- * The Merge guard: for each Slot touched since the last read, every Tier it
- * could hold whichever drags the game took (a Swap gives both its Slots the
- * union). Before a Swap whose two Slots could hold the same Tier (a dropped
- * Swap would make it a Merge and start a Wind chain), the Board is read
- * first: a read that differs from the Prediction so far ends the batch,
- * one that matches starts the sets again from it.
- *
- * Only Swaps: a Merge, a Move or a step with lifts throws.
- */
-export const carrySwaps = async (
-  steps: readonly CarriedStep[],
-  start: BoardRead,
-  game: Game,
-  reader: BoardReader,
-  options: { readonly now?: () => number } = {}
-): Promise<CarryOutcome & { swaps: SwapsCarried }> => {
-  const bad = steps.find(
-    (s) => s.kind !== "swap" || (s.lifts?.length ?? 0) > 0
-  );
-  if (bad !== undefined) {
-    throw new Error(
-      `carrySwaps takes only Swaps: ${bad.kind} ${slotName(bad.from)} onto ${slotName(bad.to)}${(bad.lifts?.length ?? 0) > 0 ? " with lifts" : ""}`
-    );
-  }
-  const points = slotPositions();
-  const now = options.now ?? Date.now;
-  /** The last read and the Prediction it was compared with. */
-  let base = start;
-  /** Positions dragged since `base`, in the order first touched. */
-  let touched: number[] = [];
-  /** Tiers each touched Slot could hold; an untouched Slot holds what `base` shows. */
-  let could = new Map<number, Set<number>>();
-  const tiersAt = (at: number): Set<number> => {
-    const known = could.get(at);
-    if (known !== undefined) {
-      return known;
-    }
-    const s = sushiOf(base.board, at);
-    return new Set(typeof s === "number" ? [s] : []);
-  };
-  let sent = 0;
-  let guardReads = 0;
-  let firstAt: number | null = null;
-
-  /** The read after the drags since `base`, compared with `prediction`. */
-  const readAgainst = async (prediction: Board, step: CarriedStep) => {
-    let read = await reader.read({
-      until: {
-        previous: base.read,
-        watch: touched,
-        timeoutMs: VERIFY_TIMEOUT_MS,
-      },
-    });
-    let diff = boardDiff(read.board, prediction);
-    let settledOut = read.read.timedOut;
-    for (let settle = 0; diff.length > 0 && !settledOut; settle++) {
-      if (settle >= settleReadsOf(step)) {
-        break;
-      }
-      read = await reader.read({
-        until: {
-          previous: read.read,
-          watch: diff.map((d) => d.position),
-          timeoutMs: settleTimeoutOf(step),
-        },
-      });
-      settledOut = read.read.timedOut;
-      diff = boardDiff(read.board, prediction);
-    }
-    return { read, diff };
-  };
-
-  const ended = (
-    read: BoardRead,
-    diff: readonly BoardDifference[]
-  ): CarryOutcome & { swaps: SwapsCarried } => {
-    const swaps: SwapsCarried = {
-      sent,
-      guardReads,
-      ms: firstAt === null ? 0 : now() - firstAt,
-    };
-    const done = steps.slice(0, sent);
-    if (diff.length === 0) {
-      return { kind: "done", read, merges: 0, moves: sent, done, swaps };
-    }
-    const dropped = boardDiff(read.board, base.board).length === 0;
-    const what = `${plural(sent, "Swap")} of ${steps.length} sent with no read between them`;
-    return {
-      kind: "mismatch",
-      read,
-      merges: 0,
-      moves: sent,
-      done,
-      dropped,
-      swaps,
-      line: dropped
-        ? `re-plan — ${what}: nothing on the Board changed, the drags were not taken`
-        : `re-plan — ${what}: the read differs from the Prediction at ${describeDiff(diff)}`,
-    };
-  };
-
-  for (const [i, step] of steps.entries()) {
-    const couldMerge = (): boolean => {
-      const to = tiersAt(step.to);
-      return [...tiersAt(step.from)].some((t) => to.has(t));
-    };
-    if (couldMerge() && touched.length > 0) {
-      // A dropped Swap could make this one a Merge: read first.
-      guardReads++;
-      const { read, diff } = await readAgainst(
-        steps[i - 1]!.prediction,
-        steps[i - 1]!
-      );
-      if (diff.length > 0) {
-        return ended(read, diff);
-      }
-      base = read;
-      touched = [];
-      could = new Map();
-    }
-    if (couldMerge()) {
-      throw new Error(
-        `a Swap ${slotName(step.from)} onto ${slotName(step.to)} would Merge on the Board as read`
-      );
-    }
-    const union = new Set([...tiersAt(step.from), ...tiersAt(step.to)]);
-    firstAt ??= now();
-    await game.drag(points[step.from]!, points[step.to]!, SUSHI_DRAG_OPTIONS);
-    sent++;
-    reader.acted([step.from, step.to]);
-    could.set(step.from, union);
-    could.set(step.to, new Set(union));
-    for (const at of [step.from, step.to]) {
-      if (!touched.includes(at)) {
-        touched.push(at);
-      }
-    }
-  }
-  const last = steps.at(-1);
-  if (last === undefined) {
-    return ended(start, []);
-  }
-  const { read, diff } = await readAgainst(last.prediction, last);
-  return ended(read, diff);
 };

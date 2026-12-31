@@ -120,12 +120,12 @@ import {
   type CarriedStep,
   type ChainCheck,
   carryOut,
-  carrySwaps,
   chainLine,
   DROPPED_DRAGS_LIMIT,
   droppedInARow,
   MAX_PLANS,
 } from "./carry-out";
+import { createSortCarrier } from "./carry-sort";
 import { judgeTimedOutWait } from "./frozen";
 import { cookTierClicks, readFuelBar, setFuelBar } from "./fuel-bar";
 import { createFuelClock, fuelFloorAtMiss, paceAfterMiss } from "./fuel-clock";
@@ -1817,10 +1817,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
     /**
      * The sort before the held Burst (#272, ADR 0018, 0119): the sushi go
      * down by Tier along the Wind chain's path, the empty Slots last, so
-     * every chain meets no gap and only lower Tiers. On a full Board the
-     * Swaps go back to back with one read at the end (ADR 0021); a Board with
-     * empty Slots, and what a read shows not taken, is sorted one read per
-     * drag, like organizing. The Burst follows at once.
+     * every chain meets no gap and only lower Tiers. One read per drag, like
+     * organizing, and a lost one sent again before the next (ADR 0123). The
+     * Burst follows at once.
      */
     const sortBoard = async (): Promise<void> => {
       run.token.throwIfCancelled();
@@ -1848,17 +1847,14 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         return;
       }
       const isFull = emptySlots(board) === 0;
-      let batch: Awaited<ReturnType<typeof carrySwaps>> | null = null;
-      if (isFull) {
-        checkPlans();
-        plans++;
-        batch = await carrySwaps(pick.picked.steps, read, run.game, theReader, {
-          now,
-        });
-        carried(batch);
-      }
-      // Redo: the sort towards the same Slot order, from the Board as read.
-      let redone = 0;
+      const sorting = createSortCarrier({
+        game: run.game,
+        reader: theReader,
+        log,
+        now,
+        name: "sort",
+      });
+      // Planned again towards the same Slot order when a read differs.
       for (;;) {
         run.token.throwIfCancelled();
         const board = onScreen(read.board);
@@ -1877,27 +1873,9 @@ export const runCookRound = async (run: CookRun): Promise<CycleSummary> => {
         }
         checkPlans();
         plans++;
-        const outcome = await carryOut(
-          steps,
-          read,
-          run.game,
-          theReader,
-          () => {}
-        );
-        redone +=
-          outcome.done.length +
-          (outcome.kind === "mismatch" && outcome.dropped ? 1 : 0);
-        carried(outcome);
+        carried(await sorting.carry(steps, read));
       }
-      if (batch === null) {
-        log("info", `sort — ${plural(redone, "Move/Swap")}, a read after each`);
-        return;
-      }
-      const { sent, guardReads, ms } = batch.swaps;
-      log(
-        "info",
-        `sort — ${plural(sent, "Swap")} sent back to back, read ${(ms / 1000).toFixed(2)} s after the first drag; ${plural(guardReads, "guard read")}; ${plural(redone, "Swap")} redone`
-      );
+      sorting.end();
     };
 
     /**

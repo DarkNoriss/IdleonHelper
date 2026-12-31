@@ -1,5 +1,7 @@
 # The Arrangement sends its Swaps without a read between them and reads the Board once at the end
 
+_Superseded by ADR 0123: back to back 21 % of the Swaps were lost, so each is read now. The guard and the batch are gone._
+
 _Amends ADR 0009 (predict-and-verify after each step) and ADR 0018 (the Arrangement "checked predict-and-verify like a park"). Merges, the Consolidation and the park are unchanged._
 
 The **Arrangement**'s drags are all Swaps on a full **Board**: none starts a **Wind chain**, none refills the **Combo** window, and none can be cut by the next drag. So **Auto** sends them back to back and reads the **Board** once, after the last:

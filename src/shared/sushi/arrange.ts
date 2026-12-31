@@ -111,8 +111,8 @@ export type Arrangement = {
   readonly kind: ArrangementKind;
   readonly steps: readonly SortStep[];
   /**
-   * Its Slot order (`arrangementOrder`): the redo plans the sort towards it
-   * from the Board as read when a Swap was not taken (ADR 0021).
+   * Its Slot order (`arrangementOrder`): the sort is planned towards it,
+   * again from the Board as read when a read differs (ADR 0123).
    */
   readonly order: readonly number[];
   readonly forecast: BurstForecast;

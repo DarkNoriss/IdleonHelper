@@ -26,11 +26,11 @@ import { type BoardRead, createBoardReader, sushiSaveOf } from "./board-reader";
 import { firstRead, parkLayout } from "./board-start";
 import {
   type CarriedStep,
-  carryOut,
   DROPPED_DRAGS_LIMIT,
   droppedInARow,
   MAX_PLANS,
 } from "./carry-out";
+import { createSortCarrier } from "./carry-sort";
 import { barTier, type CookRun, cookMemory, fuelNow } from "./cook";
 import { judgeTimedOutWait } from "./frozen";
 import { readFuelBar } from "./fuel-bar";
@@ -186,6 +186,13 @@ export const runOrganize = async (
     let read: BoardRead = laid.read;
     let plans = 0;
     let dropped = 0;
+    const sorting = createSortCarrier({
+      game: run.game,
+      reader,
+      log,
+      now,
+      name: "organize",
+    });
     const planned = await organizeBoard({
       token: run.token,
       log,
@@ -202,14 +209,7 @@ export const runOrganize = async (
         }
         plans++;
         const start = read.board;
-        const outcome = await carryOut(
-          steps,
-          read,
-          run.game,
-          reader,
-          () => {},
-          { now }
-        );
+        const outcome = await sorting.carry(steps, read);
         dropped = droppedInARow(dropped, start, outcome);
         read = outcome.read;
         if (outcome.kind === "mismatch") {
@@ -224,6 +224,7 @@ export const runOrganize = async (
         }
       },
     });
+    sorting.end();
     log(
       "info",
       planned === 0

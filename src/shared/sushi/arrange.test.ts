@@ -113,7 +113,7 @@ describe("pickArrangement", () => {
     );
   });
 
-  it("carries the picked Arrangement's Slot order: the sort towards it from a Board a Swap was dropped on ends on the same Arrangement (ADR 0021)", () => {
+  it("carries the picked Arrangement's Slot order: the sort towards it from a Board a Swap was dropped on ends on the same Arrangement (ADR 0123)", () => {
     const board = parseBoard(["27 28 29 30 30 # # # # # # # # # #"]);
     const pick = pickArrangement(board, ctx, objective, budget);
     const want = pick.picked.steps.at(-1)!.prediction;
