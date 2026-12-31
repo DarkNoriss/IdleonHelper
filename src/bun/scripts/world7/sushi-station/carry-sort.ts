@@ -27,6 +27,7 @@ export const createSortCarrier = (sort: {
   now: () => number;
   /** What the log lines start with. */
   name: "sort" | "organize";
+  onResend?: (resend: Resend) => void;
 }) => {
   const { log, now, name } = sort;
   let taken = 0;
@@ -60,6 +61,7 @@ export const createSortCarrier = (sort: {
               resends.pop();
             }
             resends.push(resend);
+            sort.onResend?.(resend);
             log(
               "info",
               `${name} — ${dragText(resend)}: ${resend.why === "lost" ? "not taken" : "showed late and was swapped back"}, send ${resend.send} of ${resend.of}`

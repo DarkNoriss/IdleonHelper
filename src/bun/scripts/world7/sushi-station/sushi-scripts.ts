@@ -47,7 +47,12 @@ type SushiContext = ScriptContext<
 >;
 
 /** The way to the town, with what a Run is bound to. */
-const tripOf = ({ game, save, token, onExit }: SushiContext): AtStationDeps => {
+export const tripOf = ({
+  game,
+  save,
+  token,
+  onExit,
+}: Omit<SushiContext, "args">): AtStationDeps => {
   const deps = {
     game,
     save,

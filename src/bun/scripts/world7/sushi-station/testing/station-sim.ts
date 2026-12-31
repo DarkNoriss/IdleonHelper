@@ -17,7 +17,7 @@ import type {
   ReadSlotsRequest,
 } from "../../../../game/game";
 import type { RecordedLook } from "../../../../game/recording";
-import { boardRequest } from "../board-reader";
+import { boardRequest, slotPositions } from "../board-reader";
 import { COOK_BUTTON } from "../cook";
 import { FUEL_BAR_REQUEST } from "../fuel-bar";
 import { FUEL_TEXT_REQUEST } from "../fuel-text";
@@ -173,6 +173,27 @@ export const stationSim = (base: Game, spec: StationSimSpec) => {
               (at) =>
                 JSON.stringify(read.slots[at]) ===
                 JSON.stringify(until.previous[at])
+            ),
+        };
+      }
+      // Some Slots of the Board alone, as the Swap pace test looks at a pair.
+      const { positions, until } = request as ReadSlotsRequest;
+      const some = positions.map((p) =>
+        slotPositions().findIndex((s) => s.x === p.x && s.y === p.y)
+      );
+      if (
+        !some.includes(-1) &&
+        keyOf(request) === keyOf(boardRequest(positions))
+      ) {
+        const all = slotsOf(formatBoard(nextShown())).slots;
+        const slots = some.map((at) => all[at]!);
+        return {
+          slots,
+          timedOut:
+            until !== undefined &&
+            until.watch.every(
+              (i) =>
+                JSON.stringify(slots[i]) === JSON.stringify(until.previous[i])
             ),
         };
       }
