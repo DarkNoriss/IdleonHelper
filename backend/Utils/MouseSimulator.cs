@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using IdleonHelperBackend.Vision;
 
 namespace IdleonHelperBackend.Utils;
 
@@ -17,8 +18,8 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hWnd = WindowCapture.GetWindowHandle();
-    var lParam = MakeLong(point.X, point.Y);
+    var (hWnd, at) = WindowCapture.Target(ct);
+    var lParam = Pack(at, point);
 
     for (var i = 0; i < times; i++)
     {
@@ -52,10 +53,10 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hwnd = WindowCapture.GetWindowHandle();
+    var (hwnd, at) = WindowCapture.Target(ct);
     var current = start;
 
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
+    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, Pack(at, start));
     try
     {
       await Task.Delay(holdTime, ct);
@@ -76,20 +77,20 @@ public static class MouseSimulator
             continue;
           }
 
-          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(next.X, next.Y));
+          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, Pack(at, next));
           current = next;
           await Task.Delay(stepDelay, ct);
         }
       }
 
-      PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(end.X, end.Y));
+      PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, Pack(at, end));
       current = end;
       await Task.Delay(holdTime, ct);
     }
     finally
     {
       // Released where the cursor is, also when cancelled mid-drag.
-      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
+      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, Pack(at, current));
     }
 
     await Task.Delay(interval, ct);
@@ -113,11 +114,11 @@ public static class MouseSimulator
       throw new ArgumentException("durationMs must be greater than 0");
     }
 
-    var hwnd = WindowCapture.GetWindowHandle();
+    var (hwnd, at) = WindowCapture.Target(ct);
     var current = start;
     var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, MakeLong(start.X, start.Y));
+    PostMessage(hwnd, (uint)MouseMessages.WmLbuttondown, 1, Pack(at, start));
     try
     {
       await Task.Delay(holdTime, ct);
@@ -136,7 +137,7 @@ public static class MouseSimulator
           ct.ThrowIfCancellationRequested();
 
           current = CalculateBezierPoint((double)i / steps, from, control1, control2, to);
-          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, MakeLong(current.X, current.Y));
+          PostMessage(hwnd, (uint)MouseMessages.WmMousemove, 1, Pack(at, current));
           await Task.Delay(stepDelay, ct);
         }
 
@@ -145,7 +146,7 @@ public static class MouseSimulator
     }
     finally
     {
-      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, MakeLong(current.X, current.Y));
+      PostMessage(hwnd, (uint)MouseMessages.WmLbuttonup, 0, Pack(at, current));
     }
   }
 
@@ -183,12 +184,13 @@ public static class MouseSimulator
 
   public static async Task Scroll(Point point, int delta, int times, CancellationToken ct, int interval = 100)
   {
-    var hWnd = WindowCapture.GetWindowHandle();
+    var (hWnd, at) = WindowCapture.Target(ct);
 
-    var clientLParam = (IntPtr)MakeLong(point.X, point.Y);
+    var clientLParam = (IntPtr)Pack(at, point);
 
     // Convert to screen coordinates for WM_MOUSEWHEEL (requires screen coords in lParam)
-    var pt = new PointStruct { X = point.X, Y = point.Y };
+    var (x, y) = at.ToClient(point.X, point.Y);
+    var pt = new PointStruct { X = x, Y = y };
     ClientToScreen(hWnd, ref pt);
     var screenLParam = (IntPtr)MakeLong(pt.X, pt.Y);
 
@@ -213,9 +215,16 @@ public static class MouseSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hWnd = WindowCapture.GetWindowHandle();
-    PostMessage(hWnd, (uint)MouseMessages.WmMousemove, IntPtr.Zero, MakeLong(point.X, point.Y));
+    var (hWnd, at) = WindowCapture.Target(ct);
+    PostMessage(hWnd, (uint)MouseMessages.WmMousemove, IntPtr.Zero, Pack(at, point));
     return Task.CompletedTask;
+  }
+
+  /// <summary>A point of a Frame, as the window pixel a mouse message names.</summary>
+  private static int Pack(Viewport at, Point point)
+  {
+    var (x, y) = at.ToClient(point.X, point.Y);
+    return MakeLong(x, y);
   }
 
   private static int MakeLong(int low, int high)

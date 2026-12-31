@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using IdleonHelperBackend.Game;
 using IdleonHelperBackend.Utils;
@@ -42,6 +43,9 @@ internal static class RestartCheck
         ("a resize makes the window larger and puts it back", ResizeAndBack),
         ("a cancelled resize puts the window back", CancelledResize),
         ("a minimized window gives no Frame and is not resized", MinimizedWindow),
+        ("a window at its size is left alone", FitLeftAlone),
+        ("a maximized window is restored to its size", MaximizedWindow),
+        ("a window that keeps another size is no Frame when no picture shows in it", StaysLargeWindow),
         ("the stand-in ends with its job", StandInEnds),
       ]),
       ("close",
@@ -275,6 +279,62 @@ internal static class RestartCheck
     await Fails<InvalidOperationException>(
       () => Task.FromResult(WindowCapture.Capture(window, default)), "minimized");
   }
+
+  private static Task FitLeftAlone()
+  {
+    using var standIn = new StandIn();
+    var window = new GameWindow(standIn.Program);
+    // It opens at the size for 100 % display scaling. This PC may use another.
+    var (width, height) = GameWindow.FitSize(GameWindow.Dpi(window.Handle()));
+    if ((width, height) != (StandIn.Width, StandIn.Height))
+    {
+      window.Fitted(default);
+      Equal($"{width}x{height}", standIn.NextLine(), "the size on this display");
+    }
+    window.Fitted(default);
+    standIn.ExpectNotAsked();
+    return Task.CompletedTask;
+  }
+
+  private static async Task MaximizedWindow()
+  {
+    using var standIn = new StandIn(StandIn.Maximized);
+    var window = new GameWindow(standIn.Program);
+    if (!IsZoomed(window.Handle())) throw new Exception("the stand-in is not maximized");
+    using var cancel = new CancellationTokenSource();
+    cancel.Cancel();
+    await Fails<OperationCanceledException>(() => Task.FromResult(window.Fitted(cancel.Token)));
+    if (!IsZoomed(window.Handle())) throw new Exception("a cancelled call restored the window");
+
+    var hwnd = window.Fitted(default);
+    if (IsZoomed(hwnd)) throw new Exception("the window is still maximized");
+    GetWindowRect(hwnd, out var r);
+    Equal(GameWindow.FitSize(GameWindow.Dpi(hwnd)), (r.Right - r.Left, r.Bottom - r.Top), "the size");
+  }
+
+  private static async Task StaysLargeWindow()
+  {
+    using var standIn = new StandIn(StandIn.StaysLarge);
+    var window = new GameWindow(standIn.Program);
+    window.Fitted(default);
+    await Fails<InvalidOperationException>(
+      () => Task.FromResult(WindowCapture.Capture(window, default)), "all-black");
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct WindowEdges
+  {
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+  }
+
+  [DllImport("user32.dll")]
+  private static extern bool IsZoomed(IntPtr hwnd);
+
+  [DllImport("user32.dll")]
+  private static extern bool GetWindowRect(IntPtr hwnd, out WindowEdges rect);
 
   private static Task StandInEnds()
   {

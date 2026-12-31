@@ -30,6 +30,14 @@ internal sealed class StandIn : IDisposable
   /// <summary>Asked to close, it loses its window and stays, as the Frozen game did (#458).</summary>
   public const string StaysOn = "--stays-on";
 
+  /// <summary>Its window opens maximized, though never larger than MaximizedWidth x MaximizedHeight.</summary>
+  public const string Maximized = "--maximized";
+  public const int MaximizedWidth = 1100;
+  public const int MaximizedHeight = 700;
+
+  /// <summary>Its window takes no size smaller than MaximizedWidth x MaximizedHeight.</summary>
+  public const string StaysLarge = "--stays-large";
+
   /// <summary>Asked to close, it does nothing.</summary>
   public const string Ignores = "--ignores";
 
@@ -170,7 +178,7 @@ internal sealed class StandIn : IDisposable
       ClassName = "IdleonHelperStandIn",
     };
     if (RegisterClassEx(ref windowClass) == 0) throw new Win32Exception();
-    var style = WsOverlappedWindow | (minimized ? WsMinimize : 0);
+    var style = WsOverlappedWindow | (minimized ? WsMinimize : 0) | (options.Contains(Maximized) ? WsMaximize : 0);
     if (CreateWindowEx(
           WsExNoActivate, windowClass.ClassName, title, style, 0, 0, Width, Height,
           IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) == IntPtr.Zero)
@@ -185,6 +193,15 @@ internal sealed class StandIn : IDisposable
   {
     if (message == WmSize && GetWindowRect(hwnd, out var r))
       Console.WriteLine($"{r.Right - r.Left}x{r.Bottom - r.Top}");
+    if (message == WmGetMinMaxInfo)
+    {
+      var limits = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+      var large = new Extent { X = MaximizedWidth, Y = MaximizedHeight };
+      if (_options.Contains(Maximized)) limits.MaxSize = large;
+      if (_options.Contains(StaysLarge)) limits.MinTrackSize = large;
+      Marshal.StructureToPtr(limits, lParam, false);
+      return IntPtr.Zero;
+    }
     if (message == WmPing) Console.WriteLine(Pong);
     if (message == WmClose)
     {
@@ -210,9 +227,11 @@ internal sealed class StandIn : IDisposable
   private const uint WmDestroy = 0x0002;
   private const uint WmSize = 0x0005;
   private const uint WmClose = 0x0010;
+  private const uint WmGetMinMaxInfo = 0x0024;
   private const uint WmPing = 0x8000;
   private const uint WsOverlappedWindow = 0x00CF0000;
   private const uint WsMinimize = 0x20000000;
+  private const uint WsMaximize = 0x01000000;
   private const uint WsExNoActivate = 0x08000000;
 
   private delegate IntPtr WindowProcedure(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
@@ -244,6 +263,23 @@ internal sealed class StandIn : IDisposable
     public uint Time;
     public int X;
     public int Y;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct Extent
+  {
+    public int X;
+    public int Y;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  private struct MinMaxInfo
+  {
+    public Extent Reserved;
+    public Extent MaxSize;
+    public Extent MaxPosition;
+    public Extent MinTrackSize;
+    public Extent MaxTrackSize;
   }
 
   [StructLayout(LayoutKind.Sequential)]

@@ -10,7 +10,7 @@ public static class KeyboardSimulator
   {
     ct.ThrowIfCancellationRequested();
 
-    var hWnd = WindowCapture.GetWindowHandle();
+    var hWnd = WindowCapture.GetWindowHandle(ct);
 
     PostMessage(hWnd, WmKeydown, (IntPtr)virtualKeyCode, IntPtr.Zero);
     try

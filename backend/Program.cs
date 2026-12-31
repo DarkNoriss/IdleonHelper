@@ -26,6 +26,11 @@ if (args is ["--check-dpi"])
   return DpiCheck.Run();
 }
 
+if (args is ["--check-vision"])
+{
+  return VisionCheck.Run();
+}
+
 if (args is ["--check-restart"])
 {
   return await RestartCheck.Run();
