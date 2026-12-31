@@ -1,0 +1,121 @@
+# Builds a release candidate from main and leaves it as a DRAFT pre-release.
+# A draft is seen only by people with write access, makes no tag and is never
+# "Latest", so nothing is published until the owner presses Publish (ADR 0002).
+#
+# Who may run it: only the repository's owner. GitHub lets anyone with write
+# access start a workflow, so the build checks who started it. To let another
+# maintainer in, add their login to that check. The check is in this file, so
+# someone with write access could change it on a branch: to enforce it, put an
+# environment with required reviewers on the `draft` job
+# (Settings > Environments) and allow it on main only.
+#
+# Tags: keep tagging each release vX.Y.Z, as up to v0.79.6. The notes list the
+# commits since the last such tag. A candidate is vX.Y.Z-rc.N.
+
+name: Release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the candidate, like 0.80.0-rc.1
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-candidate
+
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The notes need every commit since the last release, and the tags.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the version
+        shell: bash
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            echo "::error::Give a version like 0.80.0-rc.1"
+            exit 1
+          fi
+          if git rev-parse --quiet --verify "refs/tags/v$VERSION"; then
+            echo "::error::The tag v$VERSION is there already"
+            exit 1
+          fi
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Install the pinned Bun
+        run: |
+          .\scripts\install-bun.ps1
+          Add-Content $env:GITHUB_PATH "$env:LOCALAPPDATA\bun-pinned"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run lint:check
+      - run: bun run format:check
+      # First, as the tests of the backend are skipped without it.
+      - run: bun run build:backend
+      - run: bun run test
+
+      # In this checkout only: the repo stays at 0.0.0 (ADR 0002).
+      - name: Set the version
+        shell: bash
+        run: bun pm pkg set version="$VERSION"
+
+      # Runs the typecheck too.
+      - run: bun run package
+
+      - name: Write the notes
+        shell: bash
+        run: bun x git-cliff@2.14.2 --unreleased --tag "v$VERSION" --output artifacts/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: |
+            artifacts/win-x64-IdleonHelper-Setup.zip
+            artifacts/notes.md
+          if-no-files-found: error
+
+  # Apart from the build, so that no code of a dependency runs with write access.
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+
+      - name: Make the draft
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::There is a release or a draft $TAG already"
+            exit 1
+          fi
+          gh release create "$TAG" win-x64-IdleonHelper-Setup.zip \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file notes.md

@@ -1,0 +1,29 @@
+# The notes of a release candidate, made from the commits since the last vX.Y.Z
+# tag. A commit that fits no group is listed under "Other", so no way of writing
+# commits is asked for.
+
+[changelog]
+body = """
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+
+{% for commit in commits -%}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim }}
+{% endfor %}
+{%- endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = false
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+sort_commits = "newest"
+commit_parsers = [
+  { message = "^Merge ", skip = true },
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Bug fixes" },
+  { message = "^(perf|refactor)", group = "<!-- 2 -->Changes" },
+  { message = "^(docs|test|build|ci|chore|style)", group = "<!-- 4 -->Maintenance" },
+  { message = ".*", group = "<!-- 3 -->Other" },
+]

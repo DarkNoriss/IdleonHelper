@@ -134,5 +134,16 @@ Setup.exe plus its payload). That zip is the only artefact; the `.tar.zst`,
 `update.json` and checksum files beside it are ignored. The app installs under
 `%LOCALAPPDATA%\com.idleon.helper\stable`.
 
-Packaging is **local only**: nothing is uploaded, tagged or released until a new
-update mechanism lands (ADR 0002).
+`bun run package` uploads nothing, and no build is published until a new update
+mechanism lands (ADR 0002).
+
+## Release candidate
+
+The owner can run **Actions > Release candidate > Run workflow** on `main` with
+a version like `0.80.0-rc.1`. It runs the checks, packages the app with that
+version and leaves the installer in a **draft** pre-release, with notes made
+from the commits since the last `vX.Y.Z` tag. Nobody without write access sees
+a draft, and it has no tag until it is published.
+
+Who may run it, and how to enforce that, is at the top of
+[the workflow](.github/workflows/release-candidate.yml).
